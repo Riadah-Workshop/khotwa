@@ -215,7 +215,9 @@ export async function createHarness() {
   /** One request through the whole path. Returns the Response (the gateway's own, if it refuses). */
   async function serve(cookie, pathname, {method = 'GET', body, headers = {}} = {}) {
     const init = {method, headers: {cookie: cookie || '', origin: ORIGIN, ...headers}};
-    if (body !== undefined) {
+    if (body instanceof FormData) {
+      init.body = body; // a file upload: the boundary and content type come from the form itself
+    } else if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers['content-type'] = 'application/json';
     }

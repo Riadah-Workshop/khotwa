@@ -20,6 +20,10 @@ export const BACKUP_TABLES: Record<string, {include: string[]; leftOut: string[]
   fushati_attendance_alerts: {include: ['id', 'cafeteria_id', 'school_id', 'student_id', 'parent_phone', 'agent_id', 'day_key', 'detail', 'created_at'], leftOut: []},
   fushati_visits: {include: ['id', 'user_id', 'cafeteria_id', 'day_key', 'arrived_at', 'arrive_accuracy_m', 'arrive_distance_m', 'last_accuracy_m', 'last_seen_at', 'left_at', 'leave_reason', 'arrival_logged_at', 'departure_logged_at'], leftOut: ['arrive_lat', 'arrive_lng', 'last_lat', 'last_lng']},
   fushati_audit: {include: ['id', 'actor_id', 'operation', 'target_type', 'target_id', 'detail', 'created_at'], leftOut: []},
+  // The cafeteria administrators' subscriptions. Receipt files are in file storage; only their keys are here.
+  fushati_subscription_settings: {include: ['id', 'enabled', 'monthly_price_minor', 'yearly_price_minor', 'grace_days', 'reminder_days', 'bank_name', 'iban', 'beneficiary', 'updated_at', 'updated_by'], leftOut: []},
+  fushati_subscriptions: {include: ['user_id', 'paid_until', 'exempt', 'note', 'updated_at', 'updated_by'], leftOut: []},
+  fushati_subscription_payments: {include: ['id', 'user_id', 'plan', 'quantity', 'price_minor', 'amount_minor', 'bank_reference', 'destination_iban', 'receipt_key', 'receipt_mime', 'status', 'review_note', 'reviewed_by', 'reviewed_at', 'period_start', 'period_end', 'created_at'], leftOut: []},
   // Single-use sign-in links: nothing to restore, and the hashes are secrets.
   fushati_invites: {include: [], leftOut: ['id', 'user_id', 'token_hash', 'expires_at', 'consumed_at', 'created_at']},
 };

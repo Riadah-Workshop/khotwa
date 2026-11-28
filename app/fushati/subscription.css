@@ -1,0 +1,39 @@
+/* The cafeteria administrator's subscription. Everything is namespaced fsub-; nothing existing is restyled. */
+.fsub{display:grid;gap:16px}
+.fsub .kx-card,.fsub .kx-notice{margin:0}
+
+/* The reminder row: its own line at the top of the page, like the attendance alert bar. Never over anything, never a popup. */
+.fsub-notice{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:var(--t-bg);border:1px solid var(--t-line);color:var(--t-ink)}
+.fsub-notice>svg{flex:none}
+.fsub-notice p{margin:0;flex:1 1 240px;min-width:0;font-size:15px;line-height:1.55}
+.fsub-notice-open{min-height:36px;border:1px solid var(--t-line);background:#fff;color:var(--t-ink);border-radius:10px;padding:0 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+@media print{.fsub-notice{display:none}}
+
+.fsub-prices,.fsub-bank{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0 0 14px;padding:0}
+.fsub-prices>div,.fsub-bank>div{display:grid;gap:2px;min-width:0}
+.fsub-prices dt,.fsub-bank dt{font-size:13px;color:var(--kx-muted)}
+.fsub-prices dd{margin:0;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.fsub-bank dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.fsub-bank{padding:12px 14px;border:1px dashed var(--kx-border);border-radius:12px;background:var(--kx-bg,transparent)}
+
+.fsub-form .fsub-file{flex:1 1 280px}
+.fsub-form .fsub-wide{flex:1 1 100%;margin:0}
+.fsub-form small{font-weight:500}
+.fsub-note,.fsub-due{display:block;font-size:12.5px;color:var(--kx-muted);font-weight:500;margin-top:2px}
+.fsub-due{display:inline;margin:0}
+.fsub-period{white-space:nowrap}
+
+.fsub-manage{margin-top:16px;padding:14px;border:1px solid var(--kx-border);border-radius:14px;background:var(--kx-card)}
+.fsub-manage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fsub-manage-head h3{margin:0}
+.fsub-manage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:10px}
+.fsub-mini{display:grid;gap:8px;align-content:start;padding:12px;border:1px solid var(--kx-border);border-radius:12px}
+.fsub-mini label{display:grid;gap:6px;font-weight:700;font-size:14px}
+.fsub-mini .fs-switch{display:flex;margin:0}
+.fsub-mini>button{justify-self:start}
+.fsub-inline{display:flex;gap:6px}
+.fsub-inline select{flex:1 1 0;min-width:0}
+
+/* Tables keep their column widths and scroll sideways on a phone instead of squeezing every cell. */
+.fsub .fs-table table{min-width:760px}
+.fsub-form{align-items:start}
