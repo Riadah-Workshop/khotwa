@@ -24,6 +24,8 @@ Parents attach a transfer screenshot from the gallery and change a child's daily
 3. Run the **Mobile apps** workflow (Actions tab, Run workflow). When it is green the Android app compiles.
 4. Push a tag such as `mobile-v1.0.0` (it must equal the version in `mobile/package.json`) to publish an installable Android file (`khotwa-mobile-v1.0.0.apk`) on the repository's Releases page. This file is signed with a debug key: it installs on any phone that allows installing from outside the store, but Google Play will not take it.
 
+   Without a terminal: on GitHub open **Releases → Draft a new release**, type the tag (for example `mobile-v1.0.0`) under *Choose a tag* and pick *Create new tag on publish* with the target `main`, then **Publish release**. Publishing creates the tag, the workflow builds the app and attaches the file to that release.
+
 The app version is `mobile/package.json` `version`. Raise it for every release; the Android version code and the iOS version number follow from it.
 
 ## Before the stores
