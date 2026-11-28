@@ -60,6 +60,7 @@ POLICY['/api/fushati/presence'] = ['admin', 'adminInSchool', 'parent', 'fushatiA
 POLICY['/api/fushati/inventory'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-inventory.mjs)
 POLICY['/api/fushati/reports'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/backup'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // only the system administrator is served; the route refuses everyone else (checked in test-cafeteria-reports.mjs)
+POLICY['/api/fushati/subscription'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // cafeteria agents and parents pass the gateway and are refused by the route; only the cafeteria administrator and the system administrator are served (checked in test-cafeteria-subscription.mjs)
 POLICY['/api/app/version'] = EVERYONE; // public GET: the app asks which version is current before anybody signs in (nothing private in the answer)
 POLICY['/api/app/report'] = STAFF; // GET follows the usual rules; the POST that matters is below
 POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the session check, the route verifies the sender's signature

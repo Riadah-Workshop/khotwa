@@ -59,6 +59,7 @@ const OWN_PROTECTION={
  'fushati/receipts/route.ts':'cafeteria roles are checked inside the route',
  'fushati/inventory/route.ts':'stock changes need the inventory_manage permission in the item\'s own cafeteria, checked inside the route; the gateway keeps managers out of this path',
  'fushati/presence/route.ts':'only cafeteria agents write attendance and only the system administrator or a cafeteria administrator write the rest; each operation checks its role inside the route',
+ 'fushati/subscription/route.ts':'only the cafeteria administrator (pays) and the system administrator (everything else) are served; every operation checks its role inside the route, and the gateway keeps the school manager out of this path',
  'fushati/route.ts':'cafeteria roles are checked per operation inside the route',
  'parent/password/route.ts':'parent changes the own password only',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',
