@@ -32,7 +32,7 @@ export const SERVICE_CATALOG=[
  {id:'harvest',label:'حصاد خطوة',keywords:'إنجاز أعمال ملخص'},
  {id:'honor',label:'مرشحو التكريم',keywords:'شهادة طلاب منتظمون وسام أوسمة الحضور الانضباط'},
  {id:'improvement',label:'بطل التحسّن',keywords:'تحسن شهادة تشجيع'},
- {id:'settings',label:'الإعدادات والنسخ الاحتياطي',keywords:'استعادة نسخة مدرسة مستخدم تطبيق حجم الخط'},
+ {id:'settings',label:'الإعدادات والنسخ الاحتياطي',keywords:'استعادة نسخة مدرسة مستخدم تطبيق'},
 ] as const;
 export type ServiceId=typeof SERVICE_CATALOG[number]['id'];
 export type TextSize='normal'|'medium'|'large';
@@ -47,4 +47,4 @@ export function parsePreferences(raw:string|null):WorkspacePreferences{
 }
 export function recentWithVisit(recent:ServiceId[],page:string):ServiceId[]{return serviceById(page)?[page as ServiceId,...recent.filter(id=>id!==page)].slice(0,3):recent;}
 
-const SERVICE_EN_KEYWORDS:Record<string,string>={case:'leave permission early departure late morning behavior undertaking warning contact incident',attendance:'absence absent attendance register scan barcode late',desk:'tasks notifications pending followup assistant schedule due appointment overdue موعد مواعيد متابعة',messages:'complaints inquiries questions reply whatsapp parent',notifications:'notify notification alert announcement inbox app push parent message category',settings:'restore backup language font size school settings',parents:'family children login accounts password',honor:'awards medal badge attendance conduct certificate recognition',improvement:'progress improvement punctuality',visitors:'visitor visit entry exit gate reception'};
+const SERVICE_EN_KEYWORDS:Record<string,string>={case:'leave permission early departure late morning behavior undertaking warning contact incident',attendance:'absence absent attendance register scan barcode late',desk:'tasks notifications pending followup assistant schedule due appointment overdue موعد مواعيد متابعة',messages:'complaints inquiries questions reply whatsapp parent',notifications:'notify notification alert announcement inbox app push parent message category',settings:'restore backup language school settings',parents:'family children login accounts password',honor:'awards medal badge attendance conduct certificate recognition',improvement:'progress improvement punctuality',visitors:'visitor visit entry exit gate reception'};

@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','school-work','evidence-file','student-care','student-care/import'];
+const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','school-work','evidence-file','student-care','student-care/import','student-import'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){

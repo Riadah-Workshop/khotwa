@@ -6,11 +6,10 @@ import {WORKSPACE_GROUPS} from '../lib/navigation';
 import {useState} from 'react';
 import {searchServices,serviceById,SERVICE_CATALOG,type ServiceId} from '../lib/service-catalog';
 import type {useWorkspacePreferences} from './use-workspace-preferences';
-import TextSizeControl from './text-size-control';
 const icons={home:Home,students:GraduationCap,attendance:CalendarCheck2,cases:ClipboardList,communication:MessagesSquare,activities:BusFront,reports:ChartColumn};
 export default function ServicesHub({onNavigate,messageCount,visitorCount,followCount,preferences}:{onNavigate:(page:string)=>void;messageCount:number;visitorCount:number;followCount:number;preferences:ReturnType<typeof useWorkspacePreferences>}){const {ui,language}=useLocale();
  const [query,setQuery]=useState('');const [editing,setEditing]=useState(false);
- const {favorites,recent,textSize}=preferences.value;
+ const {favorites,recent}=preferences.value;
  const results=query.trim()?searchServices(query,language):[];
  function open(id:string){setQuery('');onNavigate(id);}
  function star(id:ServiceId){preferences.toggleFavorite(id);}
@@ -27,7 +26,6 @@ export default function ServicesHub({onNavigate,messageCount,visitorCount,follow
    {(messageCount+visitorCount+followCount)>0&&<button type="button" className="hub-attention" onClick={()=>open('desk')}><span><strong><UiText text={"بحاجة إلى متابعة"}/></strong><small>{messageCount} <UiText text={" رسالة جديدة • "}/>{visitorCount} <UiText text={" زائر منتظر • "}/>{followCount} <UiText text={" حالة قيد المتابعة"}/></small></span><span><UiText text={"مساعد الوكيل "}/><ArrowUpLeft size={17}/></span></button>}
    <div className="hub-category-heading"><h3><UiText text={"أقسام خطوة"}/></h3><span><UiText text={"٨ أقسام متكاملة"}/></span></div><div className="service-category-grid" data-tour="agent-categories">{WORKSPACE_GROUPS.map(group=>{const Icon=icons[group.id];const count=group.id==='communication'?messageCount+visitorCount:group.id==='cases'?followCount:0;return <button type="button" key={group.id} className={'service-category category-'+group.id} onClick={()=>open(group.defaultPage)}><span className="service-category-circle"><Icon size={34} strokeWidth={1.65} aria-hidden="true"/>{count>0&&<span className="category-count" aria-label={group.id==='communication'?ui('رسائل جديدة وزوار منتظرون'):ui('حالات قيد المتابعة')}>{count}</span>}</span><strong>{ui(group.label)}</strong><small>{ui(group.description)}</small></button>;})}</div>
   </>}
-  <TextSizeControl value={textSize} onChange={preferences.setTextSize}/>
   <p className="hub-preference-note"><UiText text={"تفضيلاتك محفوظة لهذا الحساب على هذا الجهاز."}/></p>{preferences.storageError&&<p className="hub-preference-note" role="status">{ui(preferences.storageError)}</p>}
  </section>;
 }
