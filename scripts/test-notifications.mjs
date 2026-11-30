@@ -310,7 +310,38 @@ try {
   await harness.close();
 }
 
+// ---- 3. The screens are wired in (static checks; the behaviour above is what a screen calls) -----------------------------------
+const source = (file) => fs.readFileSync(file, 'utf8');
+await check('every portal has the inbox, and only the right ones have the composers', () => {
+  for (const file of ['app/parent/parent-portal.tsx', 'app/manager/school-manager-dashboard.tsx', 'app/fushati/fushati-dashboard.tsx']) {
+    assert.match(source(file), /inbox\/inbox-panel/, `${file} shows the inbox`);
+    assert.match(source(file), /useInboxCount/, `${file} shows the unread number`);
+  }
+  assert.match(source('app/admin/admin-console.tsx'), /announcement-composer/, 'the system administrator writes announcements');
+  assert.doesNotMatch(source('app/admin/admin-console.tsx'), /inbox-panel/, 'the system administrator has no inbox: announcements are not sent to him');
+  assert.match(source('app/dashboard.tsx'), /inbox\/notifications-tab/, 'Student Affairs has the notifications page');
+  for (const file of ['app/parent/parent-portal.tsx', 'app/manager/school-manager-dashboard.tsx']) assert.doesNotMatch(source(file), /student-composer|announcement-composer/, `${file} cannot write notifications`);
+});
+await check('Student Affairs reaches it from the navigation and the service search', async () => {
+  const {WORKSPACE_GROUPS} = await import('../lib/navigation.ts');
+  assert.ok(WORKSPACE_GROUPS.find((group) => group.id === 'communication').pages.includes('notifications'));
+  assert.match(source('lib/service-catalog.ts'), /id:'notifications'/);
+  assert.match(source('app/dashboard.tsx'), /\['notifications','إشعارات أولياء الأمور'/);
+  const {UI_EN} = await import('../lib/ui-translations.ts');
+  assert.equal(UI_EN['إشعارات أولياء الأمور'], 'Parent notifications');
+});
+await check('the screens never render a message as HTML and never use a native popup', () => {
+  for (const name of fs.readdirSync('app/inbox').filter((file) => /\.tsx?$/.test(file))) {
+    const code = source(`app/inbox/${name}`);
+    assert.doesNotMatch(code, /dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML/, `${name} writes HTML`);
+    assert.doesNotMatch(code, /\b(?:window\.)?(?:confirm|alert|prompt)\(/, `${name} uses a native popup`);
+  }
+});
+await check('every category has a colour and a suggested title on screen', () => {
+  const ui = source('app/inbox/inbox-ui.ts');
+  for (const id of [...STUDENT_CATEGORIES, ...ANNOUNCEMENT_CATEGORIES]) assert.match(ui, new RegExp(`\\b${id}:\\s*'(?:green|teal|blue|violet|amber|red|slate)'`), `a colour for ${id}`);
+  for (const id of STUDENT_CATEGORIES) assert.match(ui, new RegExp(`\\b${id}:\\s*\\{ar: '[^']+', en: '[^']+'\\}`), `a suggested title in both languages for ${id}`);
+});
+
 console.log(`${checks} checks passed`);
-// (the screens are checked in section 3 once they exist)
-void fs;
 void SHARED_PARENT_PHONE;

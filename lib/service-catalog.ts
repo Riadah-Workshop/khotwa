@@ -25,6 +25,7 @@ export const SERVICE_CATALOG=[
  {id:'follow',label:'متابعة الطلاب',keywords:'نتيجة معالجة إغلاق إجراء'},
  {id:'repeated',label:'متكررو الحالات',keywords:'تكرار سلوك مخالفة الأكثر استئذان تأخر صباحي تواصل ترتيب مستقل ranking leave late behavior contact'},
  {id:'messages',label:'رسائل أولياء الأمور',keywords:'شكاوى استفسارات طلبات ردود واتساب تواصل'},
+ {id:'notifications',label:'إشعارات أولياء الأمور',keywords:'إشعار تنبيه ولي الأمر التطبيق إعلان صندوق الوارد توجيه رسالة notification inbox announcement alert parents'},
  {id:'visitors',label:'زوار المدرسة',keywords:'زيارة بوابة استقبال ولي الأمر'},
  {id:'parents',label:'بوابة ولي الأمر',keywords:'حسابات أسرة تفعيل أبناء'},
  {id:'reports',label:'التقارير',keywords:'طباعة يومي أسبوعي شهري إحصائيات تصدير'},
@@ -46,4 +47,4 @@ export function parsePreferences(raw:string|null):WorkspacePreferences{
 }
 export function recentWithVisit(recent:ServiceId[],page:string):ServiceId[]{return serviceById(page)?[page as ServiceId,...recent.filter(id=>id!==page)].slice(0,3):recent;}
 
-const SERVICE_EN_KEYWORDS:Record<string,string>={case:'leave permission early departure late morning behavior undertaking warning contact incident',attendance:'absence absent attendance register scan barcode late',desk:'tasks notifications pending followup assistant schedule due appointment overdue موعد مواعيد متابعة',messages:'complaints inquiries questions reply whatsapp parent',settings:'restore backup language font size school settings',parents:'family children login accounts password',honor:'awards medal badge attendance conduct certificate recognition',improvement:'progress improvement punctuality',visitors:'visitor visit entry exit gate reception'};
+const SERVICE_EN_KEYWORDS:Record<string,string>={case:'leave permission early departure late morning behavior undertaking warning contact incident',attendance:'absence absent attendance register scan barcode late',desk:'tasks notifications pending followup assistant schedule due appointment overdue موعد مواعيد متابعة',messages:'complaints inquiries questions reply whatsapp parent',notifications:'notify notification alert announcement inbox app push parent message category',settings:'restore backup language font size school settings',parents:'family children login accounts password',honor:'awards medal badge attendance conduct certificate recognition',improvement:'progress improvement punctuality',visitors:'visitor visit entry exit gate reception'};

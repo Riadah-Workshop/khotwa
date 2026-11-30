@@ -120,6 +120,7 @@ export const UI_EN:Record<string,string>={
 "تم حفظ التعديل":"Changes saved",
 "مجالات التقويم والتحسين":"Evaluation and improvement",
 "رسالة جماعية":"Group message",
+"إشعارات أولياء الأمور":"Parent notifications",
 "حدد الطلاب، ثم انسخ أرقام أولياء أمورهم ونص الرسالة لاستخدامهما في تطبيق الرسائل الذي تختاره.":"Select students, then copy their parents’ numbers and the message text for your chosen messaging app.",
 "تُستخدم أرقام أولياء الأمور الأساسية المسجلة في دليل الطلاب، ويظهر الرقم المشترك للإخوة مرة واحدة فقط.":"Uses the primary parent numbers in the student directory. A number shared by siblings appears only once.",
 "تم نسخ أرقام أولياء الأمور":"Parent numbers copied",
