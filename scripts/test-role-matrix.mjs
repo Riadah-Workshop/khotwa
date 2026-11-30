@@ -64,6 +64,8 @@ POLICY['/api/fushati/subscription'] = ['admin', 'adminInSchool', 'parent', 'fush
 POLICY['/api/app/version'] = EVERYONE; // public GET: the app asks which version is current before anybody signs in (nothing private in the answer)
 POLICY['/api/app/report'] = STAFF; // GET follows the usual rules; the POST that matters is below
 POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the session check, the route verifies the sender's signature
+POLICY['/api/visits'] = STAFF; // the school's own Visitors screen: the Student Affairs Agent and the administrator
+POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the school's QR code; the route checks the secret link, the browser origin and rate limits (scripts/test-visitor-portal.mjs)
 // Routes whose POST differs from their GET.
 //   /api/app/report   every signed-in role, the read-only manager included, may send a problem report (never anonymous)
 //   /api/app/version  only GET is public; a POST is an ordinary request, so the usual role rules apply
@@ -71,7 +73,7 @@ const WRITE_POLICY = {
   '/api/app/report': EVERYONE.filter((actor) => actor !== 'anonymous'),
   '/api/app/version': STAFF,
 };
-const PUBLIC_ROUTES = new Set(['/api/webhooks/resend']); // no session, so no role rule (not even the manager's read-only rule) applies
+const PUBLIC_ROUTES = new Set(['/api/webhooks/resend', '/api/visit']); // no session, so no role rule (not even the manager's read-only rule) applies
 // -----------------------------------------------------------------------------------------------------
 
 const PAGES = {
@@ -110,6 +112,8 @@ try {
   for (const [page, allowedRoles] of Object.entries(PAGES)) {
     for (const actor of EVERYONE) await expect(actor, page, 'GET', allowedRoles.includes(actor));
   }
+  // The visitor form is a public page: anybody who scans the QR code reaches it, signed in or not.
+  for (const actor of EVERYONE) await expect(actor, '/visit', 'GET', true);
   assert.deepEqual(failures, [], `${failures.length} role/route pair(s) differ from the access policy:\n  ${failures.join('\n  ')}`);
 
   // A refusal must not be a server error, and an anonymous caller must be sent to sign in, not given data.
