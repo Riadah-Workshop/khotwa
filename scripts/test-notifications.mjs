@@ -301,6 +301,22 @@ try {
     }
     assert.equal(fushatiIds.admin1.length > 0, true);
   });
+  await check("deleting a school deletes the notices written about its students (names are personal data), and only those", async () => {
+    const countFor = async (school) => (await rows("SELECT COUNT(*) n FROM khotwa_notifications WHERE kind='student' AND school_id=?", school.id))[0].n;
+    assert.ok((await countFor(B)) > 0 && (await countFor(A)) > 0, 'both schools have notices to begin with');
+    const announcements = (await rows("SELECT COUNT(*) n FROM khotwa_notifications WHERE kind='announcement'"))[0].n;
+    const recipientsOfB = (await rows('SELECT COUNT(*) n FROM khotwa_notification_recipients WHERE notification_id IN (SELECT id FROM khotwa_notifications WHERE school_id=?)', B.id))[0].n;
+    assert.ok(recipientsOfB > 0);
+    const code = 'SCH-B-TEST'; // the route compares an upper-case code
+    await DB.prepare('UPDATE khotwa_schools SET code=? WHERE id=?').bind(code, B.id).run();
+    await inSchool(B, () => tenancy.getTenantDb().prepare("UPDATE school_evidence SET file_key=''").run()); // no attachment storage in the test, so no files may be listed
+    const deleted = await run(system, '/api/admin', {method: 'POST', body: {op: 'delete-school', data: {schoolId: B.id, confirmCode: code}}});
+    assert.equal(deleted.status, 200, deleted.text);
+    assert.equal(await countFor(B), 0, "the deleted school's notices are gone");
+    assert.equal((await rows('SELECT COUNT(*) n FROM khotwa_notification_recipients WHERE notification_id NOT IN (SELECT id FROM khotwa_notifications)'))[0].n, 0, 'and so are their recipient rows');
+    assert.ok((await countFor(A)) > 0, "another school's notices stay");
+    assert.equal((await rows("SELECT COUNT(*) n FROM khotwa_notifications WHERE kind='announcement'"))[0].n, announcements, 'announcements belong to no school and stay');
+  });
   await check('no existing route changed behaviour: a parent still reaches only her own pages', async () => {
     assert.notEqual((await harness.gate(parentA, '/api/visitors')).allowed, true, 'the parent is still kept out of school-only routes');
     assert.equal((await harness.gate(parentA, '/api/inbox')).allowed, true);
