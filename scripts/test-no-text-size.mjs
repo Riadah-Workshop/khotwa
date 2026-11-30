@@ -15,4 +15,5 @@ assert.ok(!/text-size-control/.test(read('app/workspace-preferences.css')), 'its
 // The default size and everything else about the settings page is still there.
 assert.match(read('app/workspace-preferences.css'), /\[data-text-size="medium"\]\{--workspace-font-scale:1\}/);
 assert.match(dashboard, /tab==='settings'&&<><InstallApp\/>/);
+assert.ok(!/حجم الخط|font size/i.test(read('lib/service-catalog.ts')), 'the service search no longer finds the settings page by "font size"');
 console.log('text size removed: ok');
