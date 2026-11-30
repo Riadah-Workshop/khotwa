@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','school-work','evidence-file','student-care','student-care/import','student-import'];
+const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){
@@ -64,6 +64,7 @@ const OWN_PROTECTION={
  'fushati/route.ts':'cafeteria roles are checked per operation inside the route',
  'parent/password/route.ts':'parent changes the own password only',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',
+ 'visit/route.ts':'public visitor form, no session: only a school\'s secret link opens it, and it only ever adds one waiting request (rate-limited per visitor address and per school, browser origin checked); it reads no school records (scripts/test-visitor-portal.mjs)',
  'webhooks/resend/route.ts':'public webhook verified by signature',
 };
 const seen=new Set();

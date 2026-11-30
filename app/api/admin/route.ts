@@ -185,6 +185,8 @@ export async function POST(req:Request){
    for(const name of SCHOOL_TABLES)visit(name);
    // D1 DROP TABLE automatically removes the table's indexes; children first.
    for(const name of [...order].reverse())await db.prepare(`DROP TABLE IF EXISTS "${tableName(v.schoolId,name)}"`).run();
+   // The school's visitor portal goes with it: the secret link stops working and every visit with its history is erased (docs/VISITOR-PORTAL.md).
+   await db.batch([db.prepare('DELETE FROM khotwa_visit_events WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visits WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visitor_portals WHERE school_id=?').bind(v.schoolId)]);
    const accounts=(await db.prepare('SELECT id FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId).all<{id:string}>()).results;
    for(const account of accounts){await db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(account.id).run();}
    await db.batch([db.prepare("DELETE FROM khotwa_notifications WHERE kind='student' AND school_id=?").bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_memberships WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_users WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_schools WHERE id=?').bind(v.schoolId)]);

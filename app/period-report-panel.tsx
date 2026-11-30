@@ -17,7 +17,7 @@ export default function PeriodReportPanel({type,settings}:{type:'messages'|'visi
   if((range.from&&range.to&&range.from>range.to)||(preset==='custom'&&(!range.from||!range.to))){setError('اختر تاريخ البداية والنهاية بترتيب صحيح');setLoading(false);return()=>controller.abort();}
   async function load(){try{const all:PeriodRow[]=[],seen=new Set<string>(),cursors=new Set<string>();let cursor='',snapshot='';let total=0;
    do{const q=new URLSearchParams({report:'1',from:range.from,to:range.to,...(visits?{source,basis}:{})});if(cursor)q.set('cursor',cursor);if(snapshot)q.set('snapshot',snapshot);
-    const response=await fetch('/api/'+(visits?'visitors':'messages')+'?'+q,{cache:'no-store',signal:controller.signal});const data:any=await response.json();if(!response.ok)throw new Error(data.error||'تعذر إعداد التقرير');
+    const response=await fetch('/api/'+(visits?'visits':'messages')+'?'+q,{cache:'no-store',signal:controller.signal});const data:any=await response.json();if(!response.ok)throw new Error(data.error||'تعذر إعداد التقرير');
     if(!Array.isArray(data.rows)||!Number.isInteger(data.total)||typeof data.snapshot!=='string')throw new Error('تعذر إكمال التقرير. حدّثه وأعد المحاولة');
     snapshot=data.snapshot;total=data.total;for(const row of data.rows)if(!seen.has(row.id)){seen.add(row.id);all.push(row);}
     cursor=data.nextCursor||'';if(cursor){if(cursors.has(cursor))throw new Error('تعذر إكمال التقرير. حدّثه وأعد المحاولة');cursors.add(cursor);}if(live)setProgress(`${all.length}/${total}`);

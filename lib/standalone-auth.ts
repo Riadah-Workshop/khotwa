@@ -116,6 +116,9 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/api/webhooks/resend')return {request:new Request(request,{headers})};
  // The app asks which version is current before anybody signs in; the answer holds nothing private (app/api/app/version).
  if(path==='/api/app/version'&&request.method==='GET')return {request:new Request(request,{headers})};
+ // A school's visitor portal: whoever scans the QR code reaches the form and sends a request without an account. The route checks the school's
+ // secret link, the browser origin and rate limits, and returns nothing about the school's records (app/api/visit, docs/VISITOR-PORTAL.md).
+ if(path==='/visit'&&request.method==='GET'||path==='/api/visit'&&(request.method==='GET'||request.method==='POST'))return {request:new Request(request,{headers})};
  if(path==='/account/verify-email'){
   if(request.method!=='GET')return {response:new Response('Method Not Allowed',{status:405})};
   if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
