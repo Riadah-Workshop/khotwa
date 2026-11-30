@@ -1980,3 +1980,16 @@ Object.assign(UI_EN,{
  'ما يحتاج انتباهك الآن، وأسرع طريق لما تفعله كل يوم.':'What needs your attention now, and the quickest way to what you do every day.',
  'لا توجد حالات تنتظر المتابعة.':'No cases are waiting for follow-up.','إدارة المدارس':'Manage schools','خروج':'Sign out',
 });
+
+// The school's own visitor portal (docs/VISITOR-PORTAL.md): the portal controls on the Visitors screen and what its route says back.
+Object.assign(UI_EN,{
+ 'بوابة الزوار متوقفة. فعّلها لتحصل على رمز QR خاص بمدرستك؛ يمسحه الزائر ويسجل طلبه وتظهر الطلبات هنا.':'The visitor portal is off. Turn it on to get a QR code for your school: visitors scan it, register their request, and it appears here.',
+ 'تفعيل بوابة الزوار':'Turn on the visitor portal','تجديد الرمز':'Replace the code','إيقاف البوابة':'Turn the portal off','نعم، تابع':'Yes, continue','تفاصيل الزائر: ':"Visitor's details: ",
+ 'سيتوقف الرمز المطبوع حاليًا عن العمل، وستحتاج إلى طباعة الرمز الجديد.':'The code that is printed now will stop working and you will need to print the new one.',
+ 'سيتوقف الرمز ولن يتمكن الزوار من إرسال طلبات حتى تفعّل البوابة من جديد.':'The code will stop working and visitors cannot send requests until you turn the portal on again.',
+ 'تم تفعيل بوابة الزوار':'The visitor portal is on','تم تغيير الرمز. اطبع الرمز الجديد وأزل القديم.':'The code was replaced. Print the new one and remove the old one.','تم إيقاف بوابة الزوار':'The visitor portal is off',
+ 'تعذر تنفيذ العملية':'The operation could not be completed','عُدّلت هذه الزيارة من جهاز آخر. حدّث الصفحة ثم أعد المحاولة.':'This visit was changed from another device. Refresh the page and try again.',
+ 'لا يمكن تغيير الحالة بهذا الترتيب':'The status cannot be changed in this order','الزيارة غير موجودة':'The visit was not found','اكتب اسم الطالب':"Write the student's name",
+ 'اكتب الاسم (حرفان على الأقل)':'Write the name (at least two letters)','اكتب رقم جوال صحيح':'Write a valid mobile number','اختر سبب الزيارة':'Choose the reason for the visit','بيانات غير صحيحة':'The data is not valid',
+ 'تعذر تحميل الزيارات':'The visits could not be loaded','اختر طالبًا من دليل المدرسة':"Choose a student from the school's directory",'تاريخ غير صحيح':'The date is not valid','طلب غير صالح':'The request is not valid',
+});
