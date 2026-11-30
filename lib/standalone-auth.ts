@@ -237,6 +237,8 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  };
  // Problem reports come from every signed-in role, the read-only manager included, and carry no school data.
  if(path==='/api/app/report'&&request.method==='POST')return identified();
+ // Notifications: every signed-in role has an inbox, the read-only manager and the parent included. The route itself decides who may send.
+ if(path==='/api/inbox')return identified();
  if(path==='/account'||path.startsWith('/api/account/')){
   if(claim.role!=='deputy')return {response:path.startsWith('/api/')?Response.json({error:'Student Affairs Agent only'},{status:403}):redirect(claim.role==='manager'?'/manager':claim.role==='parent'?'/parent':'/admin')};
  }
