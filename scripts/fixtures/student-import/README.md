@@ -1,0 +1,12 @@
+Small real files made by other programs, used by `scripts/test-student-import.mjs`:
+
+| File | Made by | What it checks |
+| --- | --- | --- |
+| `openpyxl.xlsx` | openpyxl | Arabic text, a blank row, a phone typed as a number (leading zero lost), `+966 ...`, Arabic-Indic digits, a note with `& < > " '` |
+| `openpyxl-hidden-first.xlsx` | openpyxl | the first sheet is hidden; the first visible sheet is read |
+| `xlsxwriter.xlsx` | XlsxWriter | shared strings, a different writer's XML |
+| `libreoffice.xlsx` | LibreOffice | a note with a comma and a line break; a phone as a number |
+| `old-format.xls` | LibreOffice | the old binary format is refused with a clear reason |
+| `opendocument.ods` | LibreOffice | OpenDocument is refused with a clear reason |
+
+The people in them are invented.
