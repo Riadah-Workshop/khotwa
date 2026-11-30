@@ -61,6 +61,7 @@ POLICY['/api/fushati/inventory'] = ['admin', 'adminInSchool', 'parent', 'fushati
 POLICY['/api/fushati/reports'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/backup'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // only the system administrator is served; the route refuses everyone else (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/subscription'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // cafeteria agents and parents pass the gateway and are refused by the route; only the cafeteria administrator and the system administrator are served (checked in test-cafeteria-subscription.mjs)
+POLICY['/api/inbox'] = EVERYONE.filter((actor) => actor !== 'anonymous'); // every signed-in role has an inbox, never anonymous; the route decides who may send, withdraw or see what was sent (checked in test-notifications.mjs)
 POLICY['/api/app/version'] = EVERYONE; // public GET: the app asks which version is current before anybody signs in (nothing private in the answer)
 POLICY['/api/app/report'] = STAFF; // GET follows the usual rules; the POST that matters is below
 POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the session check, the route verifies the sender's signature
@@ -68,10 +69,12 @@ POLICY['/api/visits'] = STAFF; // the school's own Visitors screen: the Student 
 POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the school's QR code; the route checks the secret link, the browser origin and rate limits (scripts/test-visitor-portal.mjs)
 // Routes whose POST differs from their GET.
 //   /api/app/report   every signed-in role, the read-only manager included, may send a problem report (never anonymous)
+//   /api/inbox        every signed-in role, the read-only manager included, reads his inbox and marks it read
 //   /api/app/version  only GET is public; a POST is an ordinary request, so the usual role rules apply
 const WRITE_POLICY = {
   '/api/app/report': EVERYONE.filter((actor) => actor !== 'anonymous'),
   '/api/app/version': STAFF,
+  '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
 };
 const PUBLIC_ROUTES = new Set(['/api/webhooks/resend', '/api/visit']); // no session, so no role rule (not even the manager's read-only rule) applies
 // -----------------------------------------------------------------------------------------------------

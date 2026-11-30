@@ -40,6 +40,7 @@ const TABLE_NAME_FOR_SCHOOL = {
 const SCHOOL_ID_FROM_REQUEST = {
   'app/api/admin/route.ts': 'main_admin only',
   'app/api/admin/records/route.ts': 'main_admin only',
+  'app/api/inbox/route.ts': "main_admin only, in one place: the ?schools= list of the audience preview names the schools an ANNOUNCEMENT is aimed at; it never chooses the school a request runs in (that stays the session's), and the route refuses it for every other role",
 };
 // ---------------------------------------------------------------------------------------------------
 

@@ -1,10 +1,12 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
-import {CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, X} from 'lucide-react';
+import {Bell, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, X} from 'lucide-react';
 import '../ui/kx.css';
 import './manager.css';
 import {Badge, Card, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
+import InboxPanel from '../inbox/inbox-panel';
+import {useInboxCount} from '../inbox/use-inbox-count';
 import {attendanceName, attendanceTone, buildReportCsv, formatMoney, monthLabel, rankedBars, reportFileName, sumValues, trendColumns} from './manager-logic';
 import type {ManagerReport, Slice} from './manager-logic';
 
@@ -37,6 +39,8 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
   const [cafeterias, setCafeterias] = useState<CafeteriaSummary[] | 'error' | null>(null);
   const [section, setSection] = useState<Section>('overview');
   const [printAll, setPrintAll] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [unread, setUnread] = useInboxCount();
 
   const en = lang === 'en';
   const t = (ar: string, english: string) => (en ? english : ar);
@@ -114,6 +118,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
       <div className="kx-topbar-actions" data-tour="mgr-tools">
         <button type="button" className="kx-btn" onClick={() => changeLanguage(en ? 'ar' : 'en')} aria-label={en ? 'العربية' : 'English'}><Languages size={18}/><span className="kx-btn-text">{en ? 'العربية' : 'English'}</span></button>
         <TourHelpButton language={lang} onClick={tour.start}/>
+        <button type="button" className="kx-btn" onClick={() => setInboxOpen(x => !x)} aria-label={t('الإشعارات', 'Notifications')} aria-expanded={inboxOpen}><Bell size={18}/><span className="kx-btn-text">{t('الإشعارات', 'Notifications')}</span>{unread > 0 && <span className="ibx-count" role="status" aria-label={t(`${unread} غير مقروء`, `${unread} unread`)}>{unread}</span>}</button>
         <a className="kx-btn" href="/logout" aria-label={t('تسجيل الخروج', 'Sign out')}><LogOut size={18}/><span className="kx-btn-text">{t('تسجيل الخروج', 'Sign out')}</span></a>
       </div>
     </header>
@@ -126,6 +131,14 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
           <button type="button" className="kx-btn" onClick={downloadCsv} disabled={!data}><Download size={18}/><span className="kx-btn-text">{t('تصدير CSV', 'Export CSV')}</span></button>
           <button type="button" className="kx-btn" onClick={() => setPrintAll(true)} disabled={!data || printAll}><Printer size={18}/><span className="kx-btn-text">{t('طباعة / PDF', 'Print / PDF')}</span></button>
         </div>}/>
+
+      {inboxOpen
+        ? <Card tone="blue" icon={<Bell size={18}/>} title={t('الإشعارات', 'Notifications')} description={t('إعلانات الإدارة وتنبيهاتها. افتح أي إشعار لقراءته كاملاً.', 'Announcements and alerts from the administration. Open one to read it in full.')} actions={<button type="button" className="kx-btn is-small" onClick={() => setInboxOpen(false)}><X size={16}/>{t('إغلاق', 'Close')}</button>}>
+          <InboxPanel language={lang} accent="blue" onUnread={setUnread}/>
+        </Card>
+        : unread > 0 && <Notice tone="blue" icon={<Bell size={18}/>} title={t(`لديك ${unread} إشعار غير مقروء`, `You have ${unread} unread notification(s)`)}>
+          <button type="button" className="kx-btn is-small" data-tone="blue" onClick={() => setInboxOpen(true)}>{t('فتح الإشعارات', 'Open notifications')}</button>
+        </Notice>}
 
       <div className="mgr-print-only"><strong>{data?.schoolName}</strong> · {data?.from} → {data?.to}</div>
 

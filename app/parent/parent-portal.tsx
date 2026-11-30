@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, ClipboardList, Clock, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, ClipboardList, Clock, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
@@ -9,6 +9,8 @@ import type {CafeteriaView} from './fushati-parent';
 import {Badge, Card, Chip, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
 import type {Tone} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
+import InboxPanel from '../inbox/inbox-panel';
+import {useInboxCount} from '../inbox/use-inbox-count';
 
 type Attendance = {id: string; date: string; status: string};
 type StudentCase = {id: string; type: string; date: string; followStatus: string; arrivalTime: string; exitTime: string};
@@ -26,6 +28,8 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [passwordPanel, setPasswordPanel] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [unread, setUnread] = useInboxCount();
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [notice, setNotice] = useState('');
@@ -97,6 +101,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
         <button type="button" className="kx-btn" onClick={toggleLanguage} aria-label={language === 'en' ? 'العربية' : 'English'}><Languages size={18}/><span className="kx-btn-text">{language === 'en' ? 'العربية' : 'English'}</span></button>
         <TourHelpButton language={language} onClick={tour.start}/>
         <button type="button" className="kx-btn" onClick={() => load()} disabled={loading} aria-label={t('تحديث', 'Refresh')}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>
+        <button type="button" className="kx-btn" onClick={() => setInboxOpen(x => !x)} aria-label={t('الإشعارات', 'Notifications')} aria-expanded={inboxOpen}><Bell size={18}/><span className="kx-btn-text">{t('الإشعارات', 'Notifications')}</span>{unread > 0 && <span className="ibx-count" role="status" aria-label={t(`${unread} غير مقروء`, `${unread} unread`)}>{unread}</span>}</button>
         <button type="button" className="kx-btn" onClick={() => setPasswordPanel(x => !x)} aria-label={t('كلمة المرور', 'Password')} aria-expanded={passwordPanel}><LockKeyhole size={18}/><span className="kx-btn-text">{t('كلمة المرور', 'Password')}</span></button>
         <a className="kx-btn" href="/logout" aria-label={t('خروج', 'Sign out')}><LogOut size={18}/><span className="kx-btn-text">{t('خروج', 'Sign out')}</span></a>
       </div>
@@ -106,6 +111,14 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
       <PageHead icon={<Users size={26}/>} tone="green" title={t('متابعة حالة أبنائك', "Your children's school records")} description={t('اطلع على الحضور والغياب والتأخر والحالات المدرسية المسجلة. السجلات المدرسية للعرض فقط، ويمكنك إدارة مصروف الأبناء عبر فسحتي.', 'View attendance, absences, lateness and student cases. School records are read-only; manage spending through Fushati.')}/>
       {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
+
+      {inboxOpen
+        ? <Card tone="green" icon={<Bell size={18}/>} title={t('الإشعارات', 'Notifications')} description={t('رسائل المدرسة عن أبنائك وإعلانات الإدارة. افتح أي إشعار لقراءة تفاصيله كاملة.', "Messages from your children's schools and announcements. Open any notification to read it in full.")} actions={<button type="button" className="kx-btn is-small" onClick={() => setInboxOpen(false)}><X size={16}/>{t('إغلاق', 'Close')}</button>}>
+          <InboxPanel language={language} accent="green" onUnread={setUnread}/>
+        </Card>
+        : unread > 0 && <Notice tone="blue" icon={<Bell size={18}/>} title={t(`لديك ${unread} إشعار غير مقروء`, `You have ${unread} unread notification(s)`)}>
+          <button type="button" className="kx-btn is-small" data-tone="blue" onClick={() => setInboxOpen(true)}>{t('فتح الإشعارات', 'Open notifications')}</button>
+        </Notice>}
 
       {passwordPanel && <Card tone="amber" icon={<LockKeyhole size={18}/>} title={t('تغيير كلمة المرور', 'Change password')} description={t('بعد التغيير ستسجل الدخول من جديد.', 'You will be asked to sign in again afterwards.')}>
         <form className="kx-grid" onSubmit={changePassword}>
