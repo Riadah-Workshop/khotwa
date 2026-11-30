@@ -2,6 +2,9 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {LIMITS, TAKE_STUDENT_REASON, VISIT_REASONS, VISIT_REASONS_EN, isPortalToken} from '../../lib/visits';
 
+// What the public route answers; every field is checked before use because the answer is never trusted blindly.
+type Answer = {code?: unknown; school?: unknown; reasons?: unknown; ref?: unknown};
+
 type Language = 'ar' | 'en';
 type Phase = 'loading' | 'ready' | 'invalid' | 'sent';
 type Info = {school: string; reasons: string[]};
@@ -54,7 +57,7 @@ export default function VisitForm() {
       token.current = k;
       try {
         const response = await fetch(`/api/visit?k=${encodeURIComponent(k)}`, {cache: 'no-store', signal: controller.signal});
-        const data = await response.json().catch(() => ({}));
+        const data = (await response.json().catch(() => ({}))) as Answer;
         if (!response.ok) { setFailure(typeof data.code === 'string' ? data.code : 'error'); setPhase('invalid'); return; }
         setInfo({school: String(data.school ?? ''), reasons: Array.isArray(data.reasons) ? data.reasons.filter((r: unknown): r is string => typeof r === 'string') : [...VISIT_REASONS]});
         setPhase('ready');
@@ -80,7 +83,7 @@ export default function VisitForm() {
     setBusy(true);
     try {
       const response = await fetch('/api/visit', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({k: token.current, ...form, hasChild: showChild})});
-      const data = await response.json().catch(() => ({}));
+      const data = (await response.json().catch(() => ({}))) as Answer;
       if (!response.ok) {
         const code = typeof data.code === 'string' ? data.code : 'error';
         if (code === 'not_found') { setPhase('invalid'); }
