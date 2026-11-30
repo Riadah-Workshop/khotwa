@@ -15,6 +15,7 @@ type StudentRow = {id: string; name: string; grade: string; classroom: string; g
 type PreviewRow = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; changes?: Field[]};
 type Preview = {summary: Summary; results: PreviewRow[]};
 type Loaded = {fileName: string; table: Table};
+type Answer = {error?: string; summary?: Summary; results?: PreviewRow[]; written?: {added?: number; updated?: number}};
 
 const ERROR_TEXT: Record<string, string> = {
   too_big: 'الملف كبير (الحد 10 ميجابايت). قسّمه إلى ملفات أصغر.',
@@ -147,8 +148,8 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
       const body = JSON.stringify({op, rows, options});
       if (body.length > IMPORT_LIMITS.body) { setError(ui('الملف كبير. قسّمه إلى ملفات أصغر.')); return; }
       const response = await fetch('/api/student-import', {method: 'POST', headers: {'Content-Type': 'application/json'}, body});
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setError(typeof data.error === 'string' ? data.error : ui('تعذر إتمام العملية.')); return; }
+      const data = (await response.json().catch(() => ({}))) as Answer;
+      if (!response.ok || !data.summary || !data.results) { setError(typeof data.error === 'string' ? data.error : ui('تعذر إتمام العملية.')); return; }
       setPreview({summary: data.summary, results: data.results});
       if (op === 'import') { setDone({added: data.written?.added ?? 0, updated: data.written?.updated ?? 0}); onImported(); }
     } catch {
