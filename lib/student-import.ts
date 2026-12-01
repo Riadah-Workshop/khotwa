@@ -71,8 +71,8 @@ export function studentPhone(value: unknown): {phone: string; state: 'empty' | '
 const compact = (value: string) => normText(value).replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
 const EXACT: Record<Field, string[]> = {
   name: ['اسم الطالب', 'اسم الطالبة', 'الطالب', 'الطالبة', 'الاسم', 'اسم', 'اسم الطالب الرباعي', 'اسم الطالب كاملا', 'student name', 'student', 'name', 'full name', 'studentname'],
-  grade: ['الصف', 'صف', 'المرحلة', 'الصف الدراسي', 'المستوى', 'المرحلة الدراسية', 'grade', 'level', 'class level', 'year'],
-  classroom: ['الفصل', 'فصل', 'الشعبة', 'شعبة', 'section', 'classroom', 'class', 'room'],
+  grade: ['الصف', 'صف', 'المرحلة', 'الصف الدراسي', 'المستوى', 'المرحلة الدراسية', 'رقم الصف', 'رمز الصف', 'كود الصف', 'grade', 'level', 'class level', 'year'],
+  classroom: ['الفصل', 'فصل', 'الشعبة', 'شعبة', 'رقم الفصل', 'رمز الفصل', 'رقم الشعبة', 'section', 'classroom', 'class', 'room'],
   guardian: ['ولي الأمر', 'اسم ولي الأمر', 'ولي أمر الطالب', 'اسم ولي أمر الطالب', 'الأب', 'اسم الأب', 'guardian', 'guardian name', 'parent', 'parent name', 'father'],
   phone: ['الجوال', 'جوال', 'رقم الجوال', 'جوال ولي الأمر', 'رقم جوال ولي الأمر', 'رقم ولي الأمر', 'جوال الأب', 'الهاتف', 'هاتف', 'رقم الهاتف', 'الموبايل', 'رقم التواصل', 'phone', 'mobile', 'phone number', 'mobile number', 'guardian phone', 'parent phone', 'contact'],
   notes: ['ملاحظات', 'ملاحظة', 'notes', 'note', 'comments', 'comment', 'تعليق'],
@@ -83,6 +83,9 @@ const PARTIAL: [Field, RegExp][] = [
   ['phone', /جوال|هاتف|موبايل|mobile|phone|تواصل/], ['guardian', /ولي ?(ال)?ا?مر|guardian|parent/], ['notes', /ملاحظ|notes?|comment|تعليق/],
   ['classroom', /فصل|شعب|section|classroom/], ['grade', /صف|مرحل|grade|level/], ['name', /اسم|name|طالب|student/],
 ];
+// A student's identity or file number is not the student's name, even though its heading says "student" ("رقم الطالب" in the Noor export).
+// Such a column is never taken by the loose match below; it can still be chosen by hand.
+const NOT_A_NAME = /رقم (ال)?(طالب|طالبه|هويه|سجل|اقامه|جواز|قيد|ملف|مدني)|هويه|سجل مدني|\bid\b|identity|national|iqama|passport/;
 export type Mapping = Record<Field, number>;
 export const emptyMapping = (): Mapping => ({name: -1, grade: -1, classroom: -1, guardian: -1, phone: -1, notes: -1});
 
@@ -98,7 +101,7 @@ export function mapHeading(heading: readonly string[]): Mapping {
   heading.forEach((cell, index) => {
     if (taken.has(index)) return;
     const key = normText(cell);
-    if (!key) return;
+    if (!key || NOT_A_NAME.test(key)) return;
     for (const [field, pattern] of PARTIAL) if (mapping[field] < 0 && pattern.test(key)) { mapping[field] = index; taken.add(index); break; }
   });
   return mapping;
@@ -135,13 +138,15 @@ export function mapRows(table: readonly (readonly string[])[], headerRow: number
 // ---- Checking rows --------------------------------------------------------------------------------------------------------------
 
 export type Clean = Record<Field, string>;
-export type Problem = 'name' | 'grade' | 'classroom' | 'long';
+export type Problem = 'name' | 'grade' | 'classroom' | 'long' | 'grade_code' | 'class_code';
 export type Warning = 'phone_invalid' | 'notes_trimmed' | 'new_grade' | 'new_classroom' | 'name_elsewhere';
 export const PROBLEM_TEXT: Record<Problem, {ar: string; en: string}> = {
   name: {ar: 'اسم الطالب ناقص (حرفان على الأقل)', en: 'The student name is missing (at least two letters)'},
   grade: {ar: 'الصف ناقص', en: 'The grade is missing'},
   classroom: {ar: 'الفصل ناقص', en: 'The class is missing'},
   long: {ar: 'نص أطول من المسموح (الاسم 150، الصف والفصل 50، ولي الأمر 150)', en: 'A value is too long (name 150, grade and class 50, guardian 150)'},
+  grade_code: {ar: 'رمز الصف غير معروف (المعتمد من 0130 إلى 0630)', en: 'Unknown grade code (known: 0130 to 0630)'},
+  class_code: {ar: 'رقم الفصل غير معروف (من 1 إلى 10)', en: 'Unknown class number (1 to 10)'},
 };
 export const WARNING_TEXT: Record<Warning, {ar: string; en: string}> = {
   phone_invalid: {ar: 'رقم الجوال غير صالح فسيُحفظ فارغًا', en: 'The mobile number is not valid and will be saved empty'},
@@ -151,10 +156,74 @@ export const WARNING_TEXT: Record<Warning, {ar: string; en: string}> = {
   name_elsewhere: {ar: 'يوجد طالب بالاسم نفسه في صف أو فصل آخر', en: 'A student with the same name is in another grade or class'},
 };
 
+// ---- Noor codes -----------------------------------------------------------------------------------------------------------------
+// The Ministry's Noor export writes the grade as a code ("0430" is the fourth grade) and the class as its number ("1" is class أ).
+
+/** The grade as the site writes it, by number: 1 to 6. */
+export const GRADE_WORDS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'] as const;
+/** Class numbers in the order of the Arabic letters (أ ب ج د ...), the way schools name their classes. */
+export const CLASS_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي'] as const;
+const westernDigits = (value: string) => value.replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d))).replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)));
+
+/** 1 to 6 for a grade code (0130 ... 0630); null for any other code (three or more digits); undefined for a value that is not a code, which is left as it is. */
+export function gradeCode(value: string): number | null | undefined {
+  const digits = westernDigits(value.trim());
+  if (!/^\d{3,}$/.test(digits)) return undefined;
+  const match = /^0?([1-6])30$/.exec(digits);
+  return match ? Number(match[1]) : null;
+}
+/** The letter of a class number (1 → أ); null for a number outside 1 to 10; undefined for a value that is not a number, which is left as it is. */
+export function classCode(value: string): string | null | undefined {
+  const digits = westernDigits(value.trim());
+  if (!/^\d{1,3}$/.test(digits)) return undefined;
+  const number = Number(digits);
+  return number >= 1 && number <= CLASS_LETTERS.length ? CLASS_LETTERS[number - 1] : null;
+}
+/** Which of the six primary grades a grade is written as ("الرابع", "الصف الرابع", "Grade 4"); 0 for anything else. */
+export function gradeNumber(grade: string): number {
+  const text = normText(grade);
+  if (!text || /ثانو|متوسط|secondary|intermediate|middle|high|عشر/.test(text)) return 0;
+  const digit = /(^|\D)([1-6])(\D|$)/.exec(text);
+  if (digit) return Number(digit[2]);
+  for (const [word, rank] of ORDINALS) if (rank <= 6 && text.includes(word)) return rank;
+  return 0;
+}
+/** Does the file look like a Noor export: every grade in it is a code (the class numbers are read the same way then)? */
+export function looksLikeCodes(rows: readonly {grade: string}[]): boolean {
+  const grades = rows.map((r) => cleanCell(r.grade)).filter(Boolean);
+  return grades.length > 0 && grades.every((g) => gradeCode(g) !== undefined);
+}
+/** The sheet of a workbook that holds the students: the one whose heading row names the most columns we need. 0 when none does. */
+export function pickSheet(tables: readonly (readonly (readonly string[])[])[]): number {
+  let best = 0, bestScore = 0;
+  tables.forEach((table, index) => {
+    const found = findHeading(table);
+    if (found.headerRow < 0) return;
+    const score = matched(found.mapping) + (REQUIRED_FIELDS.every((f) => found.mapping[f] >= 0) ? 10 : 0);
+    if (score > bestScore) { best = index; bestScore = score; }
+  });
+  return best;
+}
+
+export type Translation = {
+  /** Read grade codes and class numbers as above. */
+  codes: boolean;
+  /** How the school already writes each grade, by number, so a code becomes the spelling its students have ("الرابع" or "الصف الرابع"). */
+  gradeNames?: ReadonlyMap<number, string>;
+};
+
 /** What a row is, trimmed and checked; or why it cannot be imported. */
-export function cleanRow(raw: Partial<Record<Field, unknown>>): {clean: Clean; problems: Problem[]; warnings: Warning[]} {
+export function cleanRow(raw: Partial<Record<Field, unknown>>, translation?: Translation): {clean: Clean; problems: Problem[]; warnings: Warning[]} {
   const problems: Problem[] = [], warnings: Warning[] = [];
-  const name = cleanCell(raw.name), grade = cleanCell(raw.grade), classroom = cleanCell(raw.classroom), guardian = cleanCell(raw.guardian);
+  let grade = cleanCell(raw.grade), classroom = cleanCell(raw.classroom);
+  const name = cleanCell(raw.name), guardian = cleanCell(raw.guardian);
+  if (translation?.codes) {
+    const g = gradeCode(grade), c = classCode(classroom);
+    if (g === null) problems.push('grade_code');
+    else if (g !== undefined) grade = translation.gradeNames?.get(g) ?? GRADE_WORDS[g - 1];
+    if (c === null) problems.push('class_code');
+    else if (c !== undefined) classroom = c;
+  }
   let notes = cleanNotes(raw.notes);
   const phone = studentPhone(typeof raw.phone === 'string' ? cleanCell(raw.phone) : '');
   if (name.length < IMPORT_LIMITS.minName) problems.push('name');
@@ -175,9 +244,33 @@ export type Options = {
   updateExisting: boolean;
   /** A student with the same name already sits in another grade or class: 'skip' leaves the row out, 'add' adds it with a warning. */
   sameName: 'skip' | 'add';
+  /** Read the grade as a Noor code (0430 → الرابع) and the class as a number (1 → أ). */
+  codes?: boolean;
 };
-export const DEFAULT_OPTIONS: Options = {updateExisting: false, sameName: 'skip'};
+export const DEFAULT_OPTIONS: Options = {updateExisting: false, sameName: 'skip', codes: false};
 export type Result = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; clean: Clean; existingId?: string; changes?: Field[]};
+
+/**
+ * The way the school already writes each primary grade: the spelling most of its students have for it ("الرابع" or "الصف الرابع"). A grade
+ * none of its students is in yet follows the school's habit, so the sixth grade is not "السادس" in a school that writes "الصف الرابع".
+ */
+export function schoolGradeNames(existing: readonly {grade: string}[]): Map<number, string> {
+  const counts = new Map<number, Map<string, number>>();
+  let primary = 0, withWord = 0;
+  for (const s of existing) {
+    const grade = cleanCell(s.grade), number = gradeNumber(grade);
+    if (!number || !grade) continue;
+    const spellings = counts.get(number) ?? new Map<string, number>();
+    spellings.set(grade, (spellings.get(grade) ?? 0) + 1);
+    counts.set(number, spellings);
+    primary++;
+    if (/^الصف\s/.test(normText(grade))) withWord++;
+  }
+  const names = new Map<number, string>();
+  for (const [number, spellings] of counts) names.set(number, [...spellings].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]);
+  if (primary > 0 && withWord * 2 > primary) GRADE_WORDS.forEach((word, i) => { if (!names.has(i + 1)) names.set(i + 1, `الصف ${word}`); });
+  return names;
+}
 
 export function classify(rows: readonly RawRow[], existing: readonly ExistingStudent[], options: Options = DEFAULT_OPTIONS): Result[] {
   const byKey = new Map<string, ExistingStudent>();
@@ -192,8 +285,9 @@ export function classify(rows: readonly RawRow[], existing: readonly ExistingStu
     grades.get(g)!.add(normText(s.classroom));
   }
   const seen = new Set<string>();
+  const translation: Translation = {codes: options.codes === true, gradeNames: options.codes ? schoolGradeNames(existing) : undefined};
   return rows.map((raw): Result => {
-    const {clean, problems, warnings} = cleanRow(raw);
+    const {clean, problems, warnings} = cleanRow(raw, translation);
     if (problems.length) return {row: raw.row, status: 'invalid', problems, warnings, clean};
     const key = studentKey(clean.name, clean.grade, clean.classroom);
     if (seen.has(key)) return {row: raw.row, status: 'duplicate', problems, warnings, clean};
@@ -225,6 +319,19 @@ export function summarize(results: readonly Result[]): Summary {
   const summary = {add: 0, update: 0, same: 0, exists: 0, archived: 0, duplicate: 0, similar: 0, invalid: 0, total: results.length, warnings: 0} as Summary;
   for (const r of results) { summary[r.status]++; if (r.warnings.length) summary.warnings++; }
   return summary;
+}
+export type Group = {grade: string; classroom: string; count: number};
+/** How many students will be added to each grade and class, in school order. */
+export function groupCounts(results: readonly Result[]): Group[] {
+  const groups = new Map<string, Group>();
+  for (const r of results) {
+    if (r.status !== 'add') continue;
+    const key = `${normText(r.clean.grade)}|${normText(r.clean.classroom)}`;
+    const group = groups.get(key) ?? {grade: r.clean.grade, classroom: r.clean.classroom, count: 0};
+    group.count++;
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || collator.compare(normText(a.grade), normText(b.grade)) || collator.compare(normText(a.classroom), normText(b.classroom)));
 }
 export const STATUS_TEXT: Record<Status, {ar: string; en: string}> = {
   add: {ar: 'سيُضاف', en: 'Will be added'},

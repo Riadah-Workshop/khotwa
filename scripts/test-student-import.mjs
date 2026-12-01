@@ -1,5 +1,6 @@
 // Student import and export (docs/STUDENT-IMPORT-EXPORT.md).
-//   1. Reading and writing files: CSV in every shape Excel makes it, .xlsx from four different programs, and the formats that are refused
+//   1. Reading and writing files: CSV in every shape Excel makes it, .xlsx from four different programs, .xls (Excel 97-2003, the Noor
+//      export) from a real program and from a builder that puts things exactly where the format is strict, and the formats that are refused
 //   2. The rules: columns found by name, phones, duplicates, what happens to every row
 //   3. Export: Excel, CSV and the PDF layout (drawn on a recorder), and that an export can be imported back without changes
 //   4. The route, through the real gateway and a real database: nothing is written by a preview, a re-run adds nothing, one school never
@@ -9,10 +10,11 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import {createRequire} from 'node:module';
 import {createHarness} from './support/school-harness.mjs';
-import {FILE_LIMITS, TableFileError, crc32, csvCell, decodeText, parseCsv, readTableFile, readXlsx, toCsv, writeXlsx} from '../lib/table-file.ts';
+import {FILE_LIMITS, TableFileError, crc32, csvCell, decodeText, parseCsv, readTableFile, readTableSheets, readXlsx, toCsv, writeXlsx} from '../lib/table-file.ts';
+import {BIFF, oleFile, workbookStream, xlsFile} from './support/xls-builder.mjs';
 import {
   DEFAULT_OPTIONS, FIELDS, FIELD_LABELS, IMPORT_LIMITS, PROBLEM_TEXT, STATUS_TEXT, WARNING_TEXT, WRITES, classify, cleanCell, cleanNotes, cleanRow, emptyMapping, exportFileName, exportHeading, exportRows, exportWidths,
-  findHeading, gradeRank, mapHeading, mapRows, normText, sortStudents, studentKey, studentPhone, summarize, templateRows,
+  CLASS_LETTERS, GRADE_WORDS, classCode, findHeading, gradeCode, gradeNumber, gradeRank, groupCounts, looksLikeCodes, mapHeading, pickSheet, schoolGradeNames, mapRows, normText, sortStudents, studentKey, studentPhone, summarize, templateRows,
 } from '../lib/student-import.ts';
 import {PDF_LAYOUT, drawStudentsPdf, fitLines, pageSizes, rowsPerPage} from '../lib/student-export-pdf.ts';
 // The visitor form (a separate change) reads numbers by the same rules; when it is in the tree the two are compared.
@@ -80,9 +82,7 @@ await check('Excel files made by four different programs read the same', async (
 });
 await check('formats that cannot be read are refused with the reason', async () => {
   await refused(readTableFile(bytes('%PDF-1.7\n1 0 obj\n<< >>\nendobj\n')), 'pdf');
-  await refused(readTableFile(fixture('old-format.xls')), 'xls');
   await refused(readTableFile(fixture('opendocument.ods')), 'unsupported');
-  await refused(readTableFile(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0])), 'xls', 'Word and old Excel share a header');
   await refused(readTableFile(bytes('<html><body><table><tr><td>x</td></tr></table></body></html>')), 'xls', 'an HTML page saved as .xls');
   await refused(readTableFile(new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 0, 0, 0, 0])), 'unsupported', 'a program');
   await refused(readTableFile(new Uint8Array(0)), 'empty');
@@ -122,6 +122,119 @@ await check('damaged, tampered and hostile Excel files fail safely', async () =>
   const rows = Array.from({length: FILE_LIMITS.rows + 5}, (_, i) => [`s${i}`]);
   await refused(readTableFile(bytes(toCsv(rows))), 'too_big', 'CSV with too many rows');
   await refused(readTableFile(writeXlsx({rows})), 'too_big', 'Excel with too many rows');
+});
+// ---- 1b. Excel 97-2003 (.xls) -------------------------------------------------------------------------------------------------------
+const rkInt = (n) => (((n << 2) | 2) >>> 0), rkInt100 = (n) => ((((n << 2) | 3)) >>> 0), rkFloat = (hi) => (hi & 0xfffffffc) >>> 0;
+await check('.xls from LibreOffice reads like the same list as .xlsx, and so does a Noor export (the sheet with the students is found)', async () => {
+  assert.deepEqual(await readTableFile(fixture('old-format.xls')), await readTableFile(fixture('openpyxl.xlsx')), 'the same list in both formats');
+  const sheets = await readTableSheets(fixture('noor-guidance.xls'));
+  assert.deepEqual(sheets.map((s) => s.name), ['Sheet1', 'Sheet2'], 'the empty third sheet is left out');
+  assert.equal(pickSheet(sheets.map((s) => s.table)), 1, 'the sheet with the students, not the school information');
+  const table = sheets[1].table;
+  assert.deepEqual(table[3], ['', 'الجوال', 'الفصل', 'رقم الصف', 'اسم الطالب', 'رقم الطالب'], 'rows keep their place: the heading is row 4 of the file');
+  assert.deepEqual(table[4], ['', '966500000001', '1', '0430', 'سعد أحمد تجريبي الأول', '1000000001'], 'codes and phones stay text; nothing becomes 9.66E+11');
+  assert.equal(table.length, 40);
+  assert.deepEqual((await readTableSheets(fixture('openpyxl.xlsx'))).map((s) => s.name), ['الطلاب', 'sheet2'], 'an .xlsx gives its sheets the same way');
+  assert.deepEqual((await readTableSheets(fixture('old-format.xls'))).map((s) => s.name), ['الطلاب', 'sheet2'], 'and so does the .xls of the same list');
+  assert.deepEqual((await readTableSheets(fixture('openpyxl-hidden-first.xlsx'))).map((s) => s.name), ['Data'], 'a hidden sheet is left out');
+  assert.deepEqual((await readTableSheets(bytes('a,b\n1,2\n'))).map((s) => [s.name, s.table.length]), [['', 2]], 'a CSV is one sheet');
+});
+await check('.xls: text, numbers, yes/no and formulas as Excel stores them', async () => {
+  const file = xlsFile({
+    strings: ['نص عربي', 'abc'],
+    sheets: [{name: 'ورقة', ops: [
+      ['text', 0, 0, 0], ['text', 0, 1, 1], ['label', 0, 2, 'مكتوبة في الخلية'], ['label', 0, 3, 'plain'],
+      ['number', 1, 0, 966500000123], ['number', 1, 1, 0.1 + 0.2], ['number', 1, 2, -12.5], ['number', 1, 3, 1000000123],
+      ['rk', 2, 0, rkInt(5)], ['rk', 2, 1, rkInt(-3)], ['rk', 2, 2, rkInt100(1234567)], ['rk', 2, 3, rkFloat(0x3ff80000)],
+      ['mulrk', 3, 0, [rkInt(7), rkInt(8), rkInt(9)]],
+      ['formula', 4, 0, 3], ['formula-text', 4, 1, 'نتيجة'], ['formula-bool', 4, 2, true], ['bool', 4, 3, false], ['error', 5, 0],
+    ]}],
+  });
+  assert.deepEqual(await readTableFile(file), [
+    ['نص عربي', 'abc', 'مكتوبة في الخلية', 'plain'],
+    ['966500000123', '0.3', '-12.5', '1000000123'],
+    ['5', '-3', '12345.67', '1.5'],
+    ['7', '8', '9', ''],
+    ['3', 'نتيجة', 'TRUE', 'FALSE'],
+  ], 'every kind of cell; an error value is an empty cell');
+});
+await check('.xls: a string that goes on in the next record (flags byte, wide or narrow, runs, phonetic text)', async () => {
+  const wide = 'اسم طويل بالعربية', mixed = 'أبcd', narrow = 'abcdefghij';
+  const strings = [wide, wide, mixed, narrow, 'ab' + 'أ', narrow, wide + '2', 'x', 'نهاية'];
+  const shape = {
+    0: {at: 4, wideAfter: true},            // wide, cut inside the characters
+    1: {at: 0, wideAfter: true},            // the record ends right after the length and flags
+    2: {at: 2, wideAfter: false},           // the first two (wide) letters, then "cd" written narrow
+    3: {at: 3, wideAfter: false},           // narrow, cut inside
+    4: {at: 2, wideFirst: false, wideAfter: true}, // "ab" narrow, then the Arabic letter wide
+    5: {between: true},                     // the record ends exactly after this string, no flags byte follows
+    6: {runs: 2, phonetic: 5, at: 3, wideAfter: true},  // formatting runs and phonetic text after characters that went on in the next record
+    7: {runs: 1},
+  };
+  const file = xlsFile({strings, shape, sheets: [{name: 's', ops: strings.map((_, i) => ['text', i, 0, i])}]});
+  assert.deepEqual((await readTableFile(file)).map((r) => r[0]), strings, 'every string whole');
+  const plain = xlsFile({strings, sheets: [{name: 's', ops: strings.map((_, i) => ['text', i, 0, i])}]});
+  assert.deepEqual(await readTableFile(plain), await readTableFile(file), 'where the records end does not change the text');
+});
+await check('.xls: formula text that goes on in the next record', async () => {
+  const text = 'نص طويل لنتيجة معادلة';
+  assert.deepEqual(await readTableFile(xlsFile({sheets: [{name: 's', ops: [['formula-text', 0, 0, text, {continueAt: 5}]]}]})), [[text]]);
+});
+await check('.xls: sheets, hidden sheets and rows, charts inside a sheet', async () => {
+  const cell = (text) => [['label', 0, 0, text]];
+  const two = await readTableSheets(xlsFile({sheets: [{name: 'مخفية', hidden: true, ops: cell('hidden')}, {name: 'ظاهرة', ops: cell('visible')}, {name: 'chart', kind: 2, ops: cell('chart')}, {name: 'فارغة', ops: []}]}));
+  assert.deepEqual(two.map((s) => [s.name, s.table[0][0]]), [['ظاهرة', 'visible']], 'hidden, chart and empty sheets are left out');
+  assert.deepEqual((await readTableSheets(xlsFile({sheets: [{name: 'h', hidden: true, ops: cell('only')}]}))).map((s) => s.table[0][0]), ['only'], 'a hidden sheet is read when it is all there is');
+  const rows = await readTableFile(xlsFile({sheets: [{name: 's', ops: [['label', 0, 0, 'a'], ['row', 1, {hidden: true}], ['label', 1, 0, 'secret'], ['label', 2, 0, 'c'], ['label', 4, 1, 'e']]}]}));
+  assert.deepEqual(rows, [['a', ''], ['', ''], ['c', ''], ['', ''], ['', 'e']], 'a hidden row is left out but the other rows keep their place');
+  const inner = await readTableFile(xlsFile({sheets: [{name: 's', ops: [['label', 0, 0, 'before'], ['raw', BIFF.BOF, [0, 6, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], ['label', 1, 0, 'in a chart'], ['raw', BIFF.EOF, []], ['label', 2, 0, 'after']]}]}));
+  assert.deepEqual(inner, [['before'], [''], ['after']], 'what is inside an embedded chart is not a cell of the sheet');
+  assert.deepEqual(await readTableFile(xlsFile({sheets: [{name: 's', ops: [['label', 0, 0, 'a'], ['label', 0, FILE_LIMITS.columns + 3, 'far']]}]})), [['a']], 'columns past the limit are dropped');
+  await refused(readTableFile(xlsFile({sheets: [{name: 's', ops: [['label', FILE_LIMITS.rows + 1, 0, 'far']]}]})), 'too_big', 'too many rows');
+});
+await check('.xls: a tiny file (kept in the mini stream) and a big one (more than one sector) both read', async () => {
+  const small = workbookStream({sheets: [{name: 's', ops: [['label', 0, 0, 'x']]}]});
+  assert.ok(small.length < 4096, 'the tiny workbook is under the mini stream limit');
+  assert.deepEqual(await readTableFile(oleFile([{name: 'Workbook', data: small}])), [['x']]);
+  const ops = Array.from({length: 400}, (_, i) => ['label', i, 0, `طالب رقم ${i}`]);
+  const big = workbookStream({sheets: [{name: 's', ops}]});
+  assert.ok(big.length > 8192);
+  const table = await readTableFile(oleFile([{name: 'Workbook', data: big}]));
+  assert.equal(table.length, 400);
+  assert.equal(table[399][0], 'طالب رقم 399');
+});
+await check('.xls: protected, other Office files, Excel 5 and damaged files are refused with the reason', async () => {
+  await refused(readTableFile(xlsFile({protect: true, sheets: [{name: 's', ops: [['label', 0, 0, 'x']]}]})), 'encrypted', 'a password on the workbook');
+  await refused(readTableFile(oleFile([{name: 'EncryptedPackage', data: [1, 2, 3, 4]}, {name: 'EncryptionInfo', data: [1, 2, 3, 4]}])), 'encrypted', 'an encrypted .xlsx');
+  await refused(readTableFile(oleFile([{name: 'WordDocument', data: [1, 2, 3, 4]}])), 'unsupported', 'a Word file');
+  await refused(readTableFile(oleFile([{name: 'Book', data: [1, 2, 3, 4]}])), 'xls', 'Excel 5 and 95');
+  await refused(readTableFile(xlsFile({version: 0x0500, sheets: [{name: 's', ops: [['label', 0, 0, 'x']]}]})), 'xls', 'an older record format');
+  await refused(readTableFile(xlsFile({sheets: [{name: 's', ops: []}]})), 'empty', 'a workbook with nothing in it');
+  const good = fixture('noor-guidance.xls');
+  await refused(readTableFile(good.subarray(0, 300)), 'corrupt', 'cut inside the header');
+  await refused(readTableFile(good.subarray(0, Math.floor(good.length / 2))), 'corrupt', 'cut in half');
+  await refused(readTableFile(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0])), 'corrupt', 'a signature and nothing else');
+  const looped = xlsFile({sheets: [{name: 's', ops: [['label', 0, 0, 'x']]}]}).slice();
+  looped[512 + 4 * 1] = 1; looped[512 + 4 * 1 + 1] = looped[512 + 4 * 1 + 2] = looped[512 + 4 * 1 + 3] = 0; // the directory's sector now leads to itself
+  await refused(readTableFile(looped), 'corrupt', 'a chain that never ends');
+  const lie = workbookStream({sheets: [{name: 's', ops: [['label', 0, 0, 'x']]}]}).slice();
+  lie[2] = 255; lie[3] = 255; // the first record says it is 65,535 bytes long
+  await refused(readTableFile(oleFile([{name: 'Workbook', data: lie}])), 'corrupt', 'a record longer than the file');
+  // A damaged byte anywhere may change a letter (nothing in the format checks it) but must never hang or fail in any way but an error from this reader.
+  for (const [label, file] of [['LibreOffice', good], ['builder', xlsFile({strings: ['أحمد', 'ب'], shape: {0: {at: 1, wideAfter: true}}, sheets: [{name: 's', ops: [['text', 0, 0, 0], ['text', 1, 0, 1], ['number', 2, 0, 5]]}]})]]) {
+    let errors = 0;
+    const started = Date.now();
+    for (let at = 0; at < file.length; at += label === 'builder' ? 1 : 5) {
+      const flipped = file.slice();
+      flipped[at] ^= 0xff;
+      try { await readTableSheets(flipped); } catch (error) {
+        if (!(error instanceof TableFileError)) throw error;
+        errors += 1;
+      }
+    }
+    assert.ok(Date.now() - started < 30_000, `${label}: damaged files end quickly`);
+    assert.ok(errors > 5, `${label}: damage to what is read is noticed (${errors})`);
+  }
 });
 await check('what the site writes, it can read back exactly (Arabic, zeros, line breaks, formulas)', async () => {
   const rows = [['اسم', 'جوال', 'ملاحظة'], ['أحمد', '0501234567', 'a & b <c> "q" \'s\''], ['', '', ''], ['x\u0007y', '=1+1', 'سطر\nثان'], ['٠٥٠', '+966501234567', '  مسافات  ']];
@@ -279,6 +392,91 @@ await check('updating an existing student: only the guardian and number, only wh
   assert.deepEqual([only('', '0509999999').status, only('', '0509999999').changes], ['update', ['phone']]);
   assert.deepEqual(only('', '12').status, 'same', 'an invalid number is not an update (it is only a warning)');
   assert.equal(classify([raw(2, 'أحمد علي', 'الرابع', 'أ', 'x', '0509999999')], existing, {updateExisting: false, sameName: 'skip'})[0].status, 'exists', 'off by default');
+});
+// ---- 2b. The Noor export: codes for the grade and the class --------------------------------------------------------------------------
+await check('Noor grade codes: 0130 to 0630 are the six grades; any other code is not guessed', () => {
+  assert.deepEqual(['0130', '0230', '0330', '0430', '0530', '0630'].map(gradeCode), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(['430', '530', '٠٤٣٠', ' 0430 '].map(gradeCode), [4, 5, 4, 4], 'without the zero, in Arabic digits, with spaces');
+  assert.deepEqual(['0731', '0030', '1030', '0440', '12345'].map(gradeCode), [null, null, null, null, null], 'a code that is not one of the six is reported, not turned into something else');
+  assert.deepEqual(['الرابع', 'الصف الرابع', '4', '04', '', 'Grade 4'].map(gradeCode), [undefined, undefined, undefined, undefined, undefined, undefined], 'a grade written as a word or a short number is left alone');
+  assert.deepEqual(GRADE_WORDS, ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس']);
+});
+await check('Noor class numbers: 1 is أ, 2 is ب, 3 is ج, and on in the order of the letters', () => {
+  assert.deepEqual(['1', '2', '3', '4', '5', '6', '٢', '01', ' 3 '].map(classCode), ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ب', 'أ', 'ج']);
+  assert.deepEqual(['0', '11', '100', '999'].map(classCode), [null, null, null, null], 'a number with no letter is reported');
+  assert.deepEqual(['أ', 'ب', 'A', '', 'ج1'].map(classCode), [undefined, undefined, undefined, undefined, undefined], 'a letter or a name is left alone');
+  assert.equal(CLASS_LETTERS.length, 10);
+});
+await check('a grade is recognised however the school writes it', () => {
+  assert.deepEqual(['الرابع', 'الصف الرابع', 'رابع', 'الصف 4', 'Grade 4', 'الرابع الابتدائي', 'الخامس', 'السادس', 'الأول', 'الاول', 'الثالث'].map(gradeNumber), [4, 4, 4, 4, 4, 4, 5, 6, 1, 1, 3]);
+  assert.deepEqual(['الأول متوسط', 'الثالث الثانوي', 'الحادي عشر', 'الصف 7', '', 'روضة'].map(gradeNumber), [0, 0, 0, 0, 0, 0], 'not a primary grade: left to the school');
+});
+await check('Noor headings: the grade and class numbers are found, the student number is never the name', () => {
+  assert.deepEqual(mapHeading(['', 'الجوال', 'الفصل', 'رقم الصف', 'اسم الطالب', 'رقم الطالب']), {name: 4, grade: 3, classroom: 2, guardian: -1, phone: 1, notes: -1});
+  assert.deepEqual(mapHeading(['رقم الطالب', 'اسم الطالب', 'رقم الصف', 'رقم الفصل']), {name: 1, grade: 2, classroom: 3, guardian: -1, phone: -1, notes: -1}, 'in any order');
+  for (const heading of ['رقم الطالب', 'رقم الهوية', 'الهوية الوطنية', 'رقم السجل المدني', 'رقم الإقامة', 'Student ID', 'National ID', 'ID']) assert.equal(mapHeading([heading, 'الصف']).name, -1, `${heading} is not a name`);
+  assert.equal(mapHeading(['اسم الطالب', 'رقم الطالب']).name, 0);
+  assert.equal(mapHeading(['الطالب', 'رقم الطالب']).name, 0, 'the name column wins whichever order');
+  assert.equal(mapHeading(['اسم الطالب', 'رقم الجوال']).phone, 1, 'a heading with "رقم" is still a phone when it says so');
+  assert.equal(mapHeading(['اسم الطالب', 'رقم جوال الطالب']).phone, 1);
+});
+await check('reading the codes turns a row into a grade and a class; without the option nothing is changed', () => {
+  const row = {name: 'أحمد علي', grade: '0430', classroom: '1', guardian: '', phone: '966500000123', notes: ''};
+  const on = cleanRow(row, {codes: true});
+  assert.deepEqual(on.clean, {name: 'أحمد علي', grade: 'الرابع', classroom: 'أ', guardian: '', phone: '0500000123', notes: ''}, 'the phone with 966 becomes 05...');
+  assert.deepEqual(on.problems, []);
+  assert.deepEqual(cleanRow(row).clean.grade, '0430', 'off: as typed');
+  assert.deepEqual(cleanRow(row, {codes: false}).clean.classroom, '1');
+  assert.deepEqual(cleanRow({...row, grade: '0630', classroom: '3'}, {codes: true}).clean, {...on.clean, grade: 'السادس', classroom: 'ج'});
+  assert.deepEqual(cleanRow({...row, grade: 'الصف الخامس', classroom: 'ب'}, {codes: true}).clean.grade, 'الصف الخامس', 'a grade already in words is kept as it is');
+  assert.deepEqual(cleanRow({...row, grade: '0731'}, {codes: true}).problems, ['grade_code']);
+  assert.deepEqual(cleanRow({...row, classroom: '11'}, {codes: true}).problems, ['class_code']);
+  assert.deepEqual(cleanRow({...row, grade: '', classroom: ''}, {codes: true}).problems, ['grade', 'classroom'], 'nothing there is nothing there');
+  assert.deepEqual(cleanRow({...row, grade: '0430'}, {codes: true, gradeNames: new Map([[4, 'الصف الرابع']])}).clean.grade, 'الصف الرابع', 'the school\'s own spelling');
+  for (const problem of ['grade_code', 'class_code']) assert.ok(PROBLEM_TEXT[problem].ar && PROBLEM_TEXT[problem].en);
+});
+await check('the school\'s own way of writing a grade is kept: a code becomes "الرابع" or "الصف الرابع", whichever its students have', () => {
+  const ex = (grade, n) => Array.from({length: n}, (_, i) => ({id: grade + i, name: `س ${grade} ${i}`, grade, classroom: 'أ', guardian: '', phone: '', active: 1}));
+  assert.equal(schoolGradeNames([]).size, 0);
+  assert.deepEqual([...schoolGradeNames([...ex('الصف الرابع', 3), ...ex('الخامس', 2), ...ex('الأول متوسط', 4)])].sort((a, b) => a[0] - b[0]),
+    [[1, 'الصف الأول'], [2, 'الصف الثاني'], [3, 'الصف الثالث'], [4, 'الصف الرابع'], [5, 'الخامس'], [6, 'الصف السادس']], 'a grade of the school keeps its spelling; the others follow the school\'s habit; intermediate grades are not primary ones');
+  assert.deepEqual([...schoolGradeNames([...ex('الرابع', 3), ...ex('الصف الخامس', 2)])], [[4, 'الرابع'], [5, 'الصف الخامس']], 'mostly bare names: the missing grades are bare too (the default)');
+  assert.equal(schoolGradeNames(ex('الأول متوسط', 3)).size, 0, 'nothing primary, nothing to follow');
+  assert.equal(schoolGradeNames([...ex('الرابع', 5), ...ex('الصف الرابع', 2)]).get(4), 'الرابع', 'the spelling most students have');
+  const raw = [{row: 2, name: 'فهد سعد', grade: '0430', classroom: '2', guardian: '', phone: '', notes: ''}];
+  const asWritten = (existing) => classify(raw, existing, {updateExisting: false, sameName: 'skip', codes: true})[0];
+  assert.deepEqual(asWritten([]).clean.grade, 'الرابع', 'a school with no students yet: the names the rest of the site is written for');
+  assert.deepEqual(asWritten(ex('الصف الرابع', 2)).clean.grade, 'الصف الرابع');
+  assert.deepEqual(classify([{...raw[0], grade: '0630'}], ex('الصف الرابع', 2), {updateExisting: false, sameName: 'skip', codes: true})[0].clean.grade, 'الصف السادس', 'a grade the school has no students in yet is written like the others');
+  assert.deepEqual(asWritten(ex('الرابع', 2)).clean.grade, 'الرابع');
+  assert.equal(asWritten(ex('الصف الرابع', 1).map((s) => ({...s, name: 'فهد سعد', classroom: 'ب'}))).status, 'exists', 'a student already there is found again, however the file writes the grade');
+  assert.equal(asWritten(ex('الرابع', 1).map((s) => ({...s, name: 'فهد سعد', classroom: 'ب'}))).status, 'exists');
+  assert.equal(classify(raw, [], {updateExisting: false, sameName: 'skip'})[0].clean.grade, '0430', 'with the option off a code is just text');
+  assert.equal(DEFAULT_OPTIONS.codes, false);
+});
+await check('a whole Noor file: the right sheet, 36 students, nine classes, each one added once', async () => {
+  const sheets = await readTableSheets(fixture('noor-guidance.xls'));
+  const table = sheets[pickSheet(sheets.map((s) => s.table))].table;
+  const found = findHeading(table);
+  assert.equal(found.headerRow, 3);
+  assert.deepEqual(found.mapping, {name: 4, grade: 3, classroom: 2, guardian: -1, phone: 1, notes: -1});
+  const rows = mapRows(table, found.headerRow, found.mapping);
+  assert.equal(rows.length, 36);
+  assert.equal(rows[0].row, 5, 'the first student is row 5 of the file, as in Excel');
+  assert.equal(looksLikeCodes(rows), true);
+  assert.equal(looksLikeCodes([{grade: 'الرابع'}, {grade: '0430'}]), false, 'a mixture is not a Noor file');
+  assert.equal(looksLikeCodes([{grade: ''}]), false);
+  const results = classify(rows, [], {updateExisting: false, sameName: 'skip', codes: true});
+  assert.equal(summarize(results).add, 36);
+  assert.equal(results[0].clean.phone, '0500000001');
+  assert.deepEqual(groupCounts(results), ['الرابع', 'الخامس', 'السادس'].flatMap((grade) => ['أ', 'ب', 'ج'].map((classroom) => ({grade, classroom, count: 4}))), 'school order, four in each class');
+  const again = classify(rows, results.map((r, i) => ({id: String(i), ...r.clean, active: 1})), {updateExisting: false, sameName: 'skip', codes: true});
+  assert.equal(summarize(again).exists, 36, 'the same file twice adds nothing');
+  const bad = classify([...rows, {...rows[0], row: 99, name: 'طالب آخر', grade: '0731'}, {...rows[0], row: 100, name: 'طالب ثالث', classroom: '12'}], [], {updateExisting: false, sameName: 'skip', codes: true});
+  assert.deepEqual(bad.slice(-2).map((r) => [r.status, r.problems[0]]), [['invalid', 'grade_code'], ['invalid', 'class_code']], 'an unknown code is skipped with its reason');
+  assert.equal(groupCounts(bad).reduce((n, g) => n + g.count, 0), 36);
+  // the other sheet (school information) is never mistaken for the list
+  assert.equal(findHeading(sheets[0].table).headerRow, -1);
 });
 await check('a 3000-row file is classified fast', () => {
   const existing = Array.from({length: 3000}, (_, i) => ex(`e${i}`, `طالب ${i}`, `الصف ${i % 9}`, String(i % 7)));
@@ -513,7 +711,13 @@ try {
     assert.deepEqual(await studentsOf(A), startA, 'not one row changed');
     assert.deepEqual(await rowsOf(A, "SELECT * FROM settings WHERE id='lastStudentImport'"), startSettingsA, 'and no import is recorded');
     assert.ok(!r.text.includes(A.marker) && !r.text.includes(B.marker), 'the answer does not repeat the school\'s own students');
-    assert.deepEqual(Object.keys(r.json.results[0]).sort(), ['problems', 'row', 'status', 'warnings'], 'only the verdict, not the data, comes back');
+    // A row the screen lists (one with a warning or a problem) comes back with its own name, grade and class as they will be saved, so the list shows the
+    // translated grade; a guardian, a number or a note is never sent back, and a row that needs no attention carries nothing but its verdict.
+    assert.deepEqual(Object.keys(r.json.results[0]).sort(), ['problems', 'row', 'shown', 'status', 'warnings'], 'the verdict, and the row\'s own name, grade and class');
+    assert.deepEqual(r.json.results[0].shown, {name: 'ليث عبدالله', grade: 'الصف الرابع', classroom: 'أ'});
+    assert.deepEqual(Object.keys(r.json.results[2]).sort(), ['problems', 'row', 'shown', 'status', 'warnings']);
+    const plain = await run(deputyA, body('preview', [{name: 'ليث عبدالله', grade: (await studentsOf(A))[0].grade, classroom: (await studentsOf(A))[0].classroom}]));
+    assert.deepEqual(Object.keys(plain.json.results[0]).sort(), ['problems', 'row', 'status', 'warnings'], 'a row with nothing to say carries only its verdict');
   });
   await check('the import adds the new students with clean values, and only those', async () => {
     const list = [
@@ -639,6 +843,40 @@ try {
     assert.deepEqual(saved.map((s) => [s.name, s.phone]).sort(), [['Mohammed Ali', '0509876543'], ['أحمد بن خالد الحربي', '0501234567'], ['سارة محمد العتيبي', '0556781234'], ['نورة سعد القحطاني', '0551234567']].sort());
     assert.equal(saved.find((s) => s.name === 'نورة سعد القحطاني').notes, 'ملاحظة بعلامة & < > " \'');
   });
+  await check('a Noor .xls goes from the upload to the database as grades and classes; the preview counts each class first', async () => {
+    const sheets = await readTableSheets(fixture('noor-guidance.xls'));
+    const table = sheets[pickSheet(sheets.map((s) => s.table))].table;
+    const heading = findHeading(table);
+    const rows = mapRows(table, heading.headerRow, heading.mapping);
+    const names = rows.map((r) => r.name);
+    const marks = names.map(() => '?').join(',');
+    const saved = () => rowsOf(A, `SELECT name, grade, classroom, phone FROM students WHERE name IN (${marks}) ORDER BY phone`, ...names);
+    // The school writes its fourth grade the way its students have it ("الرابع" or "الصف الرابع"); a code follows that.
+    const existingNow = await studentsOf(A);
+    const spelled = (n) => schoolGradeNames(existingNow).get(n) ?? GRADE_WORDS[n - 1];
+    const before = await studentsOf(A);
+    const preview = await run(deputyA, {op: 'preview', rows, options: {codes: true}});
+    assert.equal(preview.status, 200, preview.text);
+    assert.equal(preview.json.summary.add, 36);
+    assert.deepEqual(preview.json.groups.map((g) => [g.grade, g.classroom, g.count]), [4, 5, 6].flatMap((n) => ['أ', 'ب', 'ج'].map((c) => [spelled(n), c, 4])), 'four students in each of nine classes, in school order');
+    assert.deepEqual(await studentsOf(A), before, 'the preview wrote nothing');
+    const asText = await run(deputyA, {op: 'preview', rows, options: {codes: 'yes'}});
+    assert.deepEqual(asText.json.groups.map((g) => g.grade).filter((g, i, all) => all.indexOf(g) === i), ['0430', '0530', '0630'], 'only a real true turns the codes on');
+    const first = await run(deputyA, {op: 'import', rows, options: {codes: true}});
+    assert.equal(first.status, 200, first.text);
+    assert.deepEqual(first.json.written, {added: 36, updated: 0});
+    const rowsSaved = await saved();
+    assert.equal(rowsSaved.length, 36);
+    assert.deepEqual(rowsSaved[0], {name: 'سعد أحمد تجريبي الأول', grade: spelled(4), classroom: 'أ', phone: '0500000001'}, 'grade 0430, class 1, phone 966...');
+    assert.deepEqual(rowsSaved[35], {name: 'رائد خالد تجريبي الثالث', grade: spelled(6), classroom: 'ج', phone: '0500000036'}, 'grade 0630, class 3');
+    assert.ok(rowsSaved.every((s) => ['أ', 'ب', 'ج'].includes(s.classroom) && !/\d/.test(s.grade)), 'no code was saved as a grade or a class');
+    const again = await run(deputyA, {op: 'import', rows, options: {codes: true}});
+    assert.deepEqual(again.json.written, {added: 0, updated: 0});
+    assert.equal(again.json.summary.exists, 36, 'the same file twice adds nobody');
+    const odd = await run(deputyA, {op: 'preview', rows: [{...rows[0], row: 90, name: 'طالب برمز غريب', grade: '0731'}, {...rows[0], row: 91, name: 'طالب بفصل غريب', classroom: '12'}], options: {codes: true}});
+    assert.deepEqual(odd.json.results.map((x) => [x.status, x.problems]), [['invalid', ['grade_code']], ['invalid', ['class_code']]]);
+    assert.deepEqual(odd.json.results[0].shown, {name: 'طالب برمز غريب', grade: '0731', classroom: 'أ'}, 'the list shows the code that was not understood (the class number was fine)');
+  });
   await check('a big school: 1500 students in one import', async () => {
     const list = Array.from({length: 1500}, (_, i) => ({name: `طالب كبير ${i}`, grade: `الصف ${(i % 9) + 1}`, classroom: String((i % 8) + 1), guardian: `ولي ${i}`, phone: `05${String(20000000 + i)}`}));
     const started = Date.now();
@@ -670,4 +908,4 @@ if (hasDrizzle) await check('the school list is still what the rest of the site 
   await harness.close();
 }
 
-console.log(`Student import and export: ${checks} checks. Files (CSV in every encoding and separator, Excel from four programs, safe refusal of PDF/xls/ods/zip bombs), column detection, phones read the same way as the visitor form, every row in exactly one state, export that imports back unchanged, PDF layout, and the route: no write on preview, idempotent re-runs, update touches only guardian and mobile, archived and other schools untouched, only Student Affairs and the administrator.`);
+console.log(`Student import and export: ${checks} checks. Files (CSV in every encoding and separator, .xlsx from four programs, .xls from LibreOffice and a byte-level builder, safe refusal of PDF/ods/protected/zip bombs), Noor grade and class codes, column detection, phones read the same way as the visitor form, every row in exactly one state, export that imports back unchanged, PDF layout, and the route: no write on preview, idempotent re-runs, update touches only guardian and mobile, archived and other schools untouched, only Student Affairs and the administrator.`);

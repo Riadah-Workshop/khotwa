@@ -303,12 +303,12 @@ function resolveTarget(target: string): string {
   return out.join('/');
 }
 
-/** The first visible sheet that has anything in it. */
-export async function readXlsx(bytes: Uint8Array): Promise<Table> {
+type XlsxSheet = {name: string; path: string; hidden: boolean};
+async function xlsxParts(bytes: Uint8Array): Promise<{zip: Zip; strings: string[]; sheets: XlsxSheet[]}> {
   const zip = new Zip(bytes);
   if (!zip.has('xl/workbook.xml') && !zip.names().some((name) => name.startsWith('xl/worksheets/'))) throw new TableFileError('unsupported');
   const strings = sharedStrings(await zip.text('xl/sharedStrings.xml'));
-  const sheets: {name: string; path: string; hidden: boolean}[] = [];
+  const sheets: XlsxSheet[] = [];
   const workbook = await zip.text('xl/workbook.xml');
   const rels = new Map<string, string>();
   const relsXml = await zip.text('xl/_rels/workbook.xml.rels');
@@ -328,6 +328,13 @@ export async function readXlsx(bytes: Uint8Array): Promise<Table> {
     for (const name of zip.names().filter((n) => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()) sheets.push({name, path: name, hidden: false});
   }
   if (!sheets.length) throw new TableFileError('no_sheet');
+  return {zip, strings, sheets};
+}
+const hasData = (table: Table) => table.some((row) => row.some((cell) => cell.trim() !== ''));
+
+/** The first visible sheet that has anything in it. */
+export async function readXlsx(bytes: Uint8Array): Promise<Table> {
+  const {zip, strings, sheets} = await xlsxParts(bytes);
   let first: Table | null = null;
   for (const sheet of [...sheets.filter((s) => !s.hidden), ...sheets.filter((s) => s.hidden)]) {
     const xml = await zip.text(sheet.path);
@@ -335,9 +342,305 @@ export async function readXlsx(bytes: Uint8Array): Promise<Table> {
     if (xml === null) throw new TableFileError('corrupt');
     const table = sheetTable(xml, strings);
     first ??= table;
-    if (table.some((row) => row.some((cell) => cell.trim() !== ''))) return table;
+    if (hasData(table)) return table;
   }
   return first ?? [];
+}
+
+export type NamedSheet = {name: string; table: Table};
+/** Every visible sheet that has anything in it, in the workbook's order (hidden sheets only when no visible one has data). */
+export async function readXlsxSheets(bytes: Uint8Array): Promise<NamedSheet[]> {
+  const {zip, strings, sheets} = await xlsxParts(bytes);
+  const read = async (list: XlsxSheet[]): Promise<NamedSheet[]> => {
+    const out: NamedSheet[] = [];
+    for (const sheet of list) {
+      const xml = await zip.text(sheet.path);
+      if (xml === null) throw new TableFileError('corrupt');
+      const table = sheetTable(xml, strings);
+      if (hasData(table)) out.push({name: sheet.name, table});
+    }
+    return out;
+  };
+  const visible = await read(sheets.filter((s) => !s.hidden));
+  return visible.length ? visible : read(sheets.filter((s) => s.hidden));
+}
+
+// ---- XLS: reading (Excel 97-2003: BIFF8 records inside an OLE2 container) ---------------------------------------------------------
+// Text and numbers only (what a school's list holds): no formats, dates stay serial numbers like the .xlsx reader leaves them.
+// Every loop is bounded by the size of the file, so a damaged or hostile file ends in "corrupt", never in a hang.
+
+const OLE_END = 0xfffffffe;
+const OLE_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+type Ole = {has: (name: string) => boolean; stream: (name: string) => Uint8Array | null};
+function oleOpen(bytes: Uint8Array): Ole {
+  if (bytes.length < 512 || !OLE_SIGNATURE.every((b, i) => bytes[i] === b)) throw new TableFileError('corrupt');
+  const header = view(bytes);
+  const shift = header.getUint16(0x1e, true), miniShift = header.getUint16(0x20, true);
+  if ((shift !== 9 && shift !== 12) || miniShift !== 6) throw new TableFileError('corrupt');
+  const size = 1 << shift, miniSize = 1 << miniShift;
+  const sectors = Math.ceil(bytes.length / size) - 1;
+  const sector = (n: number): Uint8Array => {
+    const start = (n + 1) * size;
+    if (n < 0 || n >= sectors || start >= bytes.length) throw new TableFileError('corrupt');
+    return bytes.subarray(start, Math.min(bytes.length, start + size));
+  };
+  const words = (data: Uint8Array): Uint32Array => {
+    const out = new Uint32Array(Math.floor(data.length / 4)), v = view(data);
+    for (let i = 0; i < out.length; i++) out[i] = v.getUint32(i * 4, true);
+    return out;
+  };
+
+  // The sector allocation table: its sectors are listed in the header, and in further "DIFAT" sectors for a big file.
+  const fatSectors: number[] = [];
+  for (let i = 0; i < 109; i++) { const n = header.getUint32(0x4c + i * 4, true); if (n < OLE_END) fatSectors.push(n); }
+  let difat = header.getUint32(0x44, true);
+  for (let i = header.getUint32(0x48, true); i > 0 && difat < OLE_END && fatSectors.length <= sectors; i--) {
+    const entries = words(sector(difat));
+    for (let j = 0; j < entries.length - 1; j++) if (entries[j] < OLE_END) fatSectors.push(entries[j]);
+    difat = entries[entries.length - 1];
+  }
+  if (fatSectors.length > sectors) throw new TableFileError('corrupt');
+  const fat = new Uint32Array(fatSectors.length * (size / 4));
+  fatSectors.forEach((n, i) => fat.set(words(sector(n)), i * (size / 4)));
+
+  const chain = (start: number, table: Uint32Array): number[] => {
+    const out: number[] = [];
+    for (let n = start; n !== OLE_END; n = table[n]) {
+      if (n >= table.length || out.length > table.length) throw new TableFileError('corrupt');
+      out.push(n);
+    }
+    return out;
+  };
+  const readChain = (start: number, length: number): Uint8Array => {
+    const list = chain(start, fat);
+    const out = new Uint8Array(list.length * size);
+    list.forEach((n, i) => out.set(sector(n), i * size));
+    return out.subarray(0, Math.min(length, out.length));
+  };
+
+  // The directory: 128-byte entries naming the streams.
+  const directory = readChain(header.getUint32(0x30, true), Number.MAX_SAFE_INTEGER);
+  const dv = view(directory);
+  const entries: {name: string; type: number; start: number; length: number}[] = [];
+  for (let at = 0; at + 128 <= directory.length && entries.length < 4096; at += 128) {
+    const nameBytes = Math.min(64, Math.max(0, dv.getUint16(at + 64, true) - 2));
+    let name = '';
+    for (let i = 0; i + 1 < nameBytes; i += 2) name += String.fromCharCode(dv.getUint16(at + i, true));
+    entries.push({name, type: directory[at + 66], start: dv.getUint32(at + 116, true), length: dv.getUint32(at + 120, true)});
+  }
+  const find = (name: string) => entries.find((e) => e.type === 2 && e.name.toLowerCase() === name.toLowerCase());
+
+  let mini: {fat: Uint32Array; data: Uint8Array} | null = null;
+  const miniStream = () => {
+    if (mini) return mini;
+    const root = entries[0];
+    if (!root || root.type !== 5) throw new TableFileError('corrupt');
+    const miniFat = header.getUint32(0x40, true) ? words(readChain(header.getUint32(0x3c, true), Number.MAX_SAFE_INTEGER)) : new Uint32Array(0);
+    mini = {fat: miniFat, data: readChain(root.start, root.length)};
+    return mini;
+  };
+  const cutoff = header.getUint32(0x38, true);
+  return {
+    has: (name) => !!find(name),
+    stream: (name) => {
+      const entry = find(name);
+      if (!entry) return null;
+      if (entry.length > bytes.length) throw new TableFileError('corrupt');
+      if (entry.length >= cutoff) return readChain(entry.start, entry.length);
+      const {fat: miniFat, data} = miniStream();
+      const list = chain(entry.start, miniFat);
+      const out = new Uint8Array(list.length * miniSize);
+      list.forEach((n, i) => {
+        const part = data.subarray(n * miniSize, (n + 1) * miniSize);
+        if (part.length < miniSize && i < list.length - 1) throw new TableFileError('corrupt');
+        out.set(part, i * miniSize);
+      });
+      return out.subarray(0, Math.min(entry.length, out.length));
+    },
+  };
+}
+
+/** Bytes that may be several records long. A string that goes on in the next record starts it with a new "wide or narrow" flag. */
+class Chunks {
+  private index = 0;
+  private offset = 0;
+  private readonly parts: Uint8Array[];
+  constructor(parts: Uint8Array[]) { this.parts = parts; }
+  private ready(): boolean {
+    while (this.index < this.parts.length && this.offset >= this.parts[this.index].length) { this.index++; this.offset = 0; }
+    return this.index < this.parts.length;
+  }
+  get done(): boolean { return !this.ready(); }
+  u8(): number {
+    if (!this.ready()) throw new TableFileError('corrupt');
+    return this.parts[this.index][this.offset++];
+  }
+  u16(): number { const low = this.u8(); return low | (this.u8() << 8); }
+  u32(): number { const low = this.u16(); return (low | (this.u16() << 16)) >>> 0; }
+  skip(count: number): void {
+    for (let left = count; left > 0;) {
+      if (!this.ready()) throw new TableFileError('corrupt');
+      const take = Math.min(left, this.parts[this.index].length - this.offset);
+      this.offset += take; left -= take;
+    }
+  }
+  chars(count: number, wide: boolean): string {
+    let out = '', left = count, home = this.index;
+    while (left > 0) {
+      if (!this.ready()) throw new TableFileError('corrupt');
+      if (this.index !== home) { // the string goes on in the next record, which starts with its own flags byte
+        home = this.index;
+        wide = (this.parts[home][0] & 1) === 1;
+        this.offset = 1;
+        continue;
+      }
+      const part = this.parts[this.index], width = wide ? 2 : 1;
+      const take = Math.min(left, Math.floor((part.length - this.offset) / width));
+      if (take <= 0) { this.offset = part.length; continue; }
+      if (out.length < FILE_LIMITS.cell) {
+        const keep = Math.min(take, FILE_LIMITS.cell - out.length);
+        for (let i = 0; i < keep; i++) out += String.fromCharCode(wide ? part[this.offset + i * 2] | (part[this.offset + i * 2 + 1] << 8) : part[this.offset + i]);
+      }
+      this.offset += take * width; left -= take;
+    }
+    return out;
+  }
+}
+/** One Excel string: its length, its flags (wide characters, formatting runs, phonetic text), the characters; the runs and phonetic text are skipped. */
+function xlString(source: Chunks, longLength: boolean): string {
+  const length = longLength ? source.u16() : source.u8();
+  const flags = source.u8();
+  const runs = flags & 8 ? source.u16() : 0;
+  const phonetic = flags & 4 ? source.u32() : 0;
+  const text = source.chars(length, (flags & 1) === 1);
+  if (runs) source.skip(runs * 4);
+  if (phonetic) source.skip(phonetic);
+  return text;
+}
+/** What Excel shows for a number: 15 significant digits, so 0.1 + 0.2 reads 0.3 and a ten-digit ID is not turned into 2.4E+9. */
+function biffNumber(value: number): string {
+  if (!Number.isFinite(value)) return '';
+  if (Number.isInteger(value) && Math.abs(value) < 1e15) return String(value);
+  return String(Number(value.toPrecision(15)));
+}
+function rkNumber(rk: number): number {
+  let value: number;
+  if (rk & 2) value = (rk | 0) >> 2;
+  else {
+    const buffer = new DataView(new ArrayBuffer(8));
+    buffer.setUint32(4, (rk & 0xfffffffc) >>> 0, true);
+    value = buffer.getFloat64(0, true);
+  }
+  return rk & 1 ? value / 100 : value;
+}
+
+const BIFF = {EOF: 0x000a, BOF: 0x0809, CONTINUE: 0x003c, FORMULA: 0x0006, FILEPASS: 0x002f, BOUNDSHEET: 0x0085, MULRK: 0x00bd, SST: 0x00fc, LABELSST: 0x00fd, NUMBER: 0x0203, LABEL: 0x0204, BOOLERR: 0x0205, STRING: 0x0207, ROW: 0x0208, RK: 0x027e} as const;
+type BiffRecord = {type: number; data: Uint8Array; next: number; parts: Uint8Array[]};
+/** The record at `at`; for the long ones (strings) the CONTINUE records that follow are gathered in `parts`. */
+function biffRecord(stream: Uint8Array, at: number, gather: boolean): BiffRecord {
+  const take = (from: number): {type: number; data: Uint8Array; next: number} => {
+    if (from + 4 > stream.length) throw new TableFileError('corrupt');
+    const type = stream[from] | (stream[from + 1] << 8), length = stream[from + 2] | (stream[from + 3] << 8);
+    if (from + 4 + length > stream.length) throw new TableFileError('corrupt');
+    return {type, data: stream.subarray(from + 4, from + 4 + length), next: from + 4 + length};
+  };
+  const first = take(at);
+  const parts = [first.data];
+  let next = first.next;
+  if (gather) while (next + 4 <= stream.length && (stream[next] | (stream[next + 1] << 8)) === BIFF.CONTINUE) { const more = take(next); parts.push(more.data); next = more.next; }
+  return {type: first.type, data: first.data, next, parts};
+}
+
+/** The records whose text can go on in a CONTINUE record. */
+const gathers = (stream: Uint8Array, at: number): boolean => {
+  const type = at + 2 <= stream.length ? stream[at] | (stream[at + 1] << 8) : 0;
+  return type === BIFF.STRING || type === BIFF.LABEL || type === BIFF.SST;
+};
+
+function biffSheet(stream: Uint8Array, start: number, strings: string[]): Table {
+  const rows: Table = [];
+  const hidden = new Set<number>();
+  const put = (row: number, column: number, value: string) => {
+    if (value === '' || column >= FILE_LIMITS.columns) return;
+    if (row > FILE_LIMITS.rows) throw new TableFileError('too_big');
+    while (rows.length <= row) rows.push([]);
+    const cells = rows[row];
+    while (cells.length <= column) cells.push('');
+    cells[column] = value.length > FILE_LIMITS.cell ? value.slice(0, FILE_LIMITS.cell) : value;
+  };
+  let depth = 0, pending: [number, number] | null = null;
+  for (let at = start; ;) {
+    if (at >= stream.length) throw new TableFileError('corrupt');
+    const record = biffRecord(stream, at, gathers(stream, at));
+    at = record.next;
+    const {type, data} = record;
+    if (type === BIFF.BOF) { depth++; continue; }
+    if (type === BIFF.EOF) { if (--depth <= 0) break; continue; }
+    if (depth !== 1) continue; // a chart or other substream inside the sheet
+    const v = view(data);
+    const row = data.length >= 2 ? v.getUint16(0, true) : 0, column = data.length >= 4 ? v.getUint16(2, true) : 0;
+    switch (type) {
+      case BIFF.ROW: if (data.length >= 14 && (v.getUint16(12, true) & 0x20)) hidden.add(row); break;
+      case BIFF.LABELSST: if (data.length >= 10) put(row, column, strings[v.getUint32(6, true)] ?? ''); break;
+      case BIFF.LABEL: if (data.length >= 8) put(row, column, xlString(new Chunks(record.parts.map((p, i) => (i === 0 ? p.subarray(6) : p))), true)); break;
+      case BIFF.NUMBER: if (data.length >= 14) put(row, column, biffNumber(v.getFloat64(6, true))); break;
+      case BIFF.RK: if (data.length >= 10) put(row, column, biffNumber(rkNumber(v.getUint32(6, true)))); break;
+      case BIFF.MULRK: for (let i = 4, c = column; i + 6 <= data.length - 2; i += 6, c++) put(row, c, biffNumber(rkNumber(v.getUint32(i + 2, true)))); break;
+      case BIFF.BOOLERR: if (data.length >= 8 && data[7] === 0) put(row, column, data[6] ? 'TRUE' : 'FALSE'); break;
+      case BIFF.FORMULA: {
+        pending = null;
+        if (data.length < 14) break;
+        if (data[12] === 0xff && data[13] === 0xff) { // not a number: a text (it follows in a STRING record), a yes/no, an error or nothing
+          if (data[6] === 0) pending = [row, column];
+          else if (data[6] === 1) put(row, column, data[8] ? 'TRUE' : 'FALSE');
+        } else put(row, column, biffNumber(v.getFloat64(6, true)));
+        break;
+      }
+      case BIFF.STRING: if (pending) { put(pending[0], pending[1], xlString(new Chunks(record.parts), true)); pending = null; } break;
+    }
+  }
+  const kept = rows.map((cells, index) => (hidden.has(index) ? [] : cells));
+  return normalize(kept);
+}
+/** Every visible sheet of an Excel 97-2003 file (and hidden ones after them), with the sheet's name. */
+export function readXlsSheets(bytes: Uint8Array): (NamedSheet & {hidden: boolean})[] {
+  const ole = oleOpen(bytes);
+  const book = ole.stream('Workbook');
+  if (!book) {
+    if (ole.has('EncryptedPackage') || ole.has('EncryptionInfo')) throw new TableFileError('encrypted');
+    if (ole.has('Book')) throw new TableFileError('xls'); // Excel 5 / 95
+    throw new TableFileError('unsupported'); // a Word, PowerPoint or other Office file
+  }
+  const first = biffRecord(book, 0, false);
+  if (first.type !== BIFF.BOF) throw new TableFileError('xls');
+  if (first.data.length < 4 || view(first.data).getUint16(0, true) !== 0x0600 || view(first.data).getUint16(2, true) !== 0x0005) throw new TableFileError('xls');
+
+  const listed: {offset: number; hidden: boolean; name: string}[] = [];
+  let strings: string[] = [];
+  for (let at = first.next, depth = 1; depth > 0;) {
+    if (at >= book.length) throw new TableFileError('corrupt');
+    const record = biffRecord(book, at, gathers(book, at));
+    at = record.next;
+    if (record.type === BIFF.BOF) depth++;
+    else if (record.type === BIFF.EOF) depth--;
+    else if (record.type === BIFF.FILEPASS) throw new TableFileError('encrypted');
+    else if (record.type === BIFF.BOUNDSHEET && depth === 1 && record.data.length >= 8) {
+      const kind = record.data[5];
+      if (kind === 0 && listed.length < 256) listed.push({offset: view(record.data).getUint32(0, true), hidden: record.data[4] !== 0, name: xlString(new Chunks([record.data.subarray(6)]), false)});
+    } else if (record.type === BIFF.SST && depth === 1) {
+      const source = new Chunks(record.parts);
+      source.skip(4);
+      const unique = Math.min(source.u32(), FILE_LIMITS.rows * FILE_LIMITS.columns);
+      strings = [];
+      for (let i = 0; i < unique && !source.done; i++) strings.push(xlString(source, true));
+    }
+  }
+  if (!listed.length) throw new TableFileError('no_sheet');
+  return listed.map((sheet) => {
+    if (sheet.offset >= book.length) throw new TableFileError('corrupt');
+    return {name: sheet.name, hidden: sheet.hidden, table: biffSheet(book, sheet.offset, strings)};
+  });
 }
 
 // ---- XLSX: writing --------------------------------------------------------------------------------------------------------------
@@ -435,18 +738,37 @@ function nonBlank(table: Table): Table {
   return table;
 }
 
-/** Reads a spreadsheet file by what it is, not by its name: .xlsx and .csv/.txt/.tsv. A PDF, an old .xls or anything else says what to do instead. */
-export async function readTableFile(bytes: Uint8Array): Promise<Table> {
+/** The visible sheets of an .xls that have anything in them (hidden ones only when no visible one does). */
+function xlsSheets(bytes: Uint8Array): NamedSheet[] {
+  const all = readXlsSheets(bytes);
+  const visible = all.filter((s) => !s.hidden && hasData(s.table));
+  return (visible.length ? visible : all.filter((s) => hasData(s.table))).map(({name, table}) => ({name, table}));
+}
+
+/**
+ * Reads a spreadsheet file by what it is, not by its name: .xlsx, .xls (Excel 97-2003) and .csv/.txt/.tsv, and gives every sheet that
+ * has data (a CSV is one sheet). A PDF, a web page saved as .xls or anything else says what to do instead.
+ */
+export async function readTableSheets(bytes: Uint8Array): Promise<NamedSheet[]> {
   if (bytes.length === 0) throw new TableFileError('empty');
   if (bytes.length > FILE_LIMITS.bytes) throw new TableFileError('too_big');
   if (startsWith(bytes, 0x25, 0x50, 0x44, 0x46)) throw new TableFileError('pdf'); // %PDF
-  if (startsWith(bytes, 0xd0, 0xcf, 0x11, 0xe0)) throw new TableFileError('xls'); // the old binary Excel format
-  if (startsWith(bytes, 0x50, 0x4b, 0x03, 0x04) || startsWith(bytes, 0x50, 0x4b, 0x05, 0x06)) return nonBlank(await readXlsx(bytes));
+  if (startsWith(bytes, ...OLE_SIGNATURE)) return nonBlankSheets(xlsSheets(bytes)); // Excel 97-2003
+  if (startsWith(bytes, 0x50, 0x4b, 0x03, 0x04) || startsWith(bytes, 0x50, 0x4b, 0x05, 0x06)) return nonBlankSheets(await readXlsxSheets(bytes));
   // An old .xls saved as "web page" (HTML) or a pasted table is not CSV either.
   const head = decodeText(bytes.subarray(0, 512)).trimStart().toLowerCase();
-  if (head.startsWith('<') ) throw new TableFileError('xls');
+  if (head.startsWith('<')) throw new TableFileError('xls');
   if (bytes.includes(0)) {
     if (!(bytes[0] === 0xff && bytes[1] === 0xfe) && !(bytes[0] === 0xfe && bytes[1] === 0xff)) throw new TableFileError('unsupported');
   }
-  return nonBlank(parseCsv(decodeText(bytes)));
+  return [{name: '', table: nonBlank(parseCsv(decodeText(bytes)))}];
+}
+function nonBlankSheets(sheets: NamedSheet[]): NamedSheet[] {
+  if (!sheets.length) throw new TableFileError('empty');
+  return sheets;
+}
+
+/** The first sheet of a file with data in it. */
+export async function readTableFile(bytes: Uint8Array): Promise<Table> {
+  return (await readTableSheets(bytes))[0].table;
 }
