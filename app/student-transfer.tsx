@@ -128,7 +128,7 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
   async function send(op: 'preview' | 'import') {
     setError(''); setBusy(true);
     try {
-      const body = JSON.stringify({op, rows, options: {...options, noor: true}});
+      const body = JSON.stringify({op, rows, options: {...options, noor: true}, fileName: loaded?.fileName ?? ''});
       if (body.length > IMPORT_LIMITS.body) { setError(ui('الملف كبير. قسّمه إلى ملفات أصغر.')); return; }
       const response = await fetch('/api/student-import', {method: 'POST', headers: {'Content-Type': 'application/json'}, body});
       const data = (await response.json().catch(() => ({}))) as Answer;

@@ -8,6 +8,8 @@ Rules: `lib/student-import.ts` (pure, tested). Files: `lib/table-file.ts` (`.xls
 `lib/student-export-pdf.ts`. Route: `app/api/student-import/route.ts`. Screen: `app/student-transfer.tsx`.
 Tests: `scripts/test-student-import.mjs` (real files from other programs are in `scripts/fixtures/student-import/`).
 Nothing is added to the database structure: the import writes the same `students` table the "Add student" form writes.
+The import also remembers, per student, **who imported it and from which file** (so the administrator can later delete a whole import
+or everything one user added, see `docs/STUDENT-DELETE.md`). That record is best effort and never stops an import.
 
 ## Importing
 
