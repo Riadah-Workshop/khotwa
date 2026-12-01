@@ -4,6 +4,7 @@
 .cleanup-meta { margin: 0.4rem 0; color: var(--kx-muted, #52606d); font-size: 0.9rem; }
 .cleanup-presets { flex-wrap: wrap; }
 .cleanup-filters { margin-top: 0.75rem; }
+.cleanup-filters .kx-btn-row { margin-top: 0.75rem; }
 .cleanup-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 .cleanup-table td small { color: var(--kx-muted, #52606d); }
 .cleanup-table tr.is-picked { background: rgba(220, 38, 38, 0.06); }

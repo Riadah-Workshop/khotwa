@@ -133,8 +133,8 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
     setBusy(true); setError(''); setMessage('');
     try {
       const done = await call<{deleted: number; later: number}>({op: 'delete', selection, mode, expect: preview.willDelete, confirmCode: overview.school.code});
-      setMessage(t(`حُذف ${done.deleted} طالب. يمكن التراجع خلال ${overview.limits.days} يومًا من القائمة أدناه.`, `Deleted ${done.deleted} students. You can undo this for ${overview.limits.days} days from the list below.`)
-        + (done.later > 0 ? ' ' + t(`بقي ${done.later} طالب في الاختيار؛ كرّر الحذف لإكمالهم.`, `${done.later} more are still selected; run the deletion again to remove them.`) : ''));
+      setMessage(t(`حُذف ${done.deleted} طالب. يمكن التراجع خلال ${overview.limits.days} يومًا من القائمة أدناه.`, `Students deleted: ${done.deleted}. You can undo this for ${overview.limits.days} days from the list below.`)
+        + (done.later > 0 ? ' ' + t(`بقي ${done.later} طالب في الاختيار؛ كرّر الحذف لإكمالهم.`, `Still selected: ${done.later}. Run the deletion again to remove them.`) : ''));
       clearSelection();
       refresh();
       await search(applied, 0, true);
@@ -144,7 +144,7 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
     setBusy(true); setError(''); setMessage('');
     try {
       const done = await call<{restored: number}>({op: 'restore', runId});
-      setMessage(t(`أُعيد ${done.restored} طالب مع سجلاتهم.`, `Restored ${done.restored} students with their records.`));
+      setMessage(t(`أُعيد ${done.restored} طالب مع سجلاتهم.`, `Students restored with their records: ${done.restored}.`));
       refresh();
       if (found) await search(applied, found.page, true);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
@@ -251,25 +251,25 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
         <h3 className="cleanup-h">{t('4. راجع ثم أكّد', '4. Review, then confirm')}</h3>
         {preview.willDelete === 0
           ? <Notice tone="amber" icon={<TriangleAlert size={18}/>}>{t('لا يوجد طلاب قابلون للحذف في هذا الاختيار.', 'No student in this selection can be deleted.')}</Notice>
-          : <Notice tone="red" icon={<Trash2 size={18}/>} title={t(`سيُحذف ${preview.willDelete} طالب`, `${preview.willDelete} students will be deleted`)}>
+          : <Notice tone="red" icon={<Trash2 size={18}/>} title={t(`سيُحذف ${preview.willDelete} طالب`, `Students to be deleted: ${preview.willDelete}`)}>
             {preview.sample.map((s) => `${s.name} (${s.grade} ${s.classroom})`).join('، ')}{preview.willDelete > preview.sample.length ? t(' ...', ' ...') : ''}
           </Notice>}
         {preview.records.length > 0 && <>
-          <p className="cleanup-meta"><b>{t(`ومعهم ${preview.withRecords} طالب لديهم سجلات، وستُحذف:`, `${preview.withRecords} of them have records, which will be deleted too:`)}</b></p>
+          <p className="cleanup-meta"><b>{t(`ومعهم ${preview.withRecords} طالب لديهم سجلات، وستُحذف:`, `Students with records: ${preview.withRecords}. These records will be deleted too:`)}</b></p>
           <ul className="cleanup-list">{preview.records.map((r) => <li key={r.table}>{en ? r.en : r.ar}: <b>{r.count}</b></li>)}</ul>
         </>}
         {skippedTotal > 0 && <>
-          <p className="cleanup-meta"><b>{t(`${skippedTotal} طالب لن يُحذفوا:`, `${skippedTotal} students will be left as they are:`)}</b></p>
+          <p className="cleanup-meta"><b>{t(`${skippedTotal} طالب لن يُحذفوا:`, `Students left as they are: ${skippedTotal}`)}</b></p>
           <ul className="cleanup-list">
-            {preview.skipped.has_records > 0 && <li>{t(`${preview.skipped.has_records} لديهم سجلات (اختر "مع كل سجلاتهم" لحذفهم)`, `${preview.skipped.has_records} have records (choose "together with all their records" to delete them)`)}</li>}
-            {preview.skipped.fushati > 0 && <li>{t(`${preview.skipped.fushati} مرتبطون بحساب مقصف`, `${preview.skipped.fushati} are linked to a cafeteria account`)}</li>}
-            {preview.skipped.files > 0 && <li>{t(`${preview.skipped.files} لديهم مرفقات لا يمكن استعادتها`, `${preview.skipped.files} have attached files that could not be restored`)}</li>}
-            {preview.skipped.too_large > 0 && <li>{t(`${preview.skipped.too_large} لديهم سجلات كثيرة جدًا (احذفهم من قسم "السجلات" أو أرشفهم)`, `${preview.skipped.too_large} have too many records (delete them from "Records" or archive them)`)}</li>}
+            {preview.skipped.has_records > 0 && <li>{t(`${preview.skipped.has_records} لديهم سجلات (اختر "مع كل سجلاتهم" لحذفهم)`, `With records: ${preview.skipped.has_records} (choose "together with all their records" to delete them)`)}</li>}
+            {preview.skipped.fushati > 0 && <li>{t(`${preview.skipped.fushati} مرتبطون بحساب مقصف`, `Linked to a cafeteria account: ${preview.skipped.fushati}`)}</li>}
+            {preview.skipped.files > 0 && <li>{t(`${preview.skipped.files} لديهم مرفقات لا يمكن استعادتها`, `With attached files that could not be restored: ${preview.skipped.files}`)}</li>}
+            {preview.skipped.too_large > 0 && <li>{t(`${preview.skipped.too_large} لديهم سجلات كثيرة جدًا (احذفهم من قسم "السجلات" أو أرشفهم)`, `With too many records: ${preview.skipped.too_large} (delete them from "Records" or archive them)`)}</li>}
           </ul>
         </>}
-        {preview.later > 0 && <Notice tone="amber" icon={<TriangleAlert size={18}/>}>{t(`الحد في كل عملية ${overview.limits.run} طالب. سيبقى ${preview.later} طالب في الاختيار؛ كرّر الحذف بعد انتهاء هذه العملية.`, `One run deletes at most ${overview.limits.run} students. ${preview.later} more stay selected; run the deletion again afterwards.`)}</Notice>}
+        {preview.later > 0 && <Notice tone="amber" icon={<TriangleAlert size={18}/>}>{t(`الحد في كل عملية ${overview.limits.run} طالب. سيبقى ${preview.later} طالب في الاختيار؛ كرّر الحذف بعد انتهاء هذه العملية.`, `One run deletes at most ${overview.limits.run} students. Still selected after this run: ${preview.later}. Run the deletion again afterwards.`)}</Notice>}
         {preview.willDelete > 0 && <div className="kx-btn-row">
-          <TypeToConfirm small={false} label={t(`احذف ${preview.willDelete} طالب`, `Delete ${preview.willDelete} students`)} icon={<Trash2 size={18}/>} disabled={busy} expected={overview.school.code}
+          <TypeToConfirm small={false} label={t(`احذف ${preview.willDelete} طالب`, `Delete ${preview.willDelete} student(s)`)} icon={<Trash2 size={18}/>} disabled={busy} expected={overview.school.code}
             message={t('للتأكيد اكتب رمز المدرسة حرفيًا:', "To confirm, type the school's code exactly:")} confirmLabel={t('احذف الآن', 'Delete now')} cancelLabel={t('إلغاء', 'Cancel')} onConfirm={() => void remove()}/>
         </div>}
       </div>}
