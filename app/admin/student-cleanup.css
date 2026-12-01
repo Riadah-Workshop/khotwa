@@ -1,5 +1,6 @@
 /* Delete students (admin console). Built on the shared kx components; only what they do not have is here. */
-.cleanup { display: grid; gap: 1rem; }
+.cleanup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.cleanup .kx-card-body { grid-template-columns: minmax(0, 1fr); }
 .cleanup-h { margin: 1.25rem 0 0.5rem; font-size: 1rem; }
 .cleanup-meta { margin: 0.4rem 0; color: var(--kx-muted, #52606d); font-size: 0.9rem; }
 .cleanup-presets { flex-wrap: wrap; }

@@ -275,7 +275,7 @@ export async function POST(req:Request){
    const v=parse(data,z.object({id}));
    const cafe=await db().prepare('SELECT id FROM fushati_cafeterias WHERE id=?').bind(v.id).first();if(!cafe)return err('المقصف غير موجود',404);
    const history=await db().prepare('SELECT 1 FROM fushati_transfers WHERE cafeteria_id=? LIMIT 1').bind(v.id).first() || await db().prepare('SELECT 1 FROM fushati_purchases WHERE cafeteria_id=? LIMIT 1').bind(v.id).first();
-   if(history)return err('المقصف يحتوي على سجلات مالية. أوقفه بدلاً من حذفه حفاظاً على معاملات أولياء الأمور.',409);
+   if(history)return err('المقصف يحتوي على سجلات مالية. أوقفه بدلاً من حذفه حفاظاً على معاملات أولياء الأمور. ولحذفه نهائياً مع سجلاته: لوحة النظام ثم المقاصف ثم حذف بيانات فسحتي.',409);
    await db().batch([
     db().prepare('DELETE FROM fushati_accounts WHERE cafeteria_id=?').bind(v.id),
     db().prepare('DELETE FROM fushati_stock_movements WHERE menu_item_id IN (SELECT id FROM fushati_menu_items WHERE cafeteria_id=?)').bind(v.id),

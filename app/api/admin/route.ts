@@ -161,7 +161,7 @@ export async function POST(req:Request){
    // Financial audit history is not part of the per-school table clone.
    // Block deletion *before* disabling the school or dropping tenant tables.
    if(await db.prepare('SELECT 1 FROM fushati_cafeterias WHERE school_id=? LIMIT 1').bind(v.schoolId).first())
-    return json({error:'المدرسة مرتبطة بمقصف فسحتي. لا يمكن حذف بيانات الطلاب مع وجود سجلات/حسابات مالية. أرشف المقصف وتواصل مع مسؤول البيانات قبل حذف المدرسة.'},409);
+    return json({error:'المدرسة مرتبطة بمقصف فسحتي. لا يمكن حذف بيانات الطلاب مع وجود سجلات/حسابات مالية. احذف المقصف أولًا من تبويب «المقاصف» ثم «حذف بيانات فسحتي»، ثم أعد حذف المدرسة.'},409);
    const school=await db.prepare('SELECT code FROM khotwa_schools WHERE id=?').bind(v.schoolId).first<{code:string}>();
    if(!school)return json({error:'المدرسة غير موجودة'},404);
    if(school.code!==v.confirmCode)return json({error:'تأكيد رمز المدرسة غير مطابق'},400);

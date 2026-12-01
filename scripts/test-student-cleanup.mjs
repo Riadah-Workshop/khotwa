@@ -561,6 +561,26 @@ try {
     assert.equal(r.status, 200, 'and the tool works again once the table is back');
   });
 
+  await check('the old MAIN data is handled like a school: its overview names its code, and its student can be deleted with that code and brought back', async () => {
+    const code = (await global('SELECT code FROM khotwa_schools WHERE id=?', 'default'))[0].code;
+    const over = await admin({op: 'overview', schoolId: 'default'});
+    assert.equal(over.status, 200, over.text);
+    assert.equal(over.json.school.code, code);
+    const total = await countOf(MAIN);
+    assert.equal(over.json.counts.total, total);
+    assert.ok(total >= 1, 'the old MAIN data has a student');
+    const sid = seeded.default.students.id;
+    // The seeded evidence names a file, which the tool never deletes (it could not be restored): see the next check for that rule.
+    assert.equal((await remove({ids: [sid]}, 'with-records', 1, code, MAIN)).status, 409, 'a student with an attached file is left alone, here too');
+    await DB.prepare("UPDATE school_evidence SET file_key='' WHERE file_key<>''").run();
+    const run = await remove({ids: [sid]}, 'with-records', 1, code, MAIN);
+    assert.equal(run.status, 200, run.text);
+    assert.equal(await countOf(MAIN), total - 1);
+    assert.equal((await admin({op: 'overview', schoolId: 'default'})).json.counts.total, total - 1, 'the count the console shows goes down with it');
+    assert.equal((await admin({op: 'restore', schoolId: 'default', runId: run.json.runId})).status, 200);
+    assert.equal(await countOf(MAIN), total);
+  });
+
   await check('deleting a school deletes what this tool keeps about it', async () => {
     await DB.prepare("INSERT INTO khotwa_student_trash(run_id,school_id,student_id,snapshot,deleted_at,expires_at) VALUES('r-b',?, 'b-x', '{}', '2026-11-01T00:00:00.000Z','2027-01-01T00:00:00.000Z')").bind(B.id).run();
     assert.ok((await global('SELECT COUNT(*) AS n FROM khotwa_student_origins WHERE school_id=?', B.id))[0].n >= 1);

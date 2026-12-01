@@ -48,13 +48,13 @@ function payload(form: Form) {
 }
 
 /** Picks the school, then hands over to a screen that starts clean for it (the key makes React rebuild the screen when the school changes). */
-export default function StudentCleanup({language, schools}: {language: 'ar' | 'en'; schools: {id: string; name: string}[]}) {
+export default function StudentCleanup({language, schools, legacyStudents = 0, onOpenCafeterias}: {language: 'ar' | 'en'; schools: {id: string; name: string}[]; legacyStudents?: number; onOpenCafeterias?: () => void}) {
   const [chosen, setChosen] = useState('');
   const schoolId = chosen === 'default' || schools.some((s) => s.id === chosen) ? chosen : schools[0]?.id ?? 'default';
-  return <SchoolCleanup key={schoolId} language={language} schools={schools} schoolId={schoolId} onSchool={setChosen}/>;
+  return <SchoolCleanup key={schoolId} language={language} schools={schools} schoolId={schoolId} onSchool={setChosen} legacy={legacyStudents} onOpenCafeterias={onOpenCafeterias}/>;
 }
 
-function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' | 'en'; schools: {id: string; name: string}[]; schoolId: string; onSchool: (id: string) => void}) {
+function SchoolCleanup({language, schools, schoolId, onSchool, legacy, onOpenCafeterias}: {language: 'ar' | 'en'; schools: {id: string; name: string}[]; schoolId: string; onSchool: (id: string) => void; legacy: number; onOpenCafeterias?: () => void}) {
   const en = language === 'en';
   const t = (ar: string, english: string) => (en ? english : ar);
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -159,8 +159,8 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
 
   return <div className="cleanup">
     <Notice tone="red" icon={<TriangleAlert size={18}/>} title={t('منطقة حساسة', 'Sensitive area')}>
-      {t(`حذف الطلاب يزيل بياناتهم من المدرسة. تُحفظ نسخة من كل حذف ${overview?.limits.days ?? 30} يومًا ويمكن التراجع عنه من قائمة "المحذوفات الأخيرة" أدناه. الطلاب المرتبطون بحساب مقصف لا يُحذفون من هنا.`,
-        `Deleting students removes them from the school. A copy of every deletion is kept for ${overview?.limits.days ?? 30} days and can be undone from "Recently deleted" below. Students linked to a cafeteria account are never deleted here.`)}
+      {t(`حذف الطلاب يزيل بياناتهم من المدرسة. تُحفظ نسخة من كل حذف ${overview?.limits.days ?? 30} يومًا ويمكن التراجع عنه من قائمة "المحذوفات الأخيرة" أدناه. الطالب المرتبط بحساب مقصف لا يُحذف إلا بعد حذف حسابه في المقصف (تبويب المقاصف).`,
+        `Deleting students removes them from the school. A copy of every deletion is kept for ${overview?.limits.days ?? 30} days and can be undone from "Recently deleted" below. A student linked to a cafeteria account is deleted only after that account is deleted (Cafeterias tab).`)}
     </Notice>
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
     {message && <Notice tone="green" icon={<Check size={18}/>} role="status">{message}</Notice>}
@@ -169,11 +169,12 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
       <div className="kx-form-grid">
         <label className="kx-field">{t('المدرسة', 'School')}
           <select className="kx-select" value={schoolId} onChange={(e) => onSchool(e.target.value)} disabled={busy}>
-            <option value="default">{t('أرشيف MAIN القديم', 'Legacy MAIN records')}</option>
+            <option value="default">{t('أرشيف MAIN القديم', 'Legacy MAIN records')}{legacy > 0 ? ` (${legacy})` : ''}</option>
             {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
       </div>
+      {legacy > 0 && schoolId !== 'default' && <div className="kx-btn-row"><button type="button" className="kx-btn is-small" disabled={busy} onClick={() => onSchool('default')}>{t(`عرض طلاب MAIN القديمة (${legacy}) لحذفهم`, `Show the ${legacy} old MAIN student(s) to delete them`)}</button></div>}
       {overview && <p className="cleanup-meta">{t(`في هذه المدرسة ${overview.counts.total} طالب (${overview.counts.active} نشط).`, `This school has ${overview.counts.total} students (${overview.counts.active} active).`)}</p>}
 
       <h3 className="cleanup-h">{t('1. من تريد حذفهم؟', '1. Who do you want to delete?')}</h3>
@@ -226,7 +227,7 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
             <td>{row.name}{!row.active && <> <Badge tone="slate">{t('مؤرشف', 'Archived')}</Badge></>}</td>
             <td>{row.grade} — {row.classroom}</td>
             <td>{fmt(row.createdAt)}<br/><small>{sourceText(row)}{row.actor ? ` — ${row.actor}` : ''}{row.file ? ` — ${row.file}` : ''}</small></td>
-            <td>{row.blocked === 'fushati' ? <Badge tone="amber">{t('مرتبط بحساب مقصف', 'Linked to a cafeteria account')}</Badge>
+            <td>{row.blocked === 'fushati' ? <Badge tone="amber">{t('مرتبط بحساب مقصف (احذفه من المقاصف أولًا)', 'Linked to a cafeteria account (delete it under Cafeterias first)')}</Badge>
               : row.blocked === 'files' ? <Badge tone="amber">{t('لديه مرفقات', 'Has attached files')}</Badge>
               : row.records.cases + row.records.attendance + row.records.other === 0 ? <Badge tone="green">{t('بلا سجلات', 'No records')}</Badge>
               : <span className="cleanup-records">{row.records.cases > 0 && <Badge tone="red">{t('حالات', 'Cases')} {row.records.cases}</Badge>}{row.records.attendance > 0 && <Badge tone="red">{t('حضور', 'Attendance')} {row.records.attendance}</Badge>}{row.records.other > 0 && <Badge tone="red">{t('أخرى', 'Other')} {row.records.other}</Badge>}</span>}</td>
@@ -262,8 +263,8 @@ function SchoolCleanup({language, schools, schoolId, onSchool}: {language: 'ar' 
           <p className="cleanup-meta"><b>{t(`${skippedTotal} طالب لن يُحذفوا:`, `Students left as they are: ${skippedTotal}`)}</b></p>
           <ul className="cleanup-list">
             {preview.skipped.has_records > 0 && <li>{t(`${preview.skipped.has_records} لديهم سجلات (اختر "مع كل سجلاتهم" لحذفهم)`, `With records: ${preview.skipped.has_records} (choose "together with all their records" to delete them)`)}</li>}
-            {preview.skipped.fushati > 0 && <li>{t(`${preview.skipped.fushati} مرتبطون بحساب مقصف`, `Linked to a cafeteria account: ${preview.skipped.fushati}`)}</li>}
-            {preview.skipped.files > 0 && <li>{t(`${preview.skipped.files} لديهم مرفقات لا يمكن استعادتها`, `With attached files that could not be restored: ${preview.skipped.files}`)}</li>}
+            {preview.skipped.fushati > 0 && <li>{t(`${preview.skipped.fushati} مرتبطون بحساب مقصف. احذف حساباتهم في المقصف أولًا ثم أعد المعاينة.`, `Linked to a cafeteria account: ${preview.skipped.fushati}. Delete their cafeteria accounts first, then review again.`)} {onOpenCafeterias && <button type="button" className="kx-btn is-small" onClick={onOpenCafeterias}>{t('فتح المقاصف', 'Open Cafeterias')}</button>}</li>}
+            {preview.skipped.files > 0 && <li>{t(`${preview.skipped.files} لديهم مرفقات لا يمكن استعادتها (احذف المرفقات أولًا من قسم "السجلات")`, `With attached files that could not be restored: ${preview.skipped.files} (delete the attachments first from "Records")`)}</li>}
             {preview.skipped.too_large > 0 && <li>{t(`${preview.skipped.too_large} لديهم سجلات كثيرة جدًا (احذفهم من قسم "السجلات" أو أرشفهم)`, `With too many records: ${preview.skipped.too_large} (delete them from "Records" or archive them)`)}</li>}
           </ul>
         </>}

@@ -13,6 +13,7 @@ import type {Tone} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
 import DiagnosticsPanel from './diagnostics-panel';
 import StudentCleanup from './student-cleanup';
+import FushatiCleanup from './fushati-cleanup';
 import AnnouncementComposer from '../inbox/announcement-composer';
 
 type School = {id: string; code: string; name: string; region: string; city: string; stage: string; active: number; studentCount: number; deputyCount: number};
@@ -136,7 +137,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   const failedInvitations = activeAccounts.filter(a => a.invitation_status === 'failed');
   const pendingActivation = activeAccounts.filter(a => !a.password_set_at && a.invitation_status !== 'failed');
   const inactiveSchools = schools.filter(s => !s.active);
-  const needsAttention = failedInvitations.length + pendingActivation.length + inactiveSchools.length + (legacyStudents > 0 ? 1 : 0);
+  const needsAttention = failedInvitations.length + pendingActivation.length + inactiveSchools.length;
   const regionName = (id: string) => saudiRegion(id)?.[side] || '—';
   const cityName = (region: string, city: string) => saudiCity(region, city)?.[side] || '—';
   const roleName = (role: string) => (role === 'manager' ? t('مدير المدرسة', 'School Manager') : t('وكيل شؤون الطلاب', 'Student Affairs Agent'));
@@ -225,7 +226,6 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
             {failedInvitations.length > 0 && <Notice tone="red" icon={<X size={18}/>} title={t(`${failedInvitations.length} دعوة فشل إرسالها`, `${failedInvitations.length} invitation(s) failed to send`)}>{failedInvitations.map(a => a.full_name).join('، ')}</Notice>}
             {pendingActivation.length > 0 && <Notice tone="amber" icon={<KeyRound size={18}/>} title={t(`${pendingActivation.length} حساب بانتظار تعيين كلمة المرور`, `${pendingActivation.length} account(s) waiting to set a password`)}>{pendingActivation.map(a => a.full_name).join('، ')}</Notice>}
             {inactiveSchools.length > 0 && <Notice tone="slate" icon={<Building2 size={18}/>} title={t(`${inactiveSchools.length} مدرسة موقوفة`, `${inactiveSchools.length} school(s) disabled`)}>{inactiveSchools.map(s => s.name).join('، ')}</Notice>}
-            {legacyStudents > 0 && <Notice tone="blue" icon={<Archive size={18}/>} title={t(`${legacyStudents} طالبًا في بيانات MAIN القديمة`, `${legacyStudents} students in legacy MAIN data`)}>{t('لم تُحذف هذه البيانات حفاظًا عليها.', 'This data has been preserved.')} <button type="button" className="kx-btn is-small" data-tone="blue" onClick={() => switchSchool('default')} disabled={busy}><DoorOpen size={15}/>{t('فتح البيانات القديمة', 'Open legacy data')}</button></Notice>}
             {needsAttention > 0 && (failedInvitations.length > 0 || pendingActivation.length > 0) && <div className="kx-btn-row"><button type="button" className="kx-btn is-soft" data-tone="blue" onClick={() => setSection('users')}><Users size={17}/>{t('فتح المستخدمين', 'Open users')}</button></div>}
           </Card>
           <Card tone="violet" icon={<Plus size={18}/>} title={t('إجراءات سريعة', 'Quick actions')} description={t('أكثر ما يحتاجه مدير النظام.', 'What a system administrator needs most often.')}>
@@ -241,7 +241,6 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
 
       <TabPanel idPrefix="admin" id="schools" active={section === 'schools'}>
         <Card tourId="admin-schools" tone="green" icon={<Building2 size={18}/>} title={t('المدارس', 'Schools')} description={t('MAIN مخفية لأنها قسم النظام القديم وليست مدرسة فعلية. تستطيع فتح كل مدرسة بصلاحيات المدير.', 'MAIN is hidden because it represents legacy system data, not a real school. The administrator can enter each school.')}>
-          {legacyStudents > 0 && <Notice tone="blue" icon={<Archive size={18}/>}>{t(`يوجد ${legacyStudents} طالبًا في بيانات MAIN القديمة. لم تُحذف هذه البيانات حفاظًا عليها.`, `${legacyStudents} students remain in legacy MAIN data. This data has been preserved.`)} <button type="button" className="kx-btn is-small" data-tone="blue" onClick={() => switchSchool('default')} disabled={busy}><DoorOpen size={15}/>{t('فتح البيانات القديمة', 'Open legacy data')}</button></Notice>}
           {schools.length === 0 ? <Empty icon={<Building2 size={24}/>}>{t('لا توجد مدارس بعد. أنشئ أول مدرسة من النموذج أدناه.', 'No schools yet. Create the first one with the form below.')}</Empty>
             : <div className="admin-cards">{schools.map(s => <article key={s.id} className="admin-item" data-tone={s.active ? 'green' : 'slate'}>
               <div className="admin-item-head"><Chip tone={s.active ? 'green' : 'slate'} icon={<SchoolIcon size={20}/>}/><div><strong>{s.name}</strong><small dir="ltr">{s.code}</small></div>
@@ -323,6 +322,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         <Card tourId="admin-cafeteria" tone="amber" icon={<ShoppingBasket size={18}/>} title={t('فسحتي — إدارة المقاصف المدرسية', 'Fushati — Cafeteria Management')} description={t('إدارة المقاصف، مديرو فسحتي، الموظفون، اعتماد الحوالات والتقارير.', 'Manage cafeterias, Fushati administrators, staff, transfer approvals and reports.')}>
           <div className="kx-btn-row"><a href="/fushati/admin" className="kx-btn is-solid" data-tone="amber"><ShoppingBasket size={18}/>{t('فتح لوحة فسحتي', 'Open Fushati dashboard')}</a></div>
         </Card>
+        {section === 'cafeteria' && <FushatiCleanup language={lang}/>}
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="announcements" active={section === 'announcements'}>
@@ -362,7 +362,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="students" active={section === 'students'}>
-        {section === 'students' && <StudentCleanup language={lang} schools={schools.map(item => ({id: item.id, name: item.name}))}/>}
+        {section === 'students' && <StudentCleanup language={lang} schools={schools.map(item => ({id: item.id, name: item.name}))} legacyStudents={legacyStudents} onOpenCafeterias={() => setSection('cafeteria')}/>}
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="diagnostics" active={section === 'diagnostics'}>
