@@ -35,7 +35,7 @@ function readRows(value: unknown): RawRow[] | null {
 }
 function readOptions(value: unknown): Options {
   const data = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  return {updateExisting: data.updateExisting === true, sameName: data.sameName === 'add' ? 'add' : 'skip', codes: data.codes === true};
+  return {updateExisting: data.updateExisting === true, sameName: data.sameName === 'add' ? 'add' : 'skip', noor: data.noor === true};
 }
 
 export async function POST(req: Request) {

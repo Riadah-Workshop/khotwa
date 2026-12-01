@@ -14,7 +14,7 @@ import {FILE_LIMITS, TableFileError, crc32, csvCell, decodeText, parseCsv, readT
 import {BIFF, oleFile, workbookStream, xlsFile} from './support/xls-builder.mjs';
 import {
   DEFAULT_OPTIONS, FIELDS, FIELD_LABELS, IMPORT_LIMITS, PROBLEM_TEXT, STATUS_TEXT, WARNING_TEXT, WRITES, classify, cleanCell, cleanNotes, cleanRow, emptyMapping, exportFileName, exportHeading, exportRows, exportWidths,
-  CLASS_LETTERS, GRADE_WORDS, classCode, findHeading, gradeCode, gradeNumber, gradeRank, groupCounts, looksLikeCodes, mapHeading, pickSheet, schoolGradeNames, mapRows, normText, sortStudents, studentKey, studentPhone, summarize, templateRows,
+  CLASS_LETTERS, GRADE_WORDS, classCode, findHeading, gradeCode, gradeNumber, gradeRank, groupCounts, mapHeading, findNoor, NOOR_HEADINGS, schoolGradeNames, mapRows, normText, sortStudents, studentKey, studentPhone, summarize, templateRows,
 } from '../lib/student-import.ts';
 import {PDF_LAYOUT, drawStudentsPdf, fitLines, pageSizes, rowsPerPage} from '../lib/student-export-pdf.ts';
 // The visitor form (a separate change) reads numbers by the same rules; when it is in the tree the two are compared.
@@ -129,7 +129,7 @@ await check('.xls from LibreOffice reads like the same list as .xlsx, and so doe
   assert.deepEqual(await readTableFile(fixture('old-format.xls')), await readTableFile(fixture('openpyxl.xlsx')), 'the same list in both formats');
   const sheets = await readTableSheets(fixture('noor-guidance.xls'));
   assert.deepEqual(sheets.map((s) => s.name), ['Sheet1', 'Sheet2'], 'the empty third sheet is left out');
-  assert.equal(pickSheet(sheets.map((s) => s.table)), 1, 'the sheet with the students, not the school information');
+  assert.deepEqual([findNoor(sheets.map((s) => s.table))?.sheet, findNoor(sheets.map((s) => s.table))?.headerRow], [1, 3], 'the sheet with the students, not the school information');
   const table = sheets[1].table;
   assert.deepEqual(table[3], ['', 'الجوال', 'الفصل', 'رقم الصف', 'اسم الطالب', 'رقم الطالب'], 'rows keep their place: the heading is row 4 of the file');
   assert.deepEqual(table[4], ['', '966500000001', '1', '0430', 'سعد أحمد تجريبي الأول', '1000000001'], 'codes and phones stay text; nothing becomes 9.66E+11');
@@ -420,19 +420,17 @@ await check('Noor headings: the grade and class numbers are found, the student n
   assert.equal(mapHeading(['اسم الطالب', 'رقم الجوال']).phone, 1, 'a heading with "رقم" is still a phone when it says so');
   assert.equal(mapHeading(['اسم الطالب', 'رقم جوال الطالب']).phone, 1);
 });
-await check('reading the codes turns a row into a grade and a class; without the option nothing is changed', () => {
-  const row = {name: 'أحمد علي', grade: '0430', classroom: '1', guardian: '', phone: '966500000123', notes: ''};
-  const on = cleanRow(row, {codes: true});
-  assert.deepEqual(on.clean, {name: 'أحمد علي', grade: 'الرابع', classroom: 'أ', guardian: '', phone: '0500000123', notes: ''}, 'the phone with 966 becomes 05...');
-  assert.deepEqual(on.problems, []);
-  assert.deepEqual(cleanRow(row).clean.grade, '0430', 'off: as typed');
-  assert.deepEqual(cleanRow(row, {codes: false}).clean.classroom, '1');
-  assert.deepEqual(cleanRow({...row, grade: '0630', classroom: '3'}, {codes: true}).clean, {...on.clean, grade: 'السادس', classroom: 'ج'});
-  assert.deepEqual(cleanRow({...row, grade: 'الصف الخامس', classroom: 'ب'}, {codes: true}).clean.grade, 'الصف الخامس', 'a grade already in words is kept as it is');
-  assert.deepEqual(cleanRow({...row, grade: '0731'}, {codes: true}).problems, ['grade_code']);
-  assert.deepEqual(cleanRow({...row, classroom: '11'}, {codes: true}).problems, ['class_code']);
-  assert.deepEqual(cleanRow({...row, grade: '', classroom: ''}, {codes: true}).problems, ['grade', 'classroom'], 'nothing there is nothing there');
-  assert.deepEqual(cleanRow({...row, grade: '0430'}, {codes: true, gradeNames: new Map([[4, 'الصف الرابع']])}).clean.grade, 'الصف الرابع', 'the school\'s own spelling');
+await check('a Noor row: the grade must be a code and the class a number; only the name, grade, class and mobile are read', () => {
+  const row = {name: 'أحمد علي', grade: '0430', classroom: '1', guardian: 'ولي', phone: '966500000123', notes: 'ملاحظة'};
+  const noor = cleanRow(row, {noor: true});
+  assert.deepEqual(noor.clean, {name: 'أحمد علي', grade: 'الرابع', classroom: 'أ', guardian: '', phone: '0500000123', notes: ''}, 'the phone with 966 becomes 05...; a guardian or note sent along is not kept');
+  assert.deepEqual(noor.problems, []);
+  assert.deepEqual(cleanRow(row).clean.grade, '0430', 'outside a Noor import a value is just text');
+  assert.deepEqual(cleanRow({...row, grade: '0630', classroom: '3'}, {noor: true}).clean, {...noor.clean, grade: 'السادس', classroom: 'ج'});
+  for (const grade of ['الصف الخامس', 'الرابع', '4', '04', 'Grade 4', '0731', '0440']) assert.deepEqual(cleanRow({...row, grade}, {noor: true}).problems, ['grade_code'], `${grade} is not a Noor grade code`);
+  for (const classroom of ['أ', 'ب', 'A', '11', '0', '1a']) assert.deepEqual(cleanRow({...row, classroom}, {noor: true}).problems, ['class_code'], `${classroom} is not a Noor class number`);
+  assert.deepEqual(cleanRow({...row, grade: '', classroom: ''}, {noor: true}).problems, ['grade', 'classroom'], 'nothing there is nothing there');
+  assert.deepEqual(cleanRow({...row, grade: '0430'}, {noor: true, gradeNames: new Map([[4, 'الصف الرابع']])}).clean.grade, 'الصف الرابع', 'the school\'s own spelling');
   for (const problem of ['grade_code', 'class_code']) assert.ok(PROBLEM_TEXT[problem].ar && PROBLEM_TEXT[problem].en);
 });
 await check('the school\'s own way of writing a grade is kept: a code becomes "الرابع" or "الصف الرابع", whichever its students have', () => {
@@ -444,39 +442,58 @@ await check('the school\'s own way of writing a grade is kept: a code becomes "�
   assert.equal(schoolGradeNames(ex('الأول متوسط', 3)).size, 0, 'nothing primary, nothing to follow');
   assert.equal(schoolGradeNames([...ex('الرابع', 5), ...ex('الصف الرابع', 2)]).get(4), 'الرابع', 'the spelling most students have');
   const raw = [{row: 2, name: 'فهد سعد', grade: '0430', classroom: '2', guardian: '', phone: '', notes: ''}];
-  const asWritten = (existing) => classify(raw, existing, {updateExisting: false, sameName: 'skip', codes: true})[0];
+  const asWritten = (existing) => classify(raw, existing, {updateExisting: false, sameName: 'skip', noor: true})[0];
   assert.deepEqual(asWritten([]).clean.grade, 'الرابع', 'a school with no students yet: the names the rest of the site is written for');
   assert.deepEqual(asWritten(ex('الصف الرابع', 2)).clean.grade, 'الصف الرابع');
-  assert.deepEqual(classify([{...raw[0], grade: '0630'}], ex('الصف الرابع', 2), {updateExisting: false, sameName: 'skip', codes: true})[0].clean.grade, 'الصف السادس', 'a grade the school has no students in yet is written like the others');
+  assert.deepEqual(classify([{...raw[0], grade: '0630'}], ex('الصف الرابع', 2), {updateExisting: false, sameName: 'skip', noor: true})[0].clean.grade, 'الصف السادس', 'a grade the school has no students in yet is written like the others');
   assert.deepEqual(asWritten(ex('الرابع', 2)).clean.grade, 'الرابع');
   assert.equal(asWritten(ex('الصف الرابع', 1).map((s) => ({...s, name: 'فهد سعد', classroom: 'ب'}))).status, 'exists', 'a student already there is found again, however the file writes the grade');
   assert.equal(asWritten(ex('الرابع', 1).map((s) => ({...s, name: 'فهد سعد', classroom: 'ب'}))).status, 'exists');
-  assert.equal(classify(raw, [], {updateExisting: false, sameName: 'skip'})[0].clean.grade, '0430', 'with the option off a code is just text');
-  assert.equal(DEFAULT_OPTIONS.codes, false);
+  assert.equal(classify(raw, [], {updateExisting: false, sameName: 'skip'})[0].clean.grade, '0430', 'outside a Noor import a code is just text');
+  assert.equal(DEFAULT_OPTIONS.noor, false);
 });
-await check('a whole Noor file: the right sheet, 36 students, nine classes, each one added once', async () => {
+await check('only a Noor file is accepted: the exact headings are found, in the right sheet; anything else is not', async () => {
+  assert.equal(NOOR_HEADINGS.name, 'اسم الطالب'); assert.equal(NOOR_HEADINGS.grade, 'رقم الصف');
+  const header = ['', 'الجوال', 'الفصل', 'رقم الصف', 'اسم الطالب', 'رقم الطالب'];
+  assert.deepEqual(findNoor([[['x'], ['School Info']], [[''], ['Student  Info Table'], header, ['', '9665', '1', '0430', 'سعد', '1']]]), {sheet: 1, headerRow: 2, mapping: {name: 4, grade: 3, classroom: 2, guardian: -1, phone: 1, notes: -1}});
+  assert.deepEqual(findNoor([[['اسم الطالب', 'رقم الصف', 'الفصل']]])?.mapping, {name: 0, grade: 1, classroom: 2, guardian: -1, phone: -1, notes: -1}, 'the mobile is optional');
+  assert.deepEqual(findNoor([[['أسم الطالب', 'رقم  الصف', 'الفَصل']]])?.mapping.name, 0, 'spelling variants of the same words');
+  // other layouts are not Noor files, even when every column is there under a name this site understands
+  for (const other of [
+    ['اسم الطالب', 'الصف', 'الفصل', 'ولي الأمر', 'الجوال'],                // the site's own export and template
+    ['Student name', 'Grade', 'Class', 'Mobile'],
+    ['اسم الطالب', 'رقم الصف'],                                             // no class
+    ['رقم الطالب', 'رقم الصف', 'الفصل'],                                    // no name (the student number is not the name)
+    ['الاسم', 'رقم الصف', 'الفصل'],
+  ]) assert.equal(findNoor([[other, ['x', '1', '2', '3', '4']]]), null, other.join(' | '));
+  assert.equal(findNoor([]), null);
+  assert.equal(findNoor([[[], ['', '']]]), null);
+  assert.equal(findNoor([Array.from({length: 20}, (_, i) => (i === 15 ? ['اسم الطالب', 'رقم الصف', 'الفصل'] : ['x']))]), null, 'the heading is within the first rows');
+  for (const name of ['openpyxl.xlsx', 'xlsxwriter.xlsx', 'libreoffice.xlsx', 'old-format.xls']) {
+    const sheets = await readTableSheets(fixture(name));
+    assert.equal(findNoor(sheets.map((s) => s.table)), null, `${name} is a list of students, but not a Noor file`);
+  }
+  const template = templateRows('ar'), exported = exportRows([{name: 'أحمد', grade: 'الرابع', classroom: 'أ', guardian: '', phone: '', notes: '', active: 1}], {language: 'ar', notes: false, status: false});
+  assert.equal(findNoor([template]), null, 'the old template is not accepted');
+  assert.equal(findNoor([exported]), null, 'an export of this site is not accepted either (it is for reading, not for importing)');
+});
+await check('a whole Noor file: 36 students, nine classes, each one added once; what is not a code is refused', async () => {
   const sheets = await readTableSheets(fixture('noor-guidance.xls'));
-  const table = sheets[pickSheet(sheets.map((s) => s.table))].table;
-  const found = findHeading(table);
-  assert.equal(found.headerRow, 3);
-  assert.deepEqual(found.mapping, {name: 4, grade: 3, classroom: 2, guardian: -1, phone: 1, notes: -1});
-  const rows = mapRows(table, found.headerRow, found.mapping);
+  const found = findNoor(sheets.map((s) => s.table));
+  assert.deepEqual(found, {sheet: 1, headerRow: 3, mapping: {name: 4, grade: 3, classroom: 2, guardian: -1, phone: 1, notes: -1}});
+  const rows = mapRows(sheets[found.sheet].table, found.headerRow, found.mapping);
   assert.equal(rows.length, 36);
   assert.equal(rows[0].row, 5, 'the first student is row 5 of the file, as in Excel');
-  assert.equal(looksLikeCodes(rows), true);
-  assert.equal(looksLikeCodes([{grade: 'الرابع'}, {grade: '0430'}]), false, 'a mixture is not a Noor file');
-  assert.equal(looksLikeCodes([{grade: ''}]), false);
-  const results = classify(rows, [], {updateExisting: false, sameName: 'skip', codes: true});
+  assert.deepEqual(rows.map((r) => r.guardian + r.notes).join(''), '', 'the student number column is not read into anything');
+  const results = classify(rows, [], {updateExisting: false, sameName: 'skip', noor: true});
   assert.equal(summarize(results).add, 36);
   assert.equal(results[0].clean.phone, '0500000001');
   assert.deepEqual(groupCounts(results), ['الرابع', 'الخامس', 'السادس'].flatMap((grade) => ['أ', 'ب', 'ج'].map((classroom) => ({grade, classroom, count: 4}))), 'school order, four in each class');
-  const again = classify(rows, results.map((r, i) => ({id: String(i), ...r.clean, active: 1})), {updateExisting: false, sameName: 'skip', codes: true});
+  const again = classify(rows, results.map((r, i) => ({id: String(i), ...r.clean, active: 1})), {updateExisting: false, sameName: 'skip', noor: true});
   assert.equal(summarize(again).exists, 36, 'the same file twice adds nothing');
-  const bad = classify([...rows, {...rows[0], row: 99, name: 'طالب آخر', grade: '0731'}, {...rows[0], row: 100, name: 'طالب ثالث', classroom: '12'}], [], {updateExisting: false, sameName: 'skip', codes: true});
-  assert.deepEqual(bad.slice(-2).map((r) => [r.status, r.problems[0]]), [['invalid', 'grade_code'], ['invalid', 'class_code']], 'an unknown code is skipped with its reason');
+  const bad = classify([...rows, {...rows[0], row: 99, name: 'طالب آخر', grade: '0731'}, {...rows[0], row: 100, name: 'طالب ثالث', classroom: '12'}, {...rows[0], row: 101, name: 'طالب رابع', grade: 'الرابع'}, {...rows[0], row: 102, name: 'طالب خامس', classroom: 'أ'}], [], {updateExisting: false, sameName: 'skip', noor: true});
+  assert.deepEqual(bad.slice(-4).map((r) => [r.status, r.problems[0]]), [['invalid', 'grade_code'], ['invalid', 'class_code'], ['invalid', 'grade_code'], ['invalid', 'class_code']], 'an unknown code, or a grade in words, is skipped with its reason');
   assert.equal(groupCounts(bad).reduce((n, g) => n + g.count, 0), 36);
-  // the other sheet (school information) is never mistaken for the list
-  assert.equal(findHeading(sheets[0].table).headerRow, -1);
 });
 await check('a 3000-row file is classified fast', () => {
   const existing = Array.from({length: 3000}, (_, i) => ex(`e${i}`, `طالب ${i}`, `الصف ${i % 9}`, String(i % 7)));
@@ -845,9 +862,8 @@ try {
   });
   await check('a Noor .xls goes from the upload to the database as grades and classes; the preview counts each class first', async () => {
     const sheets = await readTableSheets(fixture('noor-guidance.xls'));
-    const table = sheets[pickSheet(sheets.map((s) => s.table))].table;
-    const heading = findHeading(table);
-    const rows = mapRows(table, heading.headerRow, heading.mapping);
+    const layout = findNoor(sheets.map((s) => s.table));
+    const rows = mapRows(sheets[layout.sheet].table, layout.headerRow, layout.mapping);
     const names = rows.map((r) => r.name);
     const marks = names.map(() => '?').join(',');
     const saved = () => rowsOf(A, `SELECT name, grade, classroom, phone FROM students WHERE name IN (${marks}) ORDER BY phone`, ...names);
@@ -855,14 +871,16 @@ try {
     const existingNow = await studentsOf(A);
     const spelled = (n) => schoolGradeNames(existingNow).get(n) ?? GRADE_WORDS[n - 1];
     const before = await studentsOf(A);
-    const preview = await run(deputyA, {op: 'preview', rows, options: {codes: true}});
+    const preview = await run(deputyA, {op: 'preview', rows, options: {noor: true}});
     assert.equal(preview.status, 200, preview.text);
     assert.equal(preview.json.summary.add, 36);
     assert.deepEqual(preview.json.groups.map((g) => [g.grade, g.classroom, g.count]), [4, 5, 6].flatMap((n) => ['أ', 'ب', 'ج'].map((c) => [spelled(n), c, 4])), 'four students in each of nine classes, in school order');
     assert.deepEqual(await studentsOf(A), before, 'the preview wrote nothing');
-    const asText = await run(deputyA, {op: 'preview', rows, options: {codes: 'yes'}});
-    assert.deepEqual(asText.json.groups.map((g) => g.grade).filter((g, i, all) => all.indexOf(g) === i), ['0430', '0530', '0630'], 'only a real true turns the codes on');
-    const first = await run(deputyA, {op: 'import', rows, options: {codes: true}});
+    const asText = await run(deputyA, {op: 'preview', rows, options: {noor: 'yes'}});
+    assert.deepEqual(asText.json.groups.map((g) => g.grade).filter((g, i, all) => all.indexOf(g) === i), ['0430', '0530', '0630'], 'only a real true turns the Noor rules on');
+    const withGuardian = await run(deputyA, {op: 'preview', rows: [{...rows[0], row: 80, name: 'طالب بملاحظة', guardian: 'ولي', notes: 'ملاحظة'}], options: {noor: true}});
+    assert.equal(withGuardian.json.summary.add, 1);
+    const first = await run(deputyA, {op: 'import', rows, options: {noor: true}});
     assert.equal(first.status, 200, first.text);
     assert.deepEqual(first.json.written, {added: 36, updated: 0});
     const rowsSaved = await saved();
@@ -870,11 +888,13 @@ try {
     assert.deepEqual(rowsSaved[0], {name: 'سعد أحمد تجريبي الأول', grade: spelled(4), classroom: 'أ', phone: '0500000001'}, 'grade 0430, class 1, phone 966...');
     assert.deepEqual(rowsSaved[35], {name: 'رائد خالد تجريبي الثالث', grade: spelled(6), classroom: 'ج', phone: '0500000036'}, 'grade 0630, class 3');
     assert.ok(rowsSaved.every((s) => ['أ', 'ب', 'ج'].includes(s.classroom) && !/\d/.test(s.grade)), 'no code was saved as a grade or a class');
-    const again = await run(deputyA, {op: 'import', rows, options: {codes: true}});
+    const again = await run(deputyA, {op: 'import', rows, options: {noor: true}});
     assert.deepEqual(again.json.written, {added: 0, updated: 0});
     assert.equal(again.json.summary.exists, 36, 'the same file twice adds nobody');
-    const odd = await run(deputyA, {op: 'preview', rows: [{...rows[0], row: 90, name: 'طالب برمز غريب', grade: '0731'}, {...rows[0], row: 91, name: 'طالب بفصل غريب', classroom: '12'}], options: {codes: true}});
+    const odd = await run(deputyA, {op: 'preview', rows: [{...rows[0], row: 90, name: 'طالب برمز غريب', grade: '0731'}, {...rows[0], row: 91, name: 'طالب بفصل غريب', classroom: '12'}], options: {noor: true}});
     assert.deepEqual(odd.json.results.map((x) => [x.status, x.problems]), [['invalid', ['grade_code']], ['invalid', ['class_code']]]);
+    const words = await run(deputyA, {op: 'preview', rows: [{...rows[0], row: 92, name: 'طالب بصف مكتوب', grade: 'الصف الرابع'}], options: {noor: true}});
+    assert.deepEqual(words.json.results.map((x) => [x.status, x.problems]), [['invalid', ['grade_code']]], 'a grade written in words is not a Noor file');
     assert.deepEqual(odd.json.results[0].shown, {name: 'طالب برمز غريب', grade: '0731', classroom: 'أ'}, 'the list shows the code that was not understood (the class number was fine)');
   });
   await check('a big school: 1500 students in one import', async () => {
@@ -908,4 +928,4 @@ if (hasDrizzle) await check('the school list is still what the rest of the site 
   await harness.close();
 }
 
-console.log(`Student import and export: ${checks} checks. Files (CSV in every encoding and separator, .xlsx from four programs, .xls from LibreOffice and a byte-level builder, safe refusal of PDF/ods/protected/zip bombs), Noor grade and class codes, column detection, phones read the same way as the visitor form, every row in exactly one state, export that imports back unchanged, PDF layout, and the route: no write on preview, idempotent re-runs, update touches only guardian and mobile, archived and other schools untouched, only Student Affairs and the administrator.`);
+console.log(`Student import and export: ${checks} checks. Files (CSV in every encoding and separator, .xlsx from four programs, .xls from LibreOffice and a byte-level builder, safe refusal of PDF/ods/protected/zip bombs), only the Noor layout accepted, Noor grade and class codes, column detection, phones read the same way as the visitor form, every row in exactly one state, export that imports back unchanged, PDF layout, and the route: no write on preview, idempotent re-runs, update touches only guardian and mobile, archived and other schools untouched, only Student Affairs and the administrator.`);
