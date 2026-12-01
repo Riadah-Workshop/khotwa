@@ -13,7 +13,7 @@ const health=await result.response.json();
 assert.equal(health.auth_revision,'khotwa-shared-parents-20261122-v2','Stale auth gateway or test file: upload the entire multi-school release to GitHub before deploying.');
 result=await gateway(req('/'),{});assert.equal(result.response.status,503);
 result=await gateway(req('/login'),env);assert.equal(result.response.status,200);assert.match(await result.response.text(),/خطوة/);
-result=await gateway(req('/admin-login?lang=en'),env);assert.equal(result.response.status,200);assert.match(await result.response.text(),/System Administrator/);
+result=await gateway(req('/admin-login?lang=en'),env);assert.equal(result.response.status,200);{const page=await result.response.text();assert.match(page,/Username or mobile number/);assert.doesNotMatch(page,/System Administrator|Student Affairs|School Manager|Parent Portal|Cafeteria/i,'the sign-in page names no role (the details typed decide the account)');}
 result=await gateway(req('/api/data',{headers:{'oai-authenticated-user-email':'forged@evil.example','oai-authenticated-user-id':'forged'}}),env);assert.equal(result.response.status,401);
 result=await gateway(req('/'),env);assert.equal(result.response.status,303);assert.match(result.response.headers.get('location'),/^\/login\?/);
 result=await gateway(req('/admin-login',{method:'POST',headers:{origin:base,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:'test@example.com',password:'bad',return_to:'/'}).toString()}),env);assert.equal(result.response.status,401);

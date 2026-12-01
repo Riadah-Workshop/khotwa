@@ -17,8 +17,9 @@ const req=(path,options={})=>new Request(base+path,options);
 for(const [u,route,home] of [[admin,'/fushati-admin-login','/fushati/admin'],[agent,'/fushati-agent-login','/fushati/agent']]){
  const loginPage=await handleKhotwaAuthentication(req(route),env);
  assert.equal(loginPage.response.status,200);
- assert.match(await loginPage.response.text(),/فسحتي/);
- assert.match(await (await handleKhotwaAuthentication(req(route),env)).response.text(),new RegExp('action=\"'+route+'\"'),'Fushati form must post to the matching cafeteria login route');
+ const pageHtml=await loginPage.response.text();
+ assert.doesNotMatch(pageHtml,/فسحتي|Cafeteria|Fushati/,'the sign-in page names no role: the details typed decide the account');
+ assert.match(pageHtml,/action="\/login"/,'every old sign-in address shows the one page, which posts to /login');
  const login=await handleKhotwaAuthentication(req(route,{method:'POST',headers:{origin:base,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(u.role==='fushati_agent'?{identifier:'0555555555',password:pass}:{email:u.email,password:pass}).toString()}),env);
  assert.equal(login.response.status,303);
  assert.equal(login.response.headers.get('location'),home);

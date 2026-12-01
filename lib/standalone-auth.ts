@@ -13,6 +13,7 @@ import {parentLinkedSchools} from './parent-identities.ts';
 import {recordLoginStamp} from './login-stamps.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
+import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import type {SchoolRole} from './school-tenancy';
 
 type AuthEnv={
@@ -38,10 +39,15 @@ async function signToken(secret:string,claim:Omit<SessionClaims,'exp'>):Promise<
  const signature=new Uint8Array(await crypto.subtle.sign('HMAC',await hmacKey(secret),encoder.encode(payload)));
  return payload+'.'+encoded(signature);
 }
-async function readToken(secret:string,token:string):Promise<SessionClaims|null>{
+/** The payload bytes of a signed token, or null when the token is malformed or its signature is not ours. */
+async function signedBytes(secret:string,token:string):Promise<Uint8Array|null>{
  const p=token.split('.');if(p.length!==2||token.length>4096)return null;
  const sig=decoded(p[1]),bytes=decoded(p[0]);if(!sig||sig.length!==32||!bytes)return null;
  if(!await crypto.subtle.verify('HMAC',await hmacKey(secret),sig,encoder.encode(p[0])))return null;
+ return bytes;
+}
+async function readToken(secret:string,token:string):Promise<SessionClaims|null>{
+ const bytes=await signedBytes(secret,token);if(!bytes)return null;
  try{
   const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as SessionClaims;
   if(!v||!['main_admin','deputy','manager','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+SESSION_SECONDS)return null;
@@ -52,19 +58,30 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
 const escapeHtml=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||''));
 function redirectTarget(value:string|null):string{
  if(!value||!value.startsWith('/')||value.startsWith('//'))return '/';
- try{const u=new URL(value,'https://local.invalid');return u.origin==='https://local.invalid'&&!['/login','/admin-login','/activate','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login','/logout','/callback'].includes(u.pathname)?u.pathname+u.search+u.hash:'/';}catch{return '/';}
+ try{const u=new URL(value,'https://local.invalid');return u.origin==='https://local.invalid'&&!['/login','/admin-login','/activate','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login','/logout','/callback','/gateway'].includes(u.pathname)?u.pathname+u.search+u.hash:'/';}catch{return '/';}
 }
 const css=`body{font-family:system-ui,Tahoma,sans-serif;background:#f3f6f8;color:#142c35;min-height:100vh;display:grid;place-items:center;margin:0}main{background:#fff;box-shadow:0 15px 50px #162e3522;border-radius:18px;padding:32px;width:min(390px,85vw)}h1{margin:0 0 6px;color:#174f42;font-size:29px}.sub{color:#52626b;margin-bottom:28px}label{display:block;font-weight:600;margin:16px 0 6px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #b7c5cc;border-radius:8px;font-size:16px}button{width:100%;border:0;background:#174f42;color:white;border-radius:8px;padding:13px;font-size:16px;margin-top:22px;cursor:pointer}.error{color:#9c2626;font-weight:600}a{color:#174f42;display:inline-block;margin-top:20px}`;
-function loginPage(returnTo:string,error=false,kind:'school'|'parent'|'admin'|'manager'|'fushati_admin'|'fushati_agent'='school',english=false):Response {
- const parent=kind==='parent',admin=kind==='admin',manager=kind==='manager',fushatiAdmin=kind==='fushati_admin',fushatiAgent=kind==='fushati_agent',en=english;
+// ONE sign-in page for everybody. It asks for a username (e-mail) or mobile number and a password, and nothing else: no role names, no
+// links to other sign-in pages. Which account it is (administrator, Student Affairs, school manager, parent, cafeteria administrator or
+// agent) is decided from the details typed, in findPortals(). The old sign-in addresses (/admin-login and the others) show this same page.
+function loginPage(returnTo:string,error=false,english=false):Response {
+ const en=english;
  const t=(ar:string,eng:string)=>en?eng:ar;
- const action=parent?'/parent-login':admin?'/admin-login':manager?'/manager-login':fushatiAdmin?'/fushati-admin-login':fushatiAgent?'/fushati-agent-login':'/login';
- const form=parent?`<label>${t('رقم جوال ولي الأمر','Parent mobile number')}</label><input name="phone" type="tel" maxlength="20" inputmode="tel" autocomplete="username" required/>`:fushatiAgent?`<label>${t('رقم الجوال أو الهوية / الإقامة','Mobile phone or national ID / Iqama')}</label><input name="identifier" type="text" maxlength="100" autocomplete="username" dir="ltr" required/>`:`<label for="email">${t('البريد الإلكتروني','Email address')}</label><input id="email" name="email" type="email" autocomplete="username" required/>`;
- const sub=parent?t('بوابة ولي الأمر — متابعة أبنائك','Parent Portal — Your children'):admin?t('مدير النظام — إدارة المدارس والحسابات','System Administrator — Schools and Accounts'):manager?t('مدير المدرسة — التقارير والإحصائيات (للقراءة فقط)','School Manager — Read-only Analytics'):fushatiAdmin?t('فسحتي — مدير المقاصف المدرسية','Fushati — Cafeteria Administrator'):fushatiAgent?t('فسحتي — موظف المقصف','Fushati — Cafeteria Agent'):t('وكيل شؤون الطلاب — مساحة المدرسة','Student Affairs Agent — School Portal');
- const links=(fushatiAdmin||fushatiAgent)?`<a href="${fushatiAdmin?'/fushati-agent-login':'/fushati-admin-login'}">${fushatiAdmin?t('دخول موظف المقصف','Cafeteria Agent Login'):t('دخول مدير فسحتي','Fushati Admin Login')}</a><span style="margin:0 12px">•</span><a href="/parent-login">${t('بوابة ولي الأمر','Parent Portal')}</a>`:parent?`<a href="/login">${t('دخول المدرسة','School Login')}</a>`:admin?`<a href="/login">${t('دخول وكلاء شؤون الطلاب','Student Affairs Agent login')}</a>`:manager?`<a href="/login">${t('دخول وكيل شؤون الطلاب','Student Affairs Login')}</a>`:`<a href="/parent-login">${t('بوابة ولي الأمر','Parent Portal')}</a><span style="margin:0 12px">•</span><a href="/manager-login">${t('مدير المدرسة','School Manager')}</a><span style="margin:0 12px">•</span><a href="/admin-login">${t('مدير النظام','System Admin')}</a><span style="margin:0 12px">•</span><a href="/fushati-admin-login">${t('مدير فسحتي','Fushati Admin')}</a><span style="margin:0 12px">•</span><a href="/fushati-agent-login">${t('موظف المقصف','Cafeteria Agent')}</a>`;
- const langToggle=`<a href="${action}?lang=${en?'ar':'en'}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a>`;
- const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1>خطوة • Khotwa</h1><p class="sub">${sub}</p>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="${action}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}<label for="password">${en?'Password':'كلمة المرور'}</label><input id="password" name="password" type="password" autocomplete="current-password" required/><button type="submit">${en?'Sign in':'تسجيل الدخول'}</button></form>${links}</main></body></html>`;
+ const langToggle=`<a href="/login?lang=${en?'ar':'en'}${returnTo!=='/'?'&amp;return_to='+encodeURIComponent(returnTo):''}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a>`;
+ const form=`<label for="identifier">${t('اسم المستخدم أو رقم الجوال','Username or mobile number')}</label><input id="identifier" name="identifier" type="text" maxlength="100" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" required/>`;
+ const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}<label for="password">${t('كلمة المرور','Password')}</label><input id="password" name="password" type="password" autocomplete="current-password" required/><button type="submit">${t('تسجيل الدخول','Sign in')}</button></form></main></body></html>`;
  return new Response(content,{status:error?401:200,headers:htmlHeaders});
+}
+// The page behind the sign-in: shown only when the details typed open more than one account. Nothing is opened until one is chosen.
+type PortalChoice={index:number;label:string;detail:string};
+const ROLE_LABEL:Record<string,[string,string]>={main_admin:['مدير النظام','System administrator'],deputy:['وكيل شؤون الطلاب','Student Affairs'],manager:['مدير المدرسة','School manager'],parent:['ولي الأمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
+function gatewayPage(choices:PortalChoice[],returnTo:string,english=false,error=false):Response{
+ const en=english;
+ const t=(ar:string,eng:string)=>en?eng:ar;
+ const query=`lang=${en?'ar':'en'}${returnTo!=='/'?'&amp;return_to='+encodeURIComponent(returnTo):''}`;
+ const buttons=choices.map(c=>`<button type="submit" name="pick" value="${c.index}" class="portal"><b>${escapeHtml(c.label)}</b>${c.detail?`<small><bdi>${escapeHtml(c.detail)}</bdi></small>`:''}</button>`).join('');
+ const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Choose a page':'خطوة | اختيار الصفحة'}</title><style>${css}.portal{display:block;text-align:start;background:#fff;color:#142c35;border:1px solid #b7c5cc;margin-top:12px;padding:14px}.portal:hover,.portal:focus-visible{border-color:#174f42;background:#eef6f3}.portal small{display:block;color:#52626b;margin-top:4px}</style></head><body><main><a href="/gateway?${query}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a><h1 style="margin-bottom:6px">خطوة • Khotwa</h1><p class="sub">${t('اختر الصفحة التي تريد فتحها','Choose the page to open')}</p>${error?`<p class="error">${t('تعذر فتح هذه الصفحة. اختر صفحة أخرى أو سجّل الدخول من جديد.','That page could not be opened. Choose another or sign in again.')}</p>`:''}<form method="POST" action="/gateway"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${buttons}</form><a href="/logout">${t('تسجيل الخروج','Sign out')}</a></main></body></html>`;
+ return new Response(content,{status:error?400:200,headers:htmlHeaders});
 }
 function activationPage(token:string,fullName:string,school:string,error='',success=false,manager=false):Response{
  const message=success?`<p>تم تفعيل حسابك وتعيين كلمة المرور بنجاح.</p><a href="${manager?'/manager-login':'/login'}">${manager?'تسجيل دخول مدير المدرسة':'تسجيل دخول وكيل شؤون الطلاب'}</a>`:error?`<p class="error">${escapeHtml(error)}</p><a href="/login">العودة لتسجيل الدخول</a>`:`<p>مرحباً ${escapeHtml(fullName)}، مدرسة ${escapeHtml(school)}.</p><p>أنشئ كلمة مرور لحسابك لا تقل عن 12 حرفاً. الرابط صالح لمرة واحدة فقط.</p><form method="POST" action="/activate"><input type="hidden" name="token" value="${escapeHtml(token)}"/><label>كلمة المرور الجديدة</label><input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required/><label>تأكيد كلمة المرور</label><input name="confirm_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required/><button>تفعيل الحساب</button></form>`;
@@ -93,7 +110,7 @@ function loginOriginRejection(request:Request,configuredOrigins:string|undefined
  }catch{return 'invalid-origin';}
 }
 export function sessionCookie(token:string):string{return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;}
-function redirect(url:string,cookie?:string):Response{const headers=new Headers({Location:url,'Cache-Control':'no-store'});if(cookie)headers.set('Set-Cookie',cookie);return new Response(null,{status:303,headers});}
+function redirect(url:string,cookie?:string|string[]):Response{const headers=new Headers({Location:url,'Cache-Control':'no-store'});for(const c of cookie===undefined?[]:([] as string[]).concat(cookie))headers.append('Set-Cookie',c);return new Response(null,{status:303,headers});}
 export async function adminSwitchCookie(secret:string,email:string,schoolId:string,version=1):Promise<string>{
  if(schoolId!=='default'&&!/^[a-f0-9]{12}$/.test(schoolId))throw new Error('Invalid school identifier');
  return sessionCookie(await signToken(secret,{e:email.toLowerCase(),uid:'khotwa-admin',role:'main_admin',sid:schoolId,ver:version}));
@@ -107,6 +124,128 @@ async function recordFailure(db:D1Database|undefined,id:string):Promise<void>{
  await db.prepare('INSERT INTO khotwa_login_limits(id,attempts,blocked_until,updated_at) VALUES(?,1,0,?) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN updated_at<? THEN 1 ELSE attempts+1 END,blocked_until=CASE WHEN updated_at>=? AND attempts>=4 THEN ? ELSE 0 END,updated_at=?').bind(id,now,now-15*60_000,now-15*60_000,now+15*60_000,now).run();
 }
 async function clearFailures(db:D1Database|undefined,id:string){if(db)await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind(id).run();}
+// ---- The pages one set of sign-in details can open (the gateway) ----
+type PortalClaim=Omit<SessionClaims,'exp'>;
+type AccountRow={id:string;school_id:string;email:string;password_hash:string;session_version:number;activated_at:string|null;is_manager:number};
+type CafeteriaRow={id:string;email:string;full_name:string;role:string;active:number;session_version:number;activated_at:string|null;password_hash:string};
+type ParentRow={phone:string;password_hash:string;session_version:number};
+type SessionAccountRow={email:string;full_name:string;school_id:string;active:number;session_version:number;activated_at:string|null;school_active:number;school_name:string;is_manager:number};
+type AdminInfo={email:string;passwordHash:string;version:number};
+const ROLE_LIST=['main_admin','deputy','manager','parent','fushati_admin','fushati_agent'];
+const MAX_PORTALS=6;
+const PORTALS_COOKIE='__Host-khotwa_portals';
+const portalsCookie=(token:string)=>`${PORTALS_COOKIE}=${token}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
+const markerCookie=()=>`${PORTAL_MARKER_COOKIE}=1; Path=/; Max-Age=${SESSION_SECONDS}; Secure; SameSite=Lax`;
+const clearPortalCookies=()=>[`${PORTALS_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,`${PORTAL_MARKER_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax`];
+const clearSessionCookie=()=>`${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+const cookieValue=(request:Request,name:string)=>(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1)||'';
+const latinDigits=(v:string)=>v.replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)));
+function cleanClaim(value:unknown):PortalClaim|null{
+ if(!value||typeof value!=='object')return null;
+ const v=value as Partial<Record<keyof PortalClaim,unknown>>;
+ if(typeof v.role!=='string'||!ROLE_LIST.includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||typeof v.ver!=='number'||!Number.isInteger(v.ver))return null;
+ if(v.sid!=='default'&&!/^[a-f0-9]{12}$/.test(v.sid))return null;
+ if(v.phone!==undefined&&typeof v.phone!=='string')return null;
+ return {e:v.e,uid:v.uid,role:v.role as PortalClaim['role'],sid:v.sid,ver:v.ver,...(v.phone?{phone:v.phone}:{})};
+}
+// The signed list of accounts that the details typed at sign-in opened. It opens nothing by itself: /gateway checks every entry against
+// the database again (password change, switched off, school switched off) before it starts a session, and a session token is never
+// accepted in its place (different shape, different cookie).
+async function signPortals(secret:string,list:PortalClaim[]):Promise<string>{
+ const payload=encoded(encoder.encode(JSON.stringify({t:'portals',list,exp:Math.floor(Date.now()/1000)+SESSION_SECONDS})));
+ const signature=new Uint8Array(await crypto.subtle.sign('HMAC',await hmacKey(secret),encoder.encode(payload)));
+ return payload+'.'+encoded(signature);
+}
+async function readPortals(secret:string,token:string):Promise<PortalClaim[]>{
+ const bytes=await signedBytes(secret,token);if(!bytes)return [];
+ try{
+  const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),now=Math.floor(Date.now()/1000);
+  if(!v||v.t!=='portals'||!Array.isArray(v.list)||v.list.length>MAX_PORTALS||!Number.isSafeInteger(v.exp)||v.exp<=now||v.exp>now+SESSION_SECONDS)return [];
+  const out:PortalClaim[]=[];
+  for(const item of v.list){const c=cleanClaim(item);if(c&&!out.some(o=>o.role===c.role&&o.uid===c.uid))out.push(c);}
+  return out;
+ }catch{return [];}
+}
+/** The page an account opens first. */
+function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='default'?'/admin':c.role==='manager'?'/manager':c.role==='parent'?'/parent':c.role==='fushati_admin'?'/fushati/admin':c.role==='fushati_agent'?'/fushati/agent':'/';}
+/** Where to go after signing in: the page asked for when this account may open it, otherwise its own first page. */
+function landing(c:PortalClaim,target:string):string{
+ const home=homeFor(c);if(target==='/'||target===home)return home;
+ const path=target.split(/[?#]/)[0];
+ const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/fushati')):path===home;
+ return own?target:home;
+}
+type LoginWho={raw:string;email:string;phone:string;agent:string;key:string};
+/** What was typed in the one box, read every way it could be meant: an e-mail, a parent's mobile, a cafeteria agent's mobile or national ID. */
+function loginIdentity(input:string):LoginWho{
+ const raw=latinDigits(input).trim().replace(/\s+/g,' ').slice(0,100);
+ const email=raw.toLowerCase(),phone=parentPhone(raw),agent=normalizeAgentIdentifier(raw)||email;
+ // One failure counter for the person, whichever sign-in address was used and however the number was written.
+ return {raw,email,phone,agent,key:'login:'+(raw.includes('@')?email:(phone||agent))};
+}
+/** Every account whose username and password match what was typed. Usually none or one; two or more means the gateway page asks which to open. */
+async function findPortals(env:AuthEnv,admin:AdminInfo,who:LoginWho,password:string):Promise<PortalClaim[]>{
+ const found:PortalClaim[]=[];let checked=0,lookups=0,failures=0;
+ const check=async(record:string|null|undefined)=>{if(!record)return false;checked++;return verifyPassword(password,record);};
+ // Each kind of account is looked up on its own: a table that is not there yet (a migration not applied) or a failed read must not stop the
+ // other kinds from signing in. Only when EVERY lookup fails is it an outage, and the sign-in then answers "unavailable", not "wrong password".
+ const attempt=async(look:()=>Promise<void>)=>{lookups++;try{await look();}catch{failures++;}};
+ const db=env.DB;
+ if(who.email&&who.email===admin.email&&await check(admin.passwordHash))found.push({e:admin.email,uid:'khotwa-admin',role:'main_admin',sid:'default',ver:admin.version});
+ if(db&&who.raw.includes('@')){
+  await attempt(async()=>{
+   const row=await db.prepare("SELECT a.id,a.school_id,a.email,a.password_hash,a.session_version,a.activated_at,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND s.active=1 AND a.role='deputy'").bind(who.email).first<AccountRow>();
+   if(row?.activated_at&&await check(row.password_hash)){
+    await db.prepare('UPDATE khotwa_accounts SET first_login_at=COALESCE(first_login_at,?) WHERE id=?').bind(new Date().toISOString(),row.id).run();
+    found.push({e:row.email,uid:row.id,role:row.is_manager?'manager':'deputy',sid:row.school_id,ver:row.session_version});
+   }
+  });
+  await attempt(async()=>{
+   const fa=await db.prepare('SELECT * FROM fushati_users WHERE email=?').bind(who.email).first<CafeteriaRow>();
+   if(fa?.active===1&&fa.role==='fushati_admin'&&fa.activated_at&&await check(fa.password_hash))found.push({e:fa.email,uid:fa.id,role:'fushati_admin',sid:'default',ver:fa.session_version});
+  });
+ }
+ if(db&&who.agent)await attempt(async()=>{
+  const ag=await db.prepare("SELECT * FROM fushati_users WHERE login_identifier=? OR (login_identifier='' AND email=?)").bind(who.agent,who.agent).first<CafeteriaRow>();
+  if(ag?.active===1&&ag.role==='fushati_agent'&&await check(ag.password_hash))found.push({e:ag.email,uid:ag.id,role:'fushati_agent',sid:'default',ver:ag.session_version});
+ });
+ if(db&&who.phone)await attempt(async()=>{
+  const row=await db.prepare('SELECT phone,password_hash,session_version FROM khotwa_parent_identities WHERE phone=?').bind(who.phone).first<ParentRow>();
+  if(row&&await check(row.password_hash)&&(await parentLinkedSchools(db,who.phone)).length)found.push({e:'parent:'+who.phone,uid:'parent:'+who.phone,role:'parent',sid:'default',ver:row.session_version,phone:who.phone});
+ });
+ if(!found.length&&lookups>0&&failures===lookups)throw new Error('every account lookup failed');
+ // No account with that name still costs one password check, so the time taken does not tell which names exist.
+ if(!checked)await verifyPassword(password,admin.passwordHash);
+ return found;
+}
+/** Is this signed claim still good? Same rules the session cookie has always had, now also used for the entries of the gateway list. */
+async function verifyClaim(env:AuthEnv,claim:PortalClaim,admin:{email:string;version:number}):Promise<{ok:boolean;name:string|null;school:string|null}>{
+ const bad={ok:false,name:null,school:null};
+ try{
+  if(claim.role==='main_admin'){
+   if(claim.e!==admin.email||claim.uid!=='khotwa-admin'||claim.ver!==admin.version)return bad;
+   if(claim.sid!=='default'){const r=await env.DB?.prepare('SELECT active FROM khotwa_schools WHERE id=?').bind(claim.sid).first<{active:number}>();if(!r?.active)return bad;}
+   return {ok:true,name:null,school:null};
+  }
+  if(claim.role==='deputy'||claim.role==='manager'){
+   const r=await env.DB?.prepare('SELECT a.email,a.full_name,a.school_id,a.active,a.session_version,a.activated_at,s.active AS school_active,s.name AS school_name,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=?').bind(claim.uid).first<SessionAccountRow>();
+   if(!r||!r.active||!r.activated_at||!r.school_active||r.email!==claim.e||r.school_id!==claim.sid||r.session_version!==claim.ver||Boolean(r.is_manager)!==(claim.role==='manager'))return bad;
+   return {ok:true,name:r.full_name,school:r.school_name};
+  }
+  if(claim.role==='fushati_admin'||claim.role==='fushati_agent'){
+   const row=await env.DB?.prepare('SELECT email,full_name,role,active,session_version,activated_at FROM fushati_users WHERE id=?').bind(claim.uid).first<CafeteriaRow>();
+   if(!row||row.active!==1||row.role!==claim.role||row.email!==claim.e||claim.sid!=='default'||row.session_version!==claim.ver||(claim.role==='fushati_admin'&&!row.activated_at))return bad;
+   return {ok:true,name:row.full_name,school:null};
+  }
+  if(claim.role==='parent'){
+   const r=await env.DB?.prepare('SELECT phone,session_version FROM khotwa_parent_identities WHERE phone=?').bind(claim.phone).first<ParentRow>();
+   if(!r||claim.uid!=='parent:'+claim.phone||claim.e!=='parent:'+claim.phone||claim.sid!=='default'||r.phone!==claim.phone||r.session_version!==claim.ver||!(await parentLinkedSchools(env.DB!,claim.phone!)).length)return bad;
+   return {ok:true,name:null,school:null};
+  }
+ }catch{return bad;}
+ return bad;
+}
+
 export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Promise<AuthResult>{
  const headers=new Headers(request.headers);
  for(const key of [...headers.keys()])if(key.startsWith('oai-authenticated-user-'))headers.delete(key);
@@ -160,13 +299,12 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   try{const account=await activationAccount(env.DB,token);return {response:await activateDeputy(env.DB,token,password)?activationPage('','','','',true,account?.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};}
   catch{return {response:activationPage('','','','تعذر التفعيل. يرجى التواصل مع مدير النظام')};}
  }
- const parentLogin=path==='/parent-login';
- const adminLogin=path==='/admin-login',managerLogin=path==='/manager-login',fushatiAdminLogin=path==='/fushati-admin-login',fushatiAgentLogin=path==='/fushati-agent-login';
- const login=path==='/login'||path==='/signin-with-chatgpt'||parentLogin||adminLogin||managerLogin||fushatiAdminLogin||fushatiAgentLogin;
- const kind=parentLogin?'parent':adminLogin?'admin':managerLogin?'manager':fushatiAdminLogin?'fushati_admin':fushatiAgentLogin?'fushati_agent':'school';
- if(login){if(request.method==='GET')return {response:loginPage(fushatiAdminLogin?'/fushati/admin':fushatiAgentLogin?'/fushati/agent':adminLogin?'/admin':managerLogin?'/manager':redirectTarget(url.searchParams.get('return_to')),false,kind,url.searchParams.get('lang')==='en')};if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};}
+// Every sign-in address shows the same page and works the same way: the details typed decide which account opens.
+ const login=['/login','/signin-with-chatgpt','/parent-login','/admin-login','/manager-login','/fushati-admin-login','/fushati-agent-login'].includes(path);
+ if(login){if(request.method==='GET')return {response:loginPage(redirectTarget(url.searchParams.get('return_to')),false,url.searchParams.get('lang')==='en')};if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};}
  const admin=await adminCredentials(env),email=admin.email,secret=env.KHOTWA_SESSION_SECRET||'',record=admin.passwordHash;
  if(!email||secret.length<32||!record)return {response:new Response('Khotwa admin credentials not configured. See VPS-COOLIFY.md.',{status:503,headers:{'Cache-Control':'no-store'}})};
+ const adminInfo:AdminInfo={email,passwordHash:record,version:admin.version};
  if(login){
   const rejection=loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS);
   if(rejection)return {response:new Response('Forbidden',{status:403,headers:{'Cache-Control':'no-store','X-Khotwa-Auth-Revision':AUTH_AUDIT_REVISION,'X-Khotwa-Auth-Reject':rejection}})};
@@ -174,59 +312,61 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(!ct.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>8000)return {response:new Response('Bad Request',{status:400})};
   const raw=await request.text();if(raw.length>8000)return {response:new Response('Bad Request',{status:400})};
   const p=new URLSearchParams(raw),password=p.get('password')||'',target=redirectTarget(p.get('return_to')),loginEnglish=p.get('ui_lang')==='en';
-  const loginEmail=(p.get('email')||'').trim().toLowerCase();const agentIdentifier=normalizeAgentIdentifier(p.get('identifier'))||(p.get('identifier')||'').trim().toLowerCase();const phone=parentPhone(p.get('phone'));
-  const limitKey=parentLogin?'p:'+phone:(adminLogin?'admin:':managerLogin?'manager:':fushatiAdminLogin?'fushati-admin:':fushatiAgentLogin?'fushati-agent:':'school:')+(fushatiAgentLogin?agentIdentifier:loginEmail);
+  // The page sends "identifier"; "email" and "phone" are what the old separate pages sent and are still understood.
+  const who=loginIdentity(p.get('identifier')||p.get('email')||p.get('phone')||'');
+  const failed=()=>({response:loginPage(target,true,loginEnglish)});
   try{
-   if(await isBlocked(env.DB,limitKey))return {response:loginPage(parentLogin?'/parent':fushatiAdminLogin?'/fushati/admin':fushatiAgentLogin?'/fushati/agent':adminLogin?'/admin':managerLogin?'/manager':'/',true,kind,loginEnglish)};
-   let claim:Omit<SessionClaims,'exp'>|null=null;
-   if(parentLogin){
-    if(phone&&env.DB){
-     const row=await env.DB.prepare('SELECT phone,password_hash,session_version FROM khotwa_parent_identities WHERE phone=?').bind(phone).first<any>();
-     if(row&&await verifyPassword(password,row.password_hash)&&(await parentLinkedSchools(env.DB,phone)).length){
-      claim={e:'parent:'+phone,uid:'parent:'+phone,role:'parent',sid:'default',ver:row.session_version,phone};
-     }
-    }
-   }else if(adminLogin&&loginEmail===email&&await verifyPassword(password,record)){
-    claim={e:email,uid:'khotwa-admin',role:'main_admin',sid:'default',ver:admin.version};
-   }else if((fushatiAdminLogin||fushatiAgentLogin)&&env.DB&&(fushatiAgentLogin?agentIdentifier:loginEmail)){
-    const expectedRole=fushatiAdminLogin?'fushati_admin':'fushati_agent';
-    const row=fushatiAdminLogin?await env.DB.prepare('SELECT * FROM fushati_users WHERE email=?').bind(loginEmail).first<any>():await env.DB.prepare("SELECT * FROM fushati_users WHERE login_identifier=? OR (login_identifier='' AND email=?)").bind(agentIdentifier,agentIdentifier).first<any>();
-    if(row?.active===1&&row.role===expectedRole&&(expectedRole!=='fushati_admin'||row.activated_at)&&await verifyPassword(password,row.password_hash)){claim={e:row.email,uid:row.id,role:expectedRole,sid:'default',ver:row.session_version};}
-   }else if(!adminLogin&&env.DB&&loginEmail){
-    const row=await env.DB.prepare("SELECT a.id,a.school_id,a.email,a.password_hash,a.session_version,a.activated_at,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND s.active=1 AND a.role='deputy'").bind(loginEmail).first<any>();
-    if(row?.activated_at&&Boolean(row.is_manager)===managerLogin&&await verifyPassword(password,row.password_hash)){
-     await env.DB.prepare('UPDATE khotwa_accounts SET first_login_at=COALESCE(first_login_at,?) WHERE id=?').bind(new Date().toISOString(),row.id).run();
-     claim={e:row.email,uid:row.id,role:managerLogin?'manager':'deputy',sid:row.school_id,ver:row.session_version};
-    }
+   if(!who.raw||await isBlocked(env.DB,who.key))return failed();
+   const found=await findPortals(env,adminInfo,who,password);
+   if(!found.length){await recordFailure(env.DB,who.key);return failed();}
+   await clearFailures(env.DB,who.key);
+   const staleCookies=cookieValue(request,PORTALS_COOKIE)!==''||cookieValue(request,PORTAL_MARKER_COOKIE)!=='';
+   if(found.length>1){
+    // The same details open several accounts: nothing is opened yet, the gateway page asks which one.
+    const ask=new URLSearchParams();if(loginEnglish)ask.set('lang','en');if(target!=='/')ask.set('return_to',target);
+    return {response:redirect('/gateway'+(ask.toString()?'?'+ask.toString():''),[clearSessionCookie(),portalsCookie(await signPortals(secret,found)),markerCookie()])};
    }
-   if(!claim){await recordFailure(env.DB,limitKey);return {response:loginPage(parentLogin?'/parent':fushatiAdminLogin?'/fushati/admin':fushatiAgentLogin?'/fushati/agent':adminLogin?'/admin':managerLogin?'/manager':'/',true,kind,loginEnglish)};}
-   await clearFailures(env.DB,limitKey);
+   const claim=found[0];
    // A time stamp of the sign-in (no position, no address). It never blocks the sign-in.
    if(env.DB)await recordLoginStamp(env.DB,claim,request.headers.get('user-agent'));
-   return {response:redirect(parentLogin?'/parent':fushatiAdminLogin?'/fushati/admin':fushatiAgentLogin?'/fushati/agent':adminLogin?'/admin':managerLogin?'/manager':target,sessionCookie(await signToken(secret,claim)))};
+   return {response:redirect(landing(claim,target),[sessionCookie(await signToken(secret,claim)),...(staleCookies?clearPortalCookies():[])])};
   }catch{return {response:new Response('Login service unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
  }
- if(path==='/logout'||path==='/signout-with-chatgpt')return {response:redirect(['/admin-login','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login'].includes(url.searchParams.get('next')||'')?url.searchParams.get('next')!:'/login',sessionCookie('')+'; Max-Age=0')};
+ // The gateway page: behind the sign-in, it lists the accounts the details opened and starts the one that is chosen. It is also the
+ // "Switch page" link inside the app. Nothing here trusts the browser: the list is signed, and each entry is checked again.
+ if(path==='/gateway'){
+  const english=url.searchParams.get('lang')==='en';
+  const list=await readPortals(secret,cookieValue(request,PORTALS_COOKIE));
+  const checked=async()=>{const out:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];for(const [index,claim] of list.entries()){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok)out.push({index,claim,name:v.name,school:v.school});}return out;};
+  const choices=(ok:Awaited<ReturnType<typeof checked>>,en:boolean)=>ok.map(x=>({index:x.index,label:ROLE_LABEL[x.claim.role][en?1:0],detail:[x.school,x.name,x.claim.role==='parent'&&x.claim.phone?'•••'+x.claim.phone.slice(-3):''].filter(Boolean).join(' • ')}));
+  if(request.method==='GET'){
+   const ok=await checked(),back=redirectTarget(url.searchParams.get('return_to'));
+   if(!ok.length)return {response:redirect('/login',clearPortalCookies())};
+   return {response:gatewayPage(choices(ok,english),back,english)};
+  }
+  if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};
+  if(loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))return {response:new Response('Forbidden',{status:403,headers:{'Cache-Control':'no-store'}})};
+  if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>8000)return {response:new Response('Bad Request',{status:400})};
+  const raw=await request.text();if(raw.length>8000)return {response:new Response('Bad Request',{status:400})};
+  const p=new URLSearchParams(raw),back=redirectTarget(p.get('return_to')),en=p.get('ui_lang')==='en';
+  const ok=await checked();
+  if(!ok.length)return {response:redirect('/login',clearPortalCookies())};
+  const chosen=ok.find(x=>String(x.index)===p.get('pick'));
+  if(!chosen)return {response:gatewayPage(choices(ok,en),back,en,true)};
+  if(env.DB)await recordLoginStamp(env.DB,chosen.claim,request.headers.get('user-agent'));
+  // Entries that stopped being valid (password changed, switched off) are dropped from the list; with nothing left to choose, the list goes too.
+  const cookies=[sessionCookie(await signToken(secret,chosen.claim)),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
+  return {response:redirect(landing(chosen.claim,back),cookies)};
+ }
+ if(path==='/logout'||path==='/signout-with-chatgpt')return {response:redirect(['/admin-login','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login'].includes(url.searchParams.get('next')||'')?url.searchParams.get('next')!:'/login',[sessionCookie('')+'; Max-Age=0',...clearPortalCookies()])};
  if(path.startsWith('/_next/')||path.startsWith('/assets/')||/\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?|ttf|webmanifest)$/.test(path))return {request:new Request(request,{headers})};
  const cookie=(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE_NAME+'='))?.slice(COOKIE_NAME.length+1)||'';
  let claim=cookie?await readToken(secret,cookie):null;
  let verifiedName:string|null=null;
- if(claim?.role==='main_admin'&&(claim.e!==email||claim.uid!=='khotwa-admin'||claim.ver!==admin.version))claim=null;
- if(claim?.role==='deputy'||claim?.role==='manager'){
-  try{const r=await env.DB?.prepare('SELECT a.email,a.full_name,a.school_id,a.active,a.session_version,a.activated_at,s.active AS school_active,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=?').bind(claim.uid).first<any>();if(!r||!r.active||!r.activated_at||!r.school_active||r.email!==claim.e||r.school_id!==claim.sid||r.session_version!==claim.ver||Boolean(r.is_manager)!==(claim.role==='manager'))claim=null;else verifiedName=r.full_name;}catch{claim=null;}
- }
- if(claim?.role==='fushati_admin'||claim?.role==='fushati_agent'){
-  try{const row=await env.DB?.prepare('SELECT email,full_name,role,active,session_version,activated_at FROM fushati_users WHERE id=?').bind(claim.uid).first<any>();if(!row||row.active!==1||row.role!==claim.role||row.email!==claim.e||claim.sid!=='default'||row.session_version!==claim.ver||(claim.role==='fushati_admin'&&!row.activated_at))claim=null;else verifiedName=row.full_name;}catch{claim=null;}
- }
- if(claim?.role==='parent'){
-  try{const r=await env.DB?.prepare('SELECT phone,session_version FROM khotwa_parent_identities WHERE phone=?').bind(claim.phone).first<any>();if(!r||claim.uid!=='parent:'+claim.phone||claim.e!=='parent:'+claim.phone||claim.sid!=='default'||r.phone!==claim.phone||r.session_version!==claim.ver||!(await parentLinkedSchools(env.DB!,claim.phone)).length)claim=null;}catch{claim=null;}
- }
- if(claim?.role==='main_admin'&&claim.sid!=='default'){
-  try{const r=await env.DB?.prepare('SELECT active FROM khotwa_schools WHERE id=?').bind(claim.sid).first<{active:number}>();if(!r?.active)claim=null;}catch{claim=null;}
- }
+ if(claim){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok)verifiedName=v.name;else claim=null;}
  if(!claim){
   if(path.startsWith('/api/'))return {response:Response.json({error:'Authentication required'},{status:401,headers:{'Cache-Control':'no-store'}})};
-  return {response:redirect((path.startsWith('/fushati/admin')?'/fushati-admin-login':path.startsWith('/fushati/agent')?'/fushati-agent-login':path==='/parent'?'/parent-login':path==='/manager'?'/manager-login':(path==='/admin'||path.startsWith('/admin/'))?'/admin-login':'/login')+'?return_to='+encodeURIComponent(redirectTarget(path+url.search)))};
+  return {response:redirect('/login?return_to='+encodeURIComponent(redirectTarget(path+url.search)))};
  }
  const signedIn=claim;
  const identified=()=>{
