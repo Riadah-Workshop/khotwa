@@ -1,0 +1,33 @@
+.portal-switch {
+  position: fixed;
+  inset-inline-start: 12px;
+  bottom: 12px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #174f42;
+  color: #fff;
+  font: 600 13px/1 system-ui, Tahoma, sans-serif;
+  text-decoration: none;
+  box-shadow: 0 6px 20px #162e354d;
+  opacity: 0.94;
+}
+.portal-switch:hover,
+.portal-switch:focus-visible {
+  opacity: 1;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .portal-switch {
+    bottom: 76px;
+  }
+}
+@media print {
+  .portal-switch {
+    display: none;
+  }
+}

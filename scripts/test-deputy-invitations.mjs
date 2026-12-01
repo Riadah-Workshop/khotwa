@@ -51,9 +51,9 @@ try{
  assert.ok(row.activated_at&&row.password_set_at);assert.equal(row.first_login_at,null);
  res=await handleKhotwaAuthentication(post('/login',{email:account.email,password}),env);assert.equal(res.response.status,303);assert.ok(sql.prepare('SELECT first_login_at FROM khotwa_accounts WHERE id=?').get(account.id).first_login_at);
  const deputyCookie=res.response.headers.get('set-cookie').split(';')[0];
- res=await handleKhotwaAuthentication(req('/admin'),env);assert.equal(res.response.headers.get('location').split('?')[0],'/admin-login');
+ res=await handleKhotwaAuthentication(req('/admin'),env);assert.equal(res.response.headers.get('location').split('?')[0],'/login','signed-out visitors always go to the one sign-in page');
  res=await handleKhotwaAuthentication(new Request('https://example.test/admin',{headers:{cookie:deputyCookie}}),env);assert.equal(res.response.status,303);
- res=await handleKhotwaAuthentication(post('/login',{email:'mainadmin@example.test',password:'admin-password-very-secure'}),env);assert.equal(res.response.status,401,'main admin cannot sign in through school login');
+ res=await handleKhotwaAuthentication(post('/login',{email:'mainadmin@example.test',password:'admin-password-very-secure'}),env);assert.equal(res.response.status,303);assert.equal(res.response.headers.get('location'),'/admin','the administrator signs in on the same page and lands on the console');
  res=await handleKhotwaAuthentication(post('/admin-login',{email:'mainadmin@example.test',password:'admin-password-very-secure'}),env);assert.equal(res.response.status,303);assert.equal(res.response.headers.get('location'),'/admin');
  const reset=await issueDeputyInvite(db,env,account);assert.equal(reset.status,'accepted');const resetToken=new URL(link).searchParams.get('token');
  res=await handleKhotwaAuthentication(post('/login',{email:account.email,password}),env);assert.equal(res.response.status,303,'existing password works until reset link consumed');
@@ -124,7 +124,7 @@ try{
  const managerPassword='manager-example-password-12345';
  assert.equal(await activateDeputy(db,managerToken,managerPassword),true);
  res=await handleKhotwaAuthentication(post('/login',{email:manager.email,password:managerPassword}),env);
- assert.equal(res.response.status,401,'school manager cannot enter agent portal');
+ assert.equal(res.response.status,303);assert.equal(res.response.headers.get('location'),'/manager','a school manager signs in on the same page and lands on the manager page, not the agent page');
  res=await handleKhotwaAuthentication(post('/manager-login',{email:manager.email,password:managerPassword}),env);
  assert.equal(res.response.status,303);assert.equal(res.response.headers.get('location'),'/manager');
  const managerCookie=res.response.headers.get('set-cookie').split(';')[0];
