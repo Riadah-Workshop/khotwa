@@ -30,11 +30,19 @@ Tests: `scripts/test-student-cleanup.mjs`.
 
 ## What is never deleted
 
-* A student **linked to a cafeteria (Fushati) account**: that is financial data. Unlink or settle it in the cafeteria first.
+* A student **linked to a cafeteria (Fushati) account**: that is financial data. Delete the account first under **Cafeterias → Delete
+  Fushati data** (`docs/FUSHATI-DELETE.md`), then review again; the preview has a button that opens it.
 * A student with **evidence that has an attached file**: files live in R2 and cannot be brought back with the undo copy.
 * A student with **more than 2,000 rows of history**: delete such a student from the Records section, or archive them.
 * More than **500 students in one run** and more than **20,000 history rows in one run**: the answer says how many are still
   selected; run it again.
+
+## The old MAIN data
+
+Students that belong to the legacy **MAIN** data (from before schools existed) are listed in the same screen: choose **Legacy MAIN
+records** in the school list (it shows how many students it holds), or press the button under the list that says how many old MAIN
+students there are. The code to type is `MAIN`. The notice that used to say the legacy data was "preserved" and offered to open it
+has been removed from the Overview and Schools sections.
 
 ## Who added a student
 
