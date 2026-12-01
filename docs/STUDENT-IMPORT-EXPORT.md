@@ -3,7 +3,7 @@
 Student Affairs (and the system administrator) can **bring a school's students in from a spreadsheet** and **take them out** as
 Excel, CSV or PDF. Both are on the **Student directory** screen, under **Import and export**.
 
-Rules: `lib/student-import.ts` (pure, tested). Files: `lib/table-file.ts` (CSV and Excel, no library). PDF layout:
+Rules: `lib/student-import.ts` (pure, tested). Files: `lib/table-file.ts` (CSV, `.xlsx` and `.xls`, no library). PDF layout:
 `lib/student-export-pdf.ts`. Route: `app/api/student-import/route.ts`. Screen: `app/student-transfer.tsx`.
 Tests: `scripts/test-student-import.mjs` (real files from other programs are in `scripts/fixtures/student-import/`).
 Nothing is added to the database structure: the import writes the same `students` table the "Add student" form writes.
@@ -12,9 +12,10 @@ Nothing is added to the database structure: the import writes the same `students
 
 1. **Import → download the template** (Excel or CSV), or use the file you already have. It needs only the student's **name,
    grade and class**; guardian, guardian mobile and notes are optional.
-2. **Choose the file** (Excel `.xlsx`, or `.csv`/`.txt`). The screen finds the heading row and the columns by their names, in
-   Arabic or English ("اسم الطالب", "الصف", "الفصل", "جوال ولي الأمر", "Student name", "Grade", "Mobile"…), even when the
-   file starts with a title and even when it comes from Noor-style exports. Every column can be changed by hand.
+2. **Choose the file** (Excel `.xlsx` or `.xls`, or `.csv`/`.txt`). The screen finds the sheet with the students, the heading row
+   and the columns by their names, in Arabic or English ("اسم الطالب", "الصف", "الفصل", "جوال ولي الأمر", "Student name",
+   "Grade", "Mobile"…), even when the file starts with a title or comes from the Noor export (below). The sheet, the heading row
+   and every column can be changed by hand.
 3. **Preview.** Nothing is saved. Every row gets one verdict: *will be added*, *will be updated*, *already there*,
    *already there (archived)*, *repeated in the file*, *same name in another class* or *not valid*, with the reason, and
    warnings (an invalid mobile number, a grade or class that is new to the school). The row numbers are the numbers in the
@@ -38,22 +39,51 @@ Nothing is added to the database structure: the import writes the same `students
 * **Mobile numbers** are read as the visitor form reads them: Saudi numbers become `05xxxxxxxx` (also when Excel dropped the
   zero, or the number is written `+966…` or with Arabic digits); other countries keep their digits as `+…`. A number that cannot
   be read is a **warning** and is saved empty; it does not stop the student.
-* **Limits:** 3,000 students per file, 10 MB, the first visible sheet of a workbook. Larger schools import in two or more files.
+* **Limits:** 3,000 students per file, 10 MB, one sheet of a workbook at a time (the sheet whose headings name the student, grade
+  and class is chosen for you; the others are listed in the *Sheet* box). Larger schools import in two or more files.
 * The date and the counts of the last import are kept in the school's `settings` (`lastStudentImport`) for the records.
 * New students appear in **today's attendance rosters** after **Refresh today's attendance lists**, as when one student is
   added by hand.
+
+### The Noor export (`.xls` with codes)
+
+The Noor "student guidance" file is a real Excel 97-2003 `.xls` with the students on its second sheet (the first holds the school's
+name), and it writes the grade and the class as codes: the column **رقم الصف** holds `0430`, the column **الفصل** holds `1`, and
+**رقم الطالب** holds the national number. Choose that file as it is. The screen picks the sheet with the students and, when every
+grade in the file is a code, ticks **Read Noor codes**:
+
+| In the file | Saved as |
+| --- | --- |
+| grade `0130` `0230` `0330` `0430` `0530` `0630` (also without the first zero, or in Arabic digits) | الأول, الثاني, الثالث, الرابع, الخامس, السادس |
+| class `1` `2` `3` `4` `5` `6` `7` `8` `9` `10` | أ, ب, ج, د, هـ, و, ز, ح, ط, ي |
+| mobile `966500000123` | `0500000123` (the same rule as every other file) |
+
+* **The spelling follows the school.** If the school's students already have "الصف الرابع" (or "الرابع"), a code becomes that
+  spelling, so the new students sit with the old ones and the same student is recognised again. A school with no students yet gets
+  "الرابع", "الخامس"… which is how the rest of the site (attendance, honour roll, file cards) orders grades.
+* **A code that is not one of these is not guessed:** `0731` or class `12` makes that row *not valid* with the reason ("unknown
+  grade code" / "unknown class number"), and it is left out. A grade already written in words, or a class already written as a
+  letter, is left as it is, so one file can mix them.
+* **The student number column (رقم الطالب) is not imported** and is never taken for the name: the platform keeps no ID number for
+  students (that service was retired), so the column is ignored. It can still be mapped by hand to any field.
+* **The preview lists how many students go to each grade and class** ("الرابع / أ — 33"), so the counts can be checked against
+  the file before anything is saved.
+* The codes are read only when **Read Noor codes** is ticked, so a school whose classes really are named `1`, `2`, `3` simply
+  leaves it unticked.
 
 ### Files that cannot be read
 
 | File | What the screen says |
 | --- | --- |
 | PDF | PDFs are not read: open the original in Excel and save it as xlsx or csv |
-| old `.xls`, Excel "web page", Word | save as xlsx or csv |
+| a very old `.xls` (Excel 5 / 95), an Excel "web page" (HTML saved as `.xls`) | save as xlsx or csv |
+| Word, PowerPoint and other Office files | not supported |
 | OpenDocument `.ods` | not supported: save as xlsx or csv |
-| password protected, damaged or truncated Excel | named as such |
+| password protected, damaged or truncated Excel (`.xlsx` or `.xls`) | named as such |
 | larger than 10 MB, or more than 5,000 rows | too big: split the file |
 
-An Excel file is read by the site itself (`lib/table-file.ts`), so nothing about the school is sent anywhere. A file that claims
+An Excel file is read by the site itself (`lib/table-file.ts`; for `.xls` it reads the OLE2 container and the BIFF8 records: text, numbers,
+yes/no and the stored result of formulas, hidden sheets and rows left out), so nothing about the school is sent anywhere. A file that claims
 to be tiny but unpacks to gigabytes ("zip bomb") is stopped at 40 MB. A damaged file is never read as different data: a
 listed sheet that is missing is an error, not a reason to read the next sheet.
 
@@ -88,8 +118,10 @@ Export is part of the Student directory screen, so it is available to whoever ca
 
 ## Testing
 
-`node scripts/test-student-import.mjs` (also part of `pnpm test`): files from four different spreadsheet programs, every
-encoding and separator of CSV, hostile and damaged files; the column and row rules; the export (Excel and CSV read back exactly,
+`node scripts/test-student-import.mjs` (also part of `pnpm test`): files from four different spreadsheet programs, `.xls` from
+LibreOffice and from a small builder (`scripts/support/xls-builder.mjs`) that puts a string exactly where a record ends, hides
+a sheet or protects the file, every encoding and separator of CSV, hostile and damaged files; the Noor codes, headings and sheet
+choice; the column and row rules; the export (Excel and CSV read back exactly,
 the PDF layout drawn on a recorder); and, on a real database through the real gateway, that a preview writes nothing, a second
 run adds nothing, "update" touches only the guardian and mobile, archived students and other schools are untouched, 1,500
 students import in one request, and only the right roles get in. The check of `/api/data` after an import runs where the

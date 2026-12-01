@@ -2055,3 +2055,12 @@ Object.assign(UI_EN,{
  'الملف محمي بكلمة مرور. أزل الحماية ثم أعد المحاولة.':'The file is password protected. Remove the protection and try again.',
  'لا توجد ورقة ظاهرة تحتوي بيانات في هذا الملف.':'There is no visible sheet with data in this file.',
 });
+Object.assign(UI_EN,{
+ 'هذا النوع من ملفات xls لا يُقرأ (إصدار قديم جدًا من Excel أو صفحة ويب بامتداد xls). افتح الملف في Excel واختر حفظ باسم ثم "مصنف Excel (xlsx)" أو CSV.':'This kind of xls file cannot be read (a very old version of Excel, or a web page saved as xls). Open it in Excel, choose Save As, then "Excel Workbook (xlsx)" or CSV.',
+ 'هذه الصيغة غير مدعومة. استخدم ملف Excel (xlsx أو xls) أو CSV.':'This format is not supported. Use an Excel (xlsx or xls) or CSV file.',
+ 'اختر ملف Excel (xlsx أو xls) أو CSV':'Choose an Excel (xlsx or xls) or CSV file',
+ 'تُقرأ ملفات Excel (xlsx وxls) وCSV، ومنها ملف نور (رموز الصف والفصل). لا يمكن قراءة PDF أو ods أو Word. الطلاب الجدد يظهرون في حصر اليوم بعد "تحديث قوائم حصر اليوم".':'Excel (xlsx and xls) and CSV files are read, including the Noor file (grade and class codes). PDF, ods and Word cannot be read. New students appear in today\'s attendance after "Refresh today\'s class lists".',
+ 'ورقة الملف':'Sheet in the file',
+ 'قراءة رموز نور: رمز الصف (0430 ← الرابع، 0530 ← الخامس، 0630 ← السادس) ورقم الفصل (1 ← أ، 2 ← ب، 3 ← ج)':'Read Noor codes: grade code (0430 → 4th, 0530 → 5th, 0630 → 6th) and class number (1 → A, 2 → B, 3 → C)',
+ 'الطلاب الذين سيُضافون حسب الصف والفصل:':'Students to be added, by grade and class:',
+});

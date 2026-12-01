@@ -3,26 +3,26 @@ import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {Download, FileSpreadsheet, FileText, Upload, X, CheckCircle2, AlertTriangle} from 'lucide-react';
 import {useLocale} from './locale';
-import {TableFileError, readTableFile, toCsv, writeXlsx, type Table} from '../lib/table-file';
+import {TableFileError, readTableSheets, toCsv, writeXlsx, type NamedSheet, type Table} from '../lib/table-file';
 import {
-  FIELDS, FIELD_LABELS, IMPORT_LIMITS, PROBLEM_TEXT, STATUS_TEXT, WARNING_TEXT, cleanRow, emptyMapping, exportFileName, exportRows, exportWidths, findHeading, mapHeading, mapRows, templateRows,
-  type ExportOptions, type Field, type Mapping, type Options, type Problem, type Status, type Summary, type Warning,
+  FIELDS, FIELD_LABELS, IMPORT_LIMITS, PROBLEM_TEXT, STATUS_TEXT, WARNING_TEXT, cleanRow, emptyMapping, exportFileName, exportRows, exportWidths, findHeading, looksLikeCodes, mapHeading, mapRows, pickSheet, templateRows,
+  type ExportOptions, type Field, type Group, type Mapping, type Options, type Problem, type Status, type Summary, type Warning,
 } from '../lib/student-import';
 import {drawStudentsPdf, type PdfLike} from '../lib/student-export-pdf';
 import './student-transfer.css';
 
 type StudentRow = {id: string; name: string; grade: string; classroom: string; guardian: string; phone: string; notes: string; active: number};
-type PreviewRow = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; changes?: Field[]};
-type Preview = {summary: Summary; results: PreviewRow[]};
-type Loaded = {fileName: string; table: Table};
-type Answer = {error?: string; summary?: Summary; results?: PreviewRow[]; written?: {added?: number; updated?: number}};
+type PreviewRow = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; changes?: Field[]; shown?: {name: string; grade: string; classroom: string}};
+type Preview = {summary: Summary; groups: Group[]; results: PreviewRow[]};
+type Loaded = {fileName: string; sheets: NamedSheet[]; sheet: number};
+type Answer = {error?: string; summary?: Summary; groups?: Group[]; results?: PreviewRow[]; written?: {added?: number; updated?: number}};
 
 const ERROR_TEXT: Record<string, string> = {
   too_big: 'الملف كبير (الحد 10 ميجابايت). قسّمه إلى ملفات أصغر.',
   empty: 'الملف فارغ.',
   pdf: 'ملفات PDF لا تُقرأ. افتح الملف الأصلي في Excel واحفظه بصيغة xlsx أو csv.',
-  xls: 'صيغة xls القديمة لا تُقرأ. افتح الملف في Excel واختر حفظ باسم ثم "مصنف Excel (xlsx)" أو CSV.',
-  unsupported: 'هذه الصيغة غير مدعومة. استخدم ملف Excel (xlsx) أو CSV.',
+  xls: 'هذا النوع من ملفات xls لا يُقرأ (إصدار قديم جدًا من Excel أو صفحة ويب بامتداد xls). افتح الملف في Excel واختر حفظ باسم ثم "مصنف Excel (xlsx)" أو CSV.',
+  unsupported: 'هذه الصيغة غير مدعومة. استخدم ملف Excel (xlsx أو xls) أو CSV.',
   corrupt: 'تعذرت قراءة الملف؛ قد يكون تالفًا. احفظه من جديد بصيغة xlsx أو csv.',
   encrypted: 'الملف محمي بكلمة مرور. أزل الحماية ثم أعد المحاولة.',
   no_sheet: 'لا توجد ورقة ظاهرة تحتوي بيانات في هذا الملف.',
@@ -108,38 +108,54 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
   const [mapping, setMapping] = useState<Mapping>(emptyMapping());
-  const [options, setOptions] = useState<Options>({updateExisting: false, sameName: 'skip'});
+  const [options, setOptions] = useState<Options>({updateExisting: false, sameName: 'skip', codes: false});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [done, setDone] = useState<{added: number; updated: number} | null>(null);
 
-  const rows = useMemo(() => (loaded ? mapRows(loaded.table, headerRow, mapping) : []), [loaded, headerRow, mapping]);
-  const widest = loaded ? Math.max(0, ...loaded.table.slice(0, 50).map((r) => r.length)) : 0;
+  const table: Table = useMemo(() => loaded?.sheets[loaded.sheet]?.table ?? [], [loaded]);
+  const rows = useMemo(() => (loaded ? mapRows(table, headerRow, mapping) : []), [loaded, table, headerRow, mapping]);
+  const widest = loaded ? Math.max(0, ...table.slice(0, 50).map((r) => r.length)) : 0;
   const required = mapping.name >= 0 && mapping.grade >= 0 && mapping.classroom >= 0;
-  const headings = loaded?.table[headerRow] ?? [];
+  const headings = table[headerRow] ?? [];
   const fileTooBig = rows.length > IMPORT_LIMITS.rows;
 
   function resetImport() { setPreview(null); setDone(null); setError(''); }
+  // A Noor export writes the grade as a code and the class as a number; when the grade column is all codes, reading them is the default.
+  const detectCodes = (from: Table, header: number, columns: Mapping) => looksLikeCodes(mapRows(from, header, columns));
+  function openSheet(fileName: string, sheets: NamedSheet[], index: number) {
+    const from = sheets[index].table, found = findHeading(from);
+    const header = found.headerRow >= 0 ? found.headerRow : 0, columns = found.headerRow >= 0 ? found.mapping : mapHeading(from[0] ?? []);
+    setLoaded({fileName, sheets, sheet: index}); setHeaderRow(header); setMapping(columns);
+    setOptions((old) => ({...old, codes: detectCodes(from, header, columns)}));
+  }
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     resetImport(); setLoaded(null); setBusy(true);
     try {
-      const table = await readTableFile(new Uint8Array(await file.arrayBuffer()));
-      const found = findHeading(table);
-      setLoaded({fileName: file.name, table});
-      setHeaderRow(found.headerRow >= 0 ? found.headerRow : 0);
-      setMapping(found.headerRow >= 0 ? found.mapping : mapHeading(table[0] ?? []));
+      const sheets = await readTableSheets(new Uint8Array(await file.arrayBuffer()));
+      openSheet(file.name, sheets, pickSheet(sheets.map((s) => s.table)));
     } catch (e) {
       setError(ui(ERROR_TEXT[e instanceof TableFileError ? e.code : 'corrupt'] ?? ERROR_TEXT.corrupt));
     } finally { setBusy(false); }
   }
+  function changeSheet(index: number) {
+    if (!loaded) return;
+    resetImport(); openSheet(loaded.fileName, loaded.sheets, index);
+  }
   function changeHeader(value: number) {
     if (!loaded) return;
-    const next = Math.min(Math.max(0, value - 1), Math.max(0, loaded.table.length - 1));
-    resetImport(); setHeaderRow(next); setMapping(mapHeading(loaded.table[next] ?? []));
+    const next = Math.min(Math.max(0, value - 1), Math.max(0, table.length - 1)), columns = mapHeading(table[next] ?? []);
+    resetImport(); setHeaderRow(next); setMapping(columns);
+    setOptions((old) => ({...old, codes: detectCodes(table, next, columns)}));
   }
-  function changeColumn(field: Field, value: string) { resetImport(); setMapping((old) => ({...old, [field]: value === '' ? -1 : Number(value)})); }
+  function changeColumn(field: Field, value: string) {
+    resetImport();
+    const columns = {...mapping, [field]: value === '' ? -1 : Number(value)};
+    setMapping(columns);
+    if (field === 'grade') setOptions((old) => ({...old, codes: detectCodes(table, headerRow, columns)}));
+  }
   function changeOption(next: Partial<Options>) { resetImport(); setOptions((old) => ({...old, ...next})); }
 
   async function send(op: 'preview' | 'import') {
@@ -150,7 +166,7 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
       const response = await fetch('/api/student-import', {method: 'POST', headers: {'Content-Type': 'application/json'}, body});
       const data = (await response.json().catch(() => ({}))) as Answer;
       if (!response.ok || !data.summary || !data.results) { setError(typeof data.error === 'string' ? data.error : ui('تعذر إتمام العملية.')); return; }
-      setPreview({summary: data.summary, results: data.results});
+      setPreview({summary: data.summary, groups: data.groups ?? [], results: data.results});
       if (op === 'import') { setDone({added: data.written?.added ?? 0, updated: data.written?.updated ?? 0}); onImported(); }
     } catch {
       setError(ui('تعذر الاتصال. تحقق من الشبكة ثم أعد المحاولة.'));
@@ -203,15 +219,18 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
             <button className="secondary" onClick={() => saveTemplate('csv')}><FileText size={17}/> {ui('نموذج CSV')}</button>
           </div>
           <label className="transfer-file">
-            <span>{ui('اختر ملف Excel (xlsx) أو CSV')}</span>
-            <input type="file" accept=".xlsx,.csv,.txt,text/csv" onChange={choose} disabled={busy}/>
+            <span>{ui('اختر ملف Excel (xlsx أو xls) أو CSV')}</span>
+            <input type="file" accept=".xlsx,.xls,.csv,.txt,text/csv" onChange={choose} disabled={busy}/>
           </label>
-          <p className="transfer-hint">{ui('لا يمكن قراءة PDF أو xls القديم أو ods أو Word. افتح الملف في Excel واحفظه بصيغة xlsx أو csv. الطلاب الجدد يظهرون في حصر اليوم بعد "تحديث قوائم حصر اليوم".')}</p>
+          <p className="transfer-hint">{ui('تُقرأ ملفات Excel (xlsx وxls) وCSV، ومنها ملف نور (رموز الصف والفصل). لا يمكن قراءة PDF أو ods أو Word. الطلاب الجدد يظهرون في حصر اليوم بعد "تحديث قوائم حصر اليوم".')}</p>
 
           {loaded && <div className="transfer-card">
             <h3>{loaded.fileName}</h3>
+            {loaded.sheets.length > 1 && <div className="transfer-grid">
+              <label>{ui('ورقة الملف')}<select value={loaded.sheet} onChange={(e) => changeSheet(Number(e.target.value))}>{loaded.sheets.map((sheet, i) => <option key={i} value={i}>{sheet.name || `${i + 1}`}</option>)}</select></label>
+            </div>}
             <div className="transfer-grid">
-              <label>{ui('رقم صف العناوين في الملف')}<input type="number" min={1} max={Math.max(1, loaded.table.length)} value={headerRow + 1} onChange={(e) => changeHeader(Number(e.target.value) || 1)}/></label>
+              <label>{ui('رقم صف العناوين في الملف')}<input type="number" min={1} max={Math.max(1, table.length)} value={headerRow + 1} onChange={(e) => changeHeader(Number(e.target.value) || 1)}/></label>
               <span className="transfer-count"><b>{rows.length}</b> {ui('صف بيانات')}</span>
             </div>
             <div className="transfer-map">
@@ -226,6 +245,7 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
             </div>
             {!required && <div className="alert error">{ui('حدّد عمود الاسم والصف والفصل.')}</div>}
             {fileTooBig && <div className="alert error">{ui('الحد الأقصى 3000 طالب في الملف الواحد. قسّم الملف.')}</div>}
+            <label className="transfer-check"><input type="checkbox" checked={options.codes === true} onChange={(e) => changeOption({codes: e.target.checked})}/> {ui('قراءة رموز نور: رمز الصف (0430 ← الرابع، 0530 ← الخامس، 0630 ← السادس) ورقم الفصل (1 ← أ، 2 ← ب، 3 ← ج)')}</label>
             <label className="transfer-check"><input type="checkbox" checked={options.updateExisting} onChange={(e) => changeOption({updateExisting: e.target.checked})}/> {ui('تحديث ولي الأمر والجوال للطلاب الموجودين (لا يتغير الاسم ولا الصف ولا الملاحظات)')}</label>
             <label className="transfer-check"><input type="checkbox" checked={options.sameName === 'add'} onChange={(e) => changeOption({sameName: e.target.checked ? 'add' : 'skip'})}/> {ui('إضافة من يوجد له اسم مطابق في صف آخر')}</label>
             <div className="transfer-actions">
@@ -238,10 +258,14 @@ export default function StudentTransfer({students, school, readOnly, onClose, on
             <ul className="transfer-chips">
               {statuses.filter((s) => preview.summary[s] > 0).map((s) => <li key={s} className={`status-${s}`}><b>{preview.summary[s]}</b> {t(STATUS_TEXT[s])}</li>)}
             </ul>
+            {preview.groups.length > 0 && <>
+              <p className="transfer-hint">{ui('الطلاب الذين سيُضافون حسب الصف والفصل:')}</p>
+              <ul className="transfer-chips">{preview.groups.slice(0, 60).map((g) => <li key={`${g.grade}|${g.classroom}`} className="status-add"><b>{g.count}</b> {g.grade} / {g.classroom}</li>)}</ul>
+            </>}
             {attention.length > 0 && <div className="transfer-table-wrap"><table className="transfer-table"><thead><tr><th>{ui('الصف في الملف')}</th><th>{ui('الطالب')}</th><th>{ui('الحالة')}</th><th>{ui('ملاحظات الفحص')}</th></tr></thead><tbody>
               {attention.map((r) => {
                 const raw = byRow.get(r.row);
-                const clean = raw ? cleanRow(raw).clean : null;
+                const clean = r.shown ?? (raw ? cleanRow(raw).clean : null);
                 return <tr key={r.row} className={`status-${r.status}`}>
                   <td>{r.row}</td><td>{clean ? [clean.name, clean.grade, clean.classroom].filter(Boolean).join(' / ') : ''}</td><td>{t(STATUS_TEXT[r.status])}</td>
                   <td>{[...r.problems.map((p) => t(PROBLEM_TEXT[p])), ...r.warnings.map((w) => t(WARNING_TEXT[w]))].join('، ')}</td>

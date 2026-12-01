@@ -2,10 +2,10 @@ import {env} from 'cloudflare:workers';
 import {denyReadOnlyWrite, getChatGPTUser, getKhotwaAccess} from '../../chatgpt-auth';
 import {getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
-import {FIELDS, IMPORT_LIMITS, WRITES, classify, summarize, type ExistingStudent, type Options, type RawRow} from '../../../lib/student-import';
+import {FIELDS, IMPORT_LIMITS, WRITES, classify, groupCounts, summarize, type ExistingStudent, type Options, type RawRow} from '../../../lib/student-import';
 
 // Import students from a file the screen has already read (app/student-transfer.tsx reads Excel and CSV in the browser and sends rows).
-//   POST {op:'preview', rows, options}   what would happen to every row; nothing is written
+//   POST {op:'preview', rows, options}   what would happen to every row (and how many students go to each grade and class); nothing is written
 //   POST {op:'import',  rows, options}   the same decision, then the rows that are new are added and (when asked) the guardian
 //                                        name and number of students that are already there are updated
 // The decision is made here, again, from the school's own students: the preview on the screen is never trusted. Only the school's
@@ -35,7 +35,7 @@ function readRows(value: unknown): RawRow[] | null {
 }
 function readOptions(value: unknown): Options {
   const data = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  return {updateExisting: data.updateExisting === true, sameName: data.sameName === 'add' ? 'add' : 'skip'};
+  return {updateExisting: data.updateExisting === true, sameName: data.sameName === 'add' ? 'add' : 'skip', codes: data.codes === true};
 }
 
 export async function POST(req: Request) {
@@ -68,8 +68,13 @@ export async function POST(req: Request) {
     const existing = (await db.prepare('SELECT id,name,grade,classroom,guardian,phone,active FROM students').all<ExistingStudent>()).results;
     const results = classify(rows, existing, options);
     const summary = summarize(results);
-    const slim = results.map(({row, status, problems, warnings, changes}) => ({row, status, problems, warnings, ...(changes?.length ? {changes} : {})}));
-    if (body.op === 'preview') return json({ok: true, summary, results: slim});
+    // `shown` is the row as it will be saved (a Noor code already read as a grade and a class), for the rows the screen lists.
+    const slim = results.map(({row, status, problems, warnings, changes, clean}) => {
+      const listed = (status !== 'add' && status !== 'update') || warnings.length > 0;
+      return {row, status, problems, warnings, ...(changes?.length ? {changes} : {}), ...(listed ? {shown: {name: clean.name, grade: clean.grade, classroom: clean.classroom}} : {})};
+    });
+    const groups = groupCounts(results);
+    if (body.op === 'preview') return json({ok: true, summary, groups, results: slim});
 
     const now = new Date().toISOString();
     const statements: D1PreparedStatement[] = [];
@@ -92,7 +97,7 @@ export async function POST(req: Request) {
       const note = JSON.stringify({at: now, actor: user.displayName.slice(0, 120), added: summary.add, updated: summary.update, rows: summary.total});
       await db.prepare("INSERT INTO settings(id,value) VALUES('lastStudentImport',?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").bind(note).run();
     }
-    return json({ok: true, summary, results: slim, written: {added: summary.add, updated: summary.update}});
+    return json({ok: true, summary, groups, results: slim, written: {added: summary.add, updated: summary.update}});
   } catch {
     return fail('تعذر إتمام الاستيراد. لم يُحفظ شيء أو حُفظ جزء منه؛ افتح دليل الطلاب وراجعه ثم أعد المحاولة.', 500);
   }
