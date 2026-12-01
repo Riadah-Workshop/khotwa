@@ -2057,10 +2057,13 @@ Object.assign(UI_EN,{
 });
 Object.assign(UI_EN,{
  'هذا النوع من ملفات xls لا يُقرأ (إصدار قديم جدًا من Excel أو صفحة ويب بامتداد xls). افتح الملف في Excel واختر حفظ باسم ثم "مصنف Excel (xlsx)" أو CSV.':'This kind of xls file cannot be read (a very old version of Excel, or a web page saved as xls). Open it in Excel, choose Save As, then "Excel Workbook (xlsx)" or CSV.',
- 'هذه الصيغة غير مدعومة. استخدم ملف Excel (xlsx أو xls) أو CSV.':'This format is not supported. Use an Excel (xlsx or xls) or CSV file.',
- 'اختر ملف Excel (xlsx أو xls) أو CSV':'Choose an Excel (xlsx or xls) or CSV file',
- 'تُقرأ ملفات Excel (xlsx وxls) وCSV، ومنها ملف نور (رموز الصف والفصل). لا يمكن قراءة PDF أو ods أو Word. الطلاب الجدد يظهرون في حصر اليوم بعد "تحديث قوائم حصر اليوم".':'Excel (xlsx and xls) and CSV files are read, including the Noor file (grade and class codes). PDF, ods and Word cannot be read. New students appear in today\'s attendance after "Refresh today\'s class lists".',
- 'ورقة الملف':'Sheet in the file',
- 'قراءة رموز نور: رمز الصف (0430 ← الرابع، 0530 ← الخامس، 0630 ← السادس) ورقم الفصل (1 ← أ، 2 ← ب، 3 ← ج)':'Read Noor codes: grade code (0430 → 4th, 0530 → 5th, 0630 → 6th) and class number (1 → A, 2 → B, 3 → C)',
+ 'هذه الصيغة غير مدعومة. اختر ملف الطلاب من نظام نور (xls).':'This format is not supported. Choose the student file from Noor (xls).',
+ 'هذا ليس ملف طلاب نور. المقبول هو الملف الذي ينزّله نظام نور كما هو، وفيه الأعمدة: اسم الطالب، رقم الصف، الفصل (والجوال). لا تُقبل ملفات بصيغ أخرى.':'This is not a Noor student file. Only the file Noor produces is accepted, as it is, with the columns: student name, grade number, class (and mobile). Other layouts are not accepted.',
+ 'نزّل ملف الطلاب من نظام نور (xls) كما هو، دون تعديل.':'Download the student file from Noor (xls) and leave it as it is.',
+ 'اختر الملف وراجع المعاينة وعدد الطلاب في كل صف وفصل. لا يُحفظ شيء قبل ضغط "استيراد".':'Choose the file and check the preview and the number of students in each grade and class. Nothing is saved until you press "Import".',
+ 'اختر ملف طلاب نور (xls)':'Choose the Noor student file (xls)',
+ 'يُقبل ملف طلاب نور فقط: الأعمدة اسم الطالب ورقم الصف والفصل والجوال. رمز الصف (0430 ← الرابع، 0530 ← الخامس، 0630 ← السادس) ورقم الفصل (1 ← أ، 2 ← ب، 3 ← ج) يتحولان تلقائيًا، ولا يُستورد رقم الطالب. الطلاب الجدد يظهرون في حصر اليوم بعد "تحديث قوائم حصر اليوم".':'Only the Noor student file is accepted: the columns student name, grade number, class and mobile. The grade code (0430 → 4th, 0530 → 5th, 0630 → 6th) and the class number (1 → A, 2 → B, 3 → C) are converted automatically, and the student number is not imported. New students appear in today\'s attendance after "Refresh today\'s class lists".',
+ 'الورقة':'Sheet',
+ 'تحديث جوال ولي الأمر للطلاب الموجودين (لا يتغير الاسم ولا الصف ولا الملاحظات)':'Update the guardian mobile of students already in the directory (name, grade and notes never change)',
  'الطلاب الذين سيُضافون حسب الصف والفصل:':'Students to be added, by grade and class:',
 });

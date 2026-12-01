@@ -145,8 +145,8 @@ export const PROBLEM_TEXT: Record<Problem, {ar: string; en: string}> = {
   grade: {ar: 'الصف ناقص', en: 'The grade is missing'},
   classroom: {ar: 'الفصل ناقص', en: 'The class is missing'},
   long: {ar: 'نص أطول من المسموح (الاسم 150، الصف والفصل 50، ولي الأمر 150)', en: 'A value is too long (name 150, grade and class 50, guardian 150)'},
-  grade_code: {ar: 'رمز الصف غير معروف (المعتمد من 0130 إلى 0630)', en: 'Unknown grade code (known: 0130 to 0630)'},
-  class_code: {ar: 'رقم الفصل غير معروف (من 1 إلى 10)', en: 'Unknown class number (1 to 10)'},
+  grade_code: {ar: 'رمز الصف ليس رمز نور معروفًا (المعتمد من 0130 إلى 0630)', en: 'The grade is not a known Noor code (0130 to 0630)'},
+  class_code: {ar: 'رقم الفصل ليس رقمًا معروفًا (من 1 إلى 10)', en: 'The class is not a known number (1 to 10)'},
 };
 export const WARNING_TEXT: Record<Warning, {ar: string; en: string}> = {
   phone_invalid: {ar: 'رقم الجوال غير صالح فسيُحفظ فارغًا', en: 'The mobile number is not valid and will be saved empty'},
@@ -188,26 +188,34 @@ export function gradeNumber(grade: string): number {
   for (const [word, rank] of ORDINALS) if (rank <= 6 && text.includes(word)) return rank;
   return 0;
 }
-/** Does the file look like a Noor export: every grade in it is a code (the class numbers are read the same way then)? */
-export function looksLikeCodes(rows: readonly {grade: string}[]): boolean {
-  const grades = rows.map((r) => cleanCell(r.grade)).filter(Boolean);
-  return grades.length > 0 && grades.every((g) => gradeCode(g) !== undefined);
-}
-/** The sheet of a workbook that holds the students: the one whose heading row names the most columns we need. 0 when none does. */
-export function pickSheet(tables: readonly (readonly (readonly string[])[])[]): number {
-  let best = 0, bestScore = 0;
-  tables.forEach((table, index) => {
-    const found = findHeading(table);
-    if (found.headerRow < 0) return;
-    const score = matched(found.mapping) + (REQUIRED_FIELDS.every((f) => found.mapping[f] >= 0) ? 10 : 0);
-    if (score > bestScore) { best = index; bestScore = score; }
-  });
+/** The headings of the Noor student file. Only a file that has them is a Noor file. */
+export const NOOR_HEADINGS = {name: 'اسم الطالب', grade: 'رقم الصف', classroom: 'الفصل', phone: 'الجوال', studentNumber: 'رقم الطالب'} as const;
+export type NoorLayout = {sheet: number; headerRow: number; mapping: Mapping};
+/**
+ * Where the students are in a Noor file: the sheet and the row whose headings are exactly those of the Noor export (name, grade number, class;
+ * the mobile is optional, the student number is never read). null when no sheet has them: it is not a Noor file.
+ */
+export function findNoor(tables: readonly (readonly (readonly string[])[])[]): NoorLayout | null {
+  let best: NoorLayout | null = null, bestScore = 0;
+  const wanted = {name: compact(NOOR_HEADINGS.name), grade: compact(NOOR_HEADINGS.grade), classroom: compact(NOOR_HEADINGS.classroom), phone: compact(NOOR_HEADINGS.phone)};
+  for (let sheet = 0; sheet < tables.length; sheet++) {
+    const table = tables[sheet];
+    for (let r = 0; r < Math.min(table.length, 12); r++) {
+      const keys = table[r].map(compact);
+      const at = (key: string) => keys.indexOf(key);
+      const mapping = {...emptyMapping(), name: at(wanted.name), grade: at(wanted.grade), classroom: at(wanted.classroom), phone: at(wanted.phone)};
+      if (mapping.name < 0 || mapping.grade < 0 || mapping.classroom < 0) continue;
+      const score = 1 + (mapping.phone >= 0 ? 1 : 0);
+      if (score > bestScore) { best = {sheet, headerRow: r, mapping}; bestScore = score; }
+      break;
+    }
+  }
   return best;
 }
 
 export type Translation = {
-  /** Read grade codes and class numbers as above. */
-  codes: boolean;
+  /** A Noor file: the grade must be a code and the class a number (read as above), and only the name, grade, class and mobile are read. */
+  noor: boolean;
   /** How the school already writes each grade, by number, so a code becomes the spelling its students have ("الرابع" or "الصف الرابع"). */
   gradeNames?: ReadonlyMap<number, string>;
 };
@@ -216,15 +224,16 @@ export type Translation = {
 export function cleanRow(raw: Partial<Record<Field, unknown>>, translation?: Translation): {clean: Clean; problems: Problem[]; warnings: Warning[]} {
   const problems: Problem[] = [], warnings: Warning[] = [];
   let grade = cleanCell(raw.grade), classroom = cleanCell(raw.classroom);
-  const name = cleanCell(raw.name), guardian = cleanCell(raw.guardian);
-  if (translation?.codes) {
+  const noor = translation?.noor === true;
+  const name = cleanCell(raw.name), guardian = noor ? '' : cleanCell(raw.guardian);
+  if (noor) {
     const g = gradeCode(grade), c = classCode(classroom);
-    if (g === null) problems.push('grade_code');
-    else if (g !== undefined) grade = translation.gradeNames?.get(g) ?? GRADE_WORDS[g - 1];
-    if (c === null) problems.push('class_code');
+    if (g === null || (g === undefined && grade)) problems.push('grade_code'); // a code that is not one of the six, or not a code at all
+    else if (g !== undefined) grade = translation?.gradeNames?.get(g) ?? GRADE_WORDS[g - 1];
+    if (c === null || (c === undefined && classroom)) problems.push('class_code');
     else if (c !== undefined) classroom = c;
   }
-  let notes = cleanNotes(raw.notes);
+  let notes = noor ? '' : cleanNotes(raw.notes);
   const phone = studentPhone(typeof raw.phone === 'string' ? cleanCell(raw.phone) : '');
   if (name.length < IMPORT_LIMITS.minName) problems.push('name');
   if (!grade) problems.push('grade');
@@ -244,10 +253,10 @@ export type Options = {
   updateExisting: boolean;
   /** A student with the same name already sits in another grade or class: 'skip' leaves the row out, 'add' adds it with a warning. */
   sameName: 'skip' | 'add';
-  /** Read the grade as a Noor code (0430 → الرابع) and the class as a number (1 → أ). */
-  codes?: boolean;
+  /** A Noor file: the grade is a code (0430 → الرابع) and the class a number (1 → أ); anything else in those columns makes the row not valid. */
+  noor?: boolean;
 };
-export const DEFAULT_OPTIONS: Options = {updateExisting: false, sameName: 'skip', codes: false};
+export const DEFAULT_OPTIONS: Options = {updateExisting: false, sameName: 'skip', noor: false};
 export type Result = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; clean: Clean; existingId?: string; changes?: Field[]};
 
 /**
@@ -285,7 +294,7 @@ export function classify(rows: readonly RawRow[], existing: readonly ExistingStu
     grades.get(g)!.add(normText(s.classroom));
   }
   const seen = new Set<string>();
-  const translation: Translation = {codes: options.codes === true, gradeNames: options.codes ? schoolGradeNames(existing) : undefined};
+  const translation: Translation = {noor: options.noor === true, gradeNames: options.noor ? schoolGradeNames(existing) : undefined};
   return rows.map((raw): Result => {
     const {clean, problems, warnings} = cleanRow(raw, translation);
     if (problems.length) return {row: raw.row, status: 'invalid', problems, warnings, clean};
