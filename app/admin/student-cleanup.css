@@ -1,0 +1,17 @@
+/* Delete students (admin console). Built on the shared kx components; only what they do not have is here. */
+.cleanup { display: grid; gap: 1rem; }
+.cleanup-h { margin: 1.25rem 0 0.5rem; font-size: 1rem; }
+.cleanup-meta { margin: 0.4rem 0; color: var(--kx-muted, #52606d); font-size: 0.9rem; }
+.cleanup-presets { flex-wrap: wrap; }
+.cleanup-filters { margin-top: 0.75rem; }
+.cleanup-filters .kx-btn-row { margin-top: 0.75rem; }
+.cleanup-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+.cleanup-table td small { color: var(--kx-muted, #52606d); }
+.cleanup-table tr.is-picked { background: rgba(220, 38, 38, 0.06); }
+.cleanup-records { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.cleanup-modes { display: grid; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
+.cleanup-mode { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.85rem; border: 1px solid var(--kx-line, #d9dee3); border-radius: 0.6rem; cursor: pointer; }
+.cleanup-mode input { margin-top: 0.3rem; }
+.cleanup-mode small { color: var(--kx-muted, #52606d); }
+.cleanup-preview { margin-top: 1rem; padding-top: 0.5rem; border-top: 2px solid var(--kx-line, #d9dee3); display: grid; gap: 0.5rem; }
+.cleanup-list { margin: 0.25rem 0 0.5rem; padding-inline-start: 1.25rem; }

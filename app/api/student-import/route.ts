@@ -3,6 +3,7 @@ import {denyReadOnlyWrite, getChatGPTUser, getKhotwaAccess} from '../../chatgpt-
 import {getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {FIELDS, IMPORT_LIMITS, WRITES, classify, groupCounts, summarize, type ExistingStudent, type Options, type RawRow} from '../../../lib/student-import';
+import {ORIGIN_SQL, cleanFileName} from '../../../lib/student-cleanup';
 
 // Import students from a file the screen has already read (app/student-transfer.tsx reads Excel and CSV in the browser and sends rows).
 //   POST {op:'preview', rows, options}   what would happen to every row (and how many students go to each grade and class); nothing is written
@@ -78,11 +79,14 @@ export async function POST(req: Request) {
 
     const now = new Date().toISOString();
     const statements: D1PreparedStatement[] = [];
+    const addedIds: string[] = [];
     for (const r of results) {
       if (!WRITES.includes(r.status)) continue;
       if (r.status === 'add') {
+        const studentId = crypto.randomUUID();
+        addedIds.push(studentId);
         statements.push(db.prepare('INSERT INTO students(id,name,grade,classroom,guardian,phone,notes,active,created_at,updated_at) VALUES(?,?,?,?,?,?,?,1,?,?)')
-          .bind(crypto.randomUUID(), r.clean.name, r.clean.grade, r.clean.classroom, r.clean.guardian, r.clean.phone, r.clean.notes, now, now));
+          .bind(studentId, r.clean.name, r.clean.grade, r.clean.classroom, r.clean.guardian, r.clean.phone, r.clean.notes, now, now));
       } else if (r.existingId && r.changes?.length) {
         // Only the guardian's name and number, and only what the file actually has (an empty cell never erases anything).
         const set: string[] = [], values: string[] = [];
@@ -94,8 +98,16 @@ export async function POST(req: Request) {
     // One batch per 100 statements: a batch is all or nothing, so a failed chunk leaves its rows out entirely.
     for (let at = 0; at < statements.length; at += 100) await db.batch(statements.slice(at, at + 100));
     if (statements.length) {
-      const note = JSON.stringify({at: now, actor: user.displayName.slice(0, 120), added: summary.add, updated: summary.update, rows: summary.total});
+      const batchId = crypto.randomUUID();
+      const fileName = cleanFileName(body.fileName);
+      const note = JSON.stringify({at: now, actor: user.displayName.slice(0, 120), added: summary.add, updated: summary.update, rows: summary.total, batch: batchId, file: fileName});
       await db.prepare("INSERT INTO settings(id,value) VALUES('lastStudentImport',?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").bind(note).run();
+      // Who added these students and from which file, so the administrator can later delete "the last import" or what one person added.
+      // Best effort and after the students are saved: a failure here (for example the migration is not applied yet) never blocks an import.
+      try {
+        const origin = addedIds.map((id) => db.prepare(ORIGIN_SQL).bind(access.schoolId, 'import', batchId, fileName, user.userId.slice(0, 100), user.displayName.slice(0, 120), id));
+        for (let at = 0; at < origin.length; at += 100) await db.batch(origin.slice(at, at + 100));
+      } catch { console.error('khotwa_student_origin_failed'); }
     }
     return json({ok: true, summary, groups, results: slim, written: {added: summary.add, updated: summary.update}});
   } catch {

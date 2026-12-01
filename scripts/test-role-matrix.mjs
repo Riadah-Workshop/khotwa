@@ -48,6 +48,7 @@ for (const route of ['backup', 'compatibility', 'data', 'evidence-file', 'identi
 for (const route of ['visitors', 'messages', 'desk-close']) POLICY[`/api/${route}`] = ['admin', 'deputyDefault'];
 POLICY['/api/admin'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/records'] = ['admin', 'adminInSchool'];
+POLICY['/api/admin/students'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/diagnostics'] = ['admin', 'adminInSchool'];
 POLICY['/api/trip-cleanup'] = ['admin', 'adminInSchool'];
 POLICY['/api/account/profile'] = ['deputy', 'deputyDefault'];
