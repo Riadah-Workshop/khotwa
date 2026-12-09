@@ -95,8 +95,9 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
       const r = await fetch('/api/admin', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op, data})});
       const v = await r.json();
       if (!r.ok) throw new Error(v.error || 'Save failed');
-      setMessage(op === 'create-school' && typeof v.code === 'string'
-        ? t(`تم إنشاء المدرسة. رمزها: ${v.code}`, `School created. Its code is ${v.code}`)
+      const createdCode = op === 'create-school' ? (v as {code?: unknown}).code : undefined;
+      setMessage(typeof createdCode === 'string'
+        ? t(`تم إنشاء المدرسة. رمزها: ${createdCode}`, `School created. Its code is ${createdCode}`)
         : v.invitationStatus === 'failed'
         ? t('تم حفظ الحساب لكن إرسال البريد فشل: ', 'Account saved but email failed: ') + (errorCodes[v.invitationErrorCode]?.[en ? 1 : 0] || v.invitationErrorCode || 'Unknown')
         : v.invitationStatus === 'smtp_accepted'
