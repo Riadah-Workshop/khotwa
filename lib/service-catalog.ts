@@ -17,6 +17,7 @@ export const SERVICE_CATALOG=[
  {id:'attendance',label:'الحضور والغياب',keywords:'حصر غائبون تأخر رصد مسح باركود إشعار'},
  {id:'class-late',label:'التأخر عن دخول الحصة',keywords:'إذن دخول حصص طباعة'},
  {id:'repeated-absence',label:'متكررو الغياب',keywords:'تكرار غائب متابعة'},
+ {id:'absence-officers',label:'مسؤولو الغياب',keywords:'مسؤول غياب صلاحية حساب تسجيل الغياب نور تقرير نور absence officer permission account noor'},
  {id:'case',label:'تسجيل حالة',keywords:'استئذان إذن خروج تأخر صباحي مخالفة سلوك إيجابي تعهد تواصل'},
  {id:'batch-cases',label:'تسجيل جماعي',keywords:'مجموعة حالات تأخر طباعة'},
  {id:'today',label:'حالات اليوم',keywords:'يومية اجراءات'},

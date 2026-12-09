@@ -62,7 +62,7 @@ export function invitationOrigin(env:InviteEnv){
  throw new Error('Configure KHOTWA_APP_URL with the exact public HTTPS origin');
 }
 /** Queue a fresh link. Return provider outcome, not a guessed delivery status. */
-export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:string;email:string;full_name:string;school_name:string},smtpSender=sendHostingerSmtp,role:'deputy'|'manager'='deputy'):Promise<{status:string;errorCode?:InviteFailureCode}>{
+export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:string;email:string;full_name:string;school_name:string},smtpSender=sendHostingerSmtp,role:'deputy'|'manager'|'absence_officer'='deputy'):Promise<{status:string;errorCode?:InviteFailureCode}>{
  const now=new Date().toISOString();
  // Invalidate older unconsumed invitations, then create a new hashed token.
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -79,7 +79,7 @@ export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:
  if(usingSmtp&&(!env.KHOTWA_SMTP_USER||!env.KHOTWA_SMTP_PASSWORD))return await markInviteFailure(db,account.id,'SMTP_CREDENTIALS_INCOMPLETE');
  if(!usingSmtp&&!env.RESEND_API_KEY)return await markInviteFailure(db,account.id,'EMAIL_PROVIDER_NOT_CONFIGURED');
  const link=origin+'/activate?token='+token;
- const position=role==='manager'?'مدير المدرسة':'وكيل شؤون الطلاب';
+ const position=role==='manager'?'مدير المدرسة':role==='absence_officer'?'مسؤول الغياب':'وكيل شؤون الطلاب';
  const html=`<div dir="rtl" lang="ar" style="font-family:Tahoma,Arial,sans-serif;line-height:1.9;color:#17313d"><h2>دعوة الانضمام إلى نظام خطوة</h2><p>مرحباً ${safeHtml(account.full_name)}،</p><p>تم تعيينك ${position} في ${safeHtml(account.school_name)}.</p><p>لإنشاء كلمة المرور وتفعيل حسابك، افتح الرابط الآتي خلال 48 ساعة:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px">تفعيل الحساب وتعيين كلمة المرور</a></p><p>إذا لم تتوقع هذه الدعوة، تجاهل الرسالة. لن يطلب منك فريق خطوة إرسال كلمة المرور بالبريد.</p><p>تطوير فريق نظام خطوة لإدارة المدارس</p></div>`;
  try{
   if(usingSmtp){
