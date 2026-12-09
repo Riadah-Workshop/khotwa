@@ -1,7 +1,7 @@
 'use client';
 // The "Leave request" (Istithan) section of the Parent Portal: one form for the chosen child (the date and the reason), and the requests
 // already sent for that child with the school's answer. lib/leave-requests.ts holds the rules, app/api/parent/leave the route.
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
 import {Check, Clock, DoorOpen, X} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
@@ -18,28 +18,33 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const [today, setToday] = useState('');
   const [requests, setRequests] = useState<Leave[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Loading is derived, not set inside the effect: the list is current once the answer for this `tick` has arrived.
+  const [tick, setTick] = useState(0);
+  const [loadedTick, setLoadedTick] = useState(-1);
+  const loading = loadedTick !== tick;
+  const reload = () => setTick((n) => n + 1);
   const [date, setDate] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      const answer = await requestApi('/api/parent/leave');
+  useEffect(() => {
+    let live = true;
+    requestApi('/api/parent/leave').then((answer) => {
+      if (!live) return;
       setToday(answer.today);
       setRequests(answer.requests);
       setDate((current) => current || answer.today);
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('تعذر تحميل طلبات الاستئذان', 'Could not load the leave requests'));
-    } finally {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+      setLoadError('');
+    }).catch((e: unknown) => {
+      if (live) setLoadError(e instanceof Error ? e.message : language === 'en' ? 'Could not load the leave requests' : 'تعذر تحميل طلبات الاستئذان');
+    }).finally(() => {
+      if (live) setLoadedTick(tick);
+    });
+    return () => { live = false; };
+  }, [tick, language]);
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -48,7 +53,7 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
       await requestApi('/api/parent/leave', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op: 'create', schoolId: child.schoolId, studentId: child.id, date, reason})});
       setReason('');
       setNotice(t('وصل طلب الاستئذان إلى شؤون الطلاب. سيصلك إشعار بالرد.', 'Your request reached Student Affairs. You will get a notification with the answer.'));
-      await load();
+      reload();
     } catch (e2) {
       setError(e2 instanceof Error ? e2.message : t('تعذر إرسال الطلب', 'Could not send the request'));
     } finally {
@@ -60,10 +65,10 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
     try {
       await requestApi('/api/parent/leave', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op: 'cancel', id})});
       setNotice(t('أُلغي الطلب.', 'The request was cancelled.'));
-      await load();
+      reload();
     } catch (e2) {
       setError(e2 instanceof Error ? e2.message : t('تعذر إلغاء الطلب', 'Could not cancel the request'));
-      await load();
+      reload();
     } finally {
       setBusy(false);
     }
@@ -76,7 +81,7 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
   return <div className="kx-grid">
     <Card tourId="leave-form" tone="amber" icon={<DoorOpen size={18}/>} title={t(`طلب استئذان لـ ${child.name}`, `Leave request for ${child.name}`)}
       description={t('اختر التاريخ واكتب السبب، وسيصل الطلب إلى وكيل شؤون الطلاب ليوافق عليه أو يعتذر.', 'Pick the date and write the reason. Student Affairs will approve or decline it.')}>
-      {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
+      {(error || loadError) && <Notice tone="red" icon={<X size={18}/>} role="alert">{error || loadError}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
       <form className="kx-grid" onSubmit={send}>
         <div className="kx-form-grid">

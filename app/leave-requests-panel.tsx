@@ -1,7 +1,7 @@
 'use client';
 // Student Affairs: the leave requests parents send from the Parent Portal. Waiting ones come first; each is approved or declined here and
 // the parent gets a notification with the answer. lib/leave-requests.ts holds the rules, app/api/leave the route.
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Check, DoorOpen, RefreshCw, X} from 'lucide-react';
 import './ui/kx.css';
 import {Badge, Card, Empty, Notice, Tabs} from './ui/kx';
@@ -22,27 +22,32 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
   const [requests, setRequests] = useState<Request[]>([]);
   const [counts, setCounts] = useState<Counts>({pending: 0, approved: 0, declined: 0, cancelled: 0});
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  // Loading is derived, not set inside the effect: the list is current once the answer for this filter and `tick` has arrived.
+  const [tick, setTick] = useState(0);
+  const [loadedKey, setLoadedKey] = useState('');
+  const key = `${filter}:${tick}`;
+  const loading = loadedKey !== key;
+  const reload = () => setTick((n) => n + 1);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(async (which: Filter) => {
-    setLoading(true);
-    try {
-      const answer = await requestApi(`/api/leave?status=${which}`);
+  useEffect(() => {
+    let live = true;
+    requestApi(`/api/leave?status=${filter}`).then((answer) => {
+      if (!live) return;
       setRequests(answer.requests);
       setCounts(answer.counts);
       onCount?.(answer.counts.pending);
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('تعذر تحميل طلبات الاستئذان', 'Could not load the leave requests'));
-    } finally {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onCount]);
-  useEffect(() => { void load(filter); }, [filter, load]);
+      setLoadError('');
+    }).catch((e: unknown) => {
+      if (live) setLoadError(e instanceof Error ? e.message : language === 'en' ? 'Could not load the leave requests' : 'تعذر تحميل طلبات الاستئذان');
+    }).finally(() => {
+      if (live) setLoadedKey(key);
+    });
+    return () => { live = false; };
+  }, [filter, key, onCount, language]);
 
   async function decide(id: string, decision: 'approved' | 'declined') {
     setBusy(id); setError(''); setNotice('');
@@ -52,10 +57,10 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
         ? t('حُفظ القرار، لكن تعذر إرسال الإشعار لولي الأمر. تواصل معه مباشرة.', 'The answer is saved, but the notification to the parent could not be sent. Contact the parent directly.')
         : decision === 'approved' ? t('تمت الموافقة وأُرسل إشعار لولي الأمر.', 'Approved. The parent was notified.') : t('تم الرفض وأُرسل إشعار لولي الأمر.', 'Declined. The parent was notified.'));
       setNotes((previous) => { const next = {...previous}; delete next[id]; return next; });
-      await load(filter);
+      reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : t('تعذر حفظ القرار', 'Could not save the answer'));
-      await load(filter);
+      reload();
     } finally {
       setBusy('');
     }
@@ -71,9 +76,9 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
   return <div className="kx-scope" data-accent="amber" dir={language === 'en' ? 'ltr' : 'rtl'} lang={language}>
     <Card tone="amber" icon={<DoorOpen size={18}/>} title={t('طلبات استئذان أولياء الأمور', 'Leave requests from parents')}
       description={t('يرسل ولي الأمر الطلب من بوابته مع التاريخ والسبب؛ وافق أو اعتذر وسيصله إشعار بقرارك.', 'A parent sends the request from the portal with the date and the reason; approve or decline and the parent is notified.')}
-      actions={<button type="button" className="kx-btn is-small" data-tone="amber" onClick={() => { void load(filter); }} disabled={loading}><RefreshCw size={16}/>{t('تحديث', 'Refresh')}</button>}>
+      actions={<button type="button" className="kx-btn is-small" data-tone="amber" onClick={reload} disabled={loading}><RefreshCw size={16}/>{t('تحديث', 'Refresh')}</button>}>
       {readOnly && <Notice tone="slate" icon={<DoorOpen size={18}/>}>{t('حسابك للمشاهدة فقط: يمكنك قراءة الطلبات دون الرد عليها.', 'Your account is view-only: you can read the requests but not answer them.')}</Notice>}
-      {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
+      {(error || loadError) && <Notice tone="red" icon={<X size={18}/>} role="alert">{error || loadError}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
       <Tabs idPrefix="leave" label={t('تصفية الطلبات', 'Filter the requests')} value={filter} onChange={(id) => setFilter(id as Filter)} rtl={language !== 'en'} items={items}/>
       {requests.length
@@ -88,8 +93,8 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
             ? (readOnly ? '—' : <div className="kx-grid">
               <input className="kx-input" maxLength={300} aria-label={t('ملاحظة لولي الأمر (اختيارية)', 'Note to the parent (optional)')} placeholder={t('ملاحظة لولي الأمر (اختيارية)', 'Note to the parent (optional)')} value={notes[r.id] ?? ''} onChange={(e) => setNotes({...notes, [r.id]: e.target.value})}/>
               <div className="kx-btn-row">
-                <button type="button" className="kx-btn is-solid is-small" data-tone="green" disabled={!!busy} onClick={() => { void decide(r.id, 'approved'); }}><Check size={16}/>{t('موافقة', 'Approve')}</button>
-                <button type="button" className="kx-btn is-small" data-tone="red" disabled={!!busy} onClick={() => { void decide(r.id, 'declined'); }}><X size={16}/>{t('رفض', 'Decline')}</button>
+                <button type="button" className="kx-btn is-solid is-small" data-tone="green" disabled={!!busy || loading} onClick={() => { void decide(r.id, 'approved'); }}><Check size={16}/>{t('موافقة', 'Approve')}</button>
+                <button type="button" className="kx-btn is-small" data-tone="red" disabled={!!busy || loading} onClick={() => { void decide(r.id, 'declined'); }}><X size={16}/>{t('رفض', 'Decline')}</button>
               </div>
             </div>)
             : (r.note || '—')}</td>
