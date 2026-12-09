@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The home page (app/home-command.css) puts text on a deep-green hero and on tinted cards. This checks the colour pairs
+// The home page (app/home-command.css) and the attendance page's look (app/attendance-identity.css) puts text on a deep-green hero and on tinted cards. This checks the colour pairs
 // that carry words against WCAG AA (4.5:1) and the marks that carry meaning against 3:1, and that each colour is still
 // the one in the stylesheet, so a colour change that makes the page harder to read fails here and not on a phone.
 import {readFileSync} from 'node:fs';
 
-const css = readFileSync('app/home-command.css', 'utf8');
+const css = readFileSync('app/home-command.css', 'utf8') + readFileSync('app/attendance-identity.css', 'utf8');
 const luminance = (hex) => {
   const channel = (i) => {
     const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
@@ -69,6 +69,28 @@ expect('progress bar fill on its track', '#0f6b4b', '#e8eeeb', 3);
 // The absence red is 2.99:1 on white: the data-visualisation palette validator names it, and the legend, the tooltip and the
 // table view carry every value in words, so it is the one mark allowed under 3:1.
 expect('absence mark on white (labelled, with a table view)', '#dc7786', '#ffffff', 2.9);
+
+// The slim strip on the landing page: text on the same green, and its chips.
+expect('strip greeting on its gradient', '#ffffff', '#0a5a3e');
+expect('strip sentence (90% white) on its gradient', mix('#ffffff', '#0a5a3e', 0.9), '#0a5a3e', 4.5, true);
+expect('strip open button on its tinted gold', '#fbefc6', mix('#e3c670', '#0a5a3e', 0.16), 4.5, true);
+
+// The attendance page: the class meter, the count pills and the student cards.
+expect('meter title', '#4f6159', '#ffffff');
+expect('meter share', '#06402c', '#ffffff');
+expect('meter legend', '#17332b', '#ffffff');
+expect('full-attendance badge', '#6b4e0a', '#f6ecd2');
+expect('student name', '#17332b', '#ffffff');
+expect('present state word', '#0c5a43', '#ffffff');
+expect('late state word', '#1c4a8c', '#f6f9fe');
+expect('absent state word', '#9b1c1c', '#fff6f6');
+expect('present avatar', '#0c5a43', '#e5f4ec');
+expect('late pill', '#1c4a8c', '#e5eefb');
+expect('absent pill', '#9b1c1c', '#fde8e8');
+expect('draft pill', '#7a4800', '#fdf0d8');
+expect('present segment on its track', '#25a789', '#e8eeeb', 2.5);
+expect('late segment on its track', '#5c78bd', '#e8eeeb', 2.5);
+expect('absent segment on its track', '#dc7786', '#e8eeeb', 2);
 
 if (failures.length) {
   for (const f of failures) console.error('FAIL ' + f);

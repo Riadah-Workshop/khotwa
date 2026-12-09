@@ -8,8 +8,7 @@ import {AlarmClock, ArrowUpLeft, BellRing, CalendarCheck2, CheckCircle2, Clock, 
 import {useLocale} from './locale';
 import './home-command.css';
 import {
-  absenceMove, buildAlerts, classBoard, currentAbsenceRuns, dayGoals, dayLine, dayTotals, greeting, minutesOf, needsAction, pick,
-  recentDays, recordingStreak, riyadhClock, SEVERITY_TEXT, staleCases,
+  dayLine, dayView, greeting, minutesOf, pick, riyadhClock, SEVERITY_TEXT,
   type Alert, type CaseLite, type DayTotals, type FollowLite, type Language, type RecordLite, type RoundLite, type Severity, type StudentLite, type Text,
 } from '../lib/home-insights';
 
@@ -18,6 +17,7 @@ const ltr = (text: string): string => `⁦${text}⁩`;
 const t = (ar: string, en: string): Text => ({ar, en});
 const WORDS = {
   today: t('اليوم', 'Today'),
+  openToday: t('مركز اليوم', 'Today\'s centre'),
   rate: t('نسبة الحضور اليوم', 'Attendance today'),
   absent: t('غائبون اليوم', 'Absent today'),
   late: t('متأخرون اليوم', 'Late today'),
@@ -184,18 +184,11 @@ export default function HomeCommand({user, schoolStart, students, attendance, ro
   }, []);
   const clock = riyadhClock(now);
   const start = minutesOf(schoolStart, SCHOOL_START_FALLBACK);
-  const view = useMemo(() => {
-    const board = classBoard(students, attendance, rounds, clock.day);
-    const days = recentDays(attendance, rounds, clock.day, 7);
-    const today = dayTotals(attendance, rounds, clock.day);
-    const runs = currentAbsenceRuns(students, attendance, rounds, clock.day).filter((r) => needsAction(r, follows));
-    const stale = staleCases(cases, clock.day);
-    return {board, days, today, runs, stale, streak: recordingStreak(students, rounds, clock.day), move: absenceMove(days)};
-  }, [students, attendance, rounds, follows, cases, clock.day]);
-  const alerts = buildAlerts({day: clock.day, minutes: clock.minutes, schoolStart: start, board: view.board, actionRuns: view.runs, staleOpenCases: view.stale, leavePending: leave, messages, visitors});
-  const goals = dayGoals({day: clock.day, board: view.board, leavePending: leave, actionRuns: view.runs.length, staleOpenCases: view.stale});
-  const recorded = view.board.filter((c) => c.recorded).length;
-  const enrolled = students.filter((s) => s.active).length;
+  const view = useMemo(
+    () => dayView({students, attendance, rounds, follows, cases, day: clock.day, minutes: clock.minutes, schoolStart: start, leave, messages, visitors}),
+    [students, attendance, rounds, follows, cases, clock.day, clock.minutes, start, leave, messages, visitors],
+  );
+  const {alerts, goals, recorded, enrolled} = view;
   const dateText = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', {timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}).format(now);
   const hijriText = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-islamic-umalqura-nu-latn' : 'en-u-ca-islamic-umalqura', {timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric'}).format(now);
   const move = view.move;
@@ -270,5 +263,48 @@ export default function HomeCommand({user, schoolStart, students, attendance, ro
         </li>)}</ul> : <p className="hc-empty">{pick(WORDS.noClasses, lang)}</p>}
       </section>
     </div>
+  </section>;
+}
+
+/**
+ * The same day in one slim strip for the landing page: the progress ring, one sentence, the most pressing alerts as buttons,
+ * and a way into the full page. It shares every number with the home page through dayView.
+ */
+export function TodayPulse({user, schoolStart, students, attendance, rounds, follows, cases, leave, messages, visitors, onGo}: HomeCommandProps) {
+  const {language} = useLocale();
+  const lang: Language = language === 'en' ? 'en' : 'ar';
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const clock = riyadhClock(now);
+  const start = minutesOf(schoolStart, SCHOOL_START_FALLBACK);
+  const view = useMemo(
+    () => dayView({students, attendance, rounds, follows, cases, day: clock.day, minutes: clock.minutes, schoolStart: start, leave, messages, visitors}),
+    [students, attendance, rounds, follows, cases, clock.day, clock.minutes, start, leave, messages, visitors],
+  );
+  const radius = 21;
+  const circumference = 2 * Math.PI * radius;
+  const top = view.alerts.filter((a) => a.severity !== 'good').slice(0, 3);
+  return <section className="tp no-print" aria-label={pick(WORDS.today, lang)}>
+    <figure className="tp-ring" style={{'--hc-circ': circumference.toFixed(1), '--hc-offset': (circumference * (1 - view.goals.percent / 100)).toFixed(1)} as CSSProperties}>
+      <svg viewBox="0 0 52 52" role="img" aria-label={`${pick(WORDS.progress, lang)}: ${view.goals.percent}%`}>
+        <circle className="tp-ring-track" cx="26" cy="26" r={radius}/>
+        <circle className="tp-ring-value" cx="26" cy="26" r={radius} transform="rotate(-90 26 26)"/>
+      </svg>
+      <figcaption>{ltr(`${view.goals.percent}%`)}</figcaption>
+    </figure>
+    <div className="tp-text">
+      <b>{greeting(clock.minutes, user, lang)}</b>
+      <span>{dayLine({day: clock.day, board: view.board, alerts: view.alerts}, lang)}</span>
+    </div>
+    {top.length > 0 && <ul className="tp-alerts" aria-label={pick(WORDS.alerts, lang)}>
+      {top.map((a) => {
+        const Icon = ALERT_ICON[a.severity];
+        return <li key={a.id}><button type="button" className="tp-chip" data-severity={a.severity} onClick={() => onGo(a.page)}><Icon size={15} aria-hidden="true"/><span>{pick(a.title, lang)}</span></button></li>;
+      })}
+    </ul>}
+    <button type="button" className="tp-open" onClick={() => onGo('home')}>{pick(WORDS.openToday, lang)}<ArrowUpLeft size={16} aria-hidden="true"/></button>
   </section>;
 }
