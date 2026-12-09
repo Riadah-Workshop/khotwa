@@ -2068,4 +2068,9 @@ Object.assign(UI_EN,{
  'الطلاب الذين سيُضافون حسب الصف والفصل:':'Students to be added, by grade and class:',
  'تقارير الحضور والغياب':'Attendance and absence reports',
  'مسؤولو الغياب':'Absence officers',
+ 'بانتظارك':'Waiting',
+ 'ابحث: غياب، استئذان، تقارير…':'Search: absence, permission, reports…',
+ 'لا توجد خدمة مطابقة.':'No matching service.',
+ 'اختر مفضلتك من «تخصيص».':'Pick your favorites from "Customize".',
+ 'حتى ٤ خدمات.':'Up to 4 services.',
 });
