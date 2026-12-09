@@ -115,3 +115,13 @@
  .arp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .arp-tip{display:none}
 }
+
+/* The report's choices are drop-downs now: each is as wide as its text needs (not the whole row), and a few can sit side by side. */
+.arp-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start}
+.arp-controls>.arp-control:has(.arp-hint){grid-column:1/-1}
+.arp .cm-trigger{inline-size:100%;justify-content:space-between}
+.arp .cm-current{flex:1;text-align:start}
+.arp-compare-kind{margin-block-end:12px;max-inline-size:340px}
+.kx-tabs-menu{display:flex;margin-block-end:12px;max-inline-size:340px}
+.kx-tabs-menu .cm-trigger{inline-size:100%;justify-content:space-between}
+.kx-tabs-menu .cm-current{flex:1;text-align:start}

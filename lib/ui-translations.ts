@@ -2073,4 +2073,8 @@ Object.assign(UI_EN,{
  'لا توجد خدمة مطابقة.':'No matching service.',
  'اختر مفضلتك من «تخصيص».':'Pick your favorites from "Customize".',
  'حتى ٤ خدمات.':'Up to 4 services.',
+ 'فترة الحصاد':'Harvest period',
+ 'شرح':'Info',
+ 'كيف أرصد؟':'How to record?',
+ 'نوع الغياب':'Kind of absence',
 });

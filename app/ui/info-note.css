@@ -1,0 +1,10 @@
+/* The small «شرح» note (app/ui/info-note.tsx): a closed button until pressed, then the sentence in a quiet box. */
+.info-note{margin:4px 0}
+.info-note>summary{display:inline-flex;align-items:center;gap:6px;min-block-size:36px;padding:4px 12px;border:1px solid #d3dcd7;border-radius:999px;background:#fff;color:#35514a;font-size:calc(13px * var(--workspace-font-scale,1));font-weight:700;cursor:pointer;list-style:none}
+.info-note>summary::-webkit-details-marker{display:none}
+.info-note>summary:hover{background:#eef5f1;border-color:#a9c4b8}
+.info-note>summary:focus-visible{outline:3px solid #1d6fd6;outline-offset:2px}
+.info-note[open]>summary{background:#e1eee7;border-color:#7fa896}
+.info-note-body{margin-block-start:8px;padding:10px 14px;border-radius:12px;background:#f4f8f6;color:#17332b;font-size:calc(14px * var(--workspace-font-scale,1));line-height:1.9}
+.info-note-body p{margin:0}
+@media print{.info-note{display:none}}

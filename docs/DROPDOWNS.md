@@ -37,11 +37,24 @@ row is shown on the row, and the sum of the counts in the *other* rows is shown 
 * The services page's waiting-work banner is dropped because «نبض اليوم» (same data, shown just above) covers it.
 * English: the new short lines are in `lib/ui-translations.ts`.
 
-## Not in this change (next, the same pattern)
+## F-2: the reports, the filters and the long sentences
 
-Option groups inside the reports (period, detailed/brief, comparison kind; chips for grades and classes → a multi-select list), the filters of
-messages and leave requests, and the long explanatory paragraphs on the report pages.
+| Where | Before | Now |
+|---|---|---|
+| Attendance reports: period kind, kind of report (detailed / brief), kind of comparison | rows of toggle buttons | one drop-down each |
+| Attendance reports: grades, classes, classes to compare | rows of chips | a **multi-select** drop-down: the list stays open while rows are switched, the button says «الرابع، الخامس» or «3 صفوف», a «مسح الاختيار» row clears it; the limit of four compared classes is kept (the fifth row is disabled) |
+| Attendance reports: the report sections | a row of tabs | one drop-down (`Tabs menu`; the panels become plain regions named by the hidden labels) |
+| Leave requests filter, notification sections | a row of tabs | one drop-down (`Tabs menu`; the waiting count shows on the button) |
+| Messages states, report period (visitors / messages), harvest period, kind of absence, case types of the repeated-cases page | rows of buttons or cards | one drop-down each (counts on the rows) |
+| The long sentences on the absence follow-up page, the period reports and the attendance round | always shown | behind a small **«شرح»** button (`InfoNote`, a native `<details>`) |
+
+`ChoiceMenu` gained `multi` (several rows on) and `showWaiting={false}` (do not add up the counts of the other rows on the closed button, for lists where the
+counts are not "things waiting"). `Tabs` gained `menu`. Other roles' tabs (parent portal, school manager, administrator, cafeteria) are **not** changed.
+
+## Not in this change
+
+The filters of the work desk and the case lists, the student-care panel, and the dialogs of other roles. Same pattern when wanted.
 
 ## Tests
 
-`scripts/test-choice-menu.mjs` (68 checks) and the updated `test-quick-choice.mjs`, `test-agent-layout.mjs`.
+`scripts/test-choice-menu.mjs` (93 checks) and the updated `test-quick-choice.mjs`, `test-agent-layout.mjs`.

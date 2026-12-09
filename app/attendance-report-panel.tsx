@@ -8,6 +8,8 @@ import {Check, ChartColumn, Download, Eye, EyeOff, Printer, RefreshCw, Save, Sea
 import './ui/kx.css';
 import './attendance-report.css';
 import {Badge, Card, Empty, Notice, PageHead, Stat, TabPanel, Tabs} from './ui/kx';
+import {ChoiceMenu} from './ui/choice-menu';
+import {multiSummary} from './ui/choice-menu-logic';
 import type {Tone} from './ui/kx';
 import SchoolIdentity from './school-identity';
 import {requestApi} from '../lib/client-api';
@@ -56,7 +58,7 @@ function PeriodPicker({value, onChange, setup, language, label}: {value: Pick; o
   const period = resolvePeriod(value.kind, setup.today, setup.calendar, optionsOf(value));
   const setKind = (kind: PeriodKind) => onChange({...value, kind, offset: 0, term: kind === 'term' ? currentTerm(setup.calendar, setup.today) : value.term, from: value.from || setup.today.slice(0, 8) + '01', to: value.to || setup.today});
   return <div className="arp-picker" role="group" aria-label={label}>
-    <div className="arp-segments">{(Object.keys(KIND_TEXT) as PeriodKind[]).map((kind) => <button key={kind} type="button" aria-pressed={value.kind === kind} onClick={() => setKind(kind)}>{en ? KIND_TEXT[kind][1] : KIND_TEXT[kind][0]}</button>)}</div>
+    <ChoiceMenu label={label} value={value.kind} choices={(Object.keys(KIND_TEXT) as PeriodKind[]).map((kind) => ({id: kind, label: en ? KIND_TEXT[kind][1] : KIND_TEXT[kind][0]}))} onChange={(kind) => setKind(kind as PeriodKind)}/>
     <div className="arp-picker-row">
       {(value.kind === 'week' || value.kind === 'month') ? <>
         <button type="button" className="kx-btn" onClick={() => onChange({...value, offset: value.offset - 1})}>{t('السابق', 'Earlier')}</button>
@@ -151,6 +153,7 @@ export default function AttendanceReportPanel({language = 'ar', readOnly = false
     </div>;
   }
 
+  const selClassLabel = (key: string) => key.split('|').join(' / ');
   const toggle = (list: string[], value: string, set: (next: string[]) => void, limit = Infinity) => set(list.includes(value) ? list.filter((item) => item !== value) : list.length < limit ? [...list, value] : list);
   const toggleGrade = (grade: string) => {
     const next = selGrades.includes(grade) ? selGrades.filter((item) => item !== grade) : [...selGrades, grade];
@@ -193,20 +196,16 @@ export default function AttendanceReportPanel({language = 'ar', readOnly = false
       <div className="arp-controls no-print">
         <div className="arp-control"><span className="arp-label-text">{t('الفترة', 'Period')}</span><PeriodPicker value={pick} onChange={setPick} setup={setup} language={language} label={t('الفترة', 'Period')}/></div>
         <div className="arp-control"><span className="arp-label-text">{t('نوع التقرير', 'Kind of report')}</span>
-          <div className="arp-segments" role="group" aria-label={t('نوع التقرير', 'Kind of report')}>
-            <button type="button" aria-pressed={mode === 'detail'} onClick={() => setMode('detail')}><Eye size={15}/> {t('تفصيلي (بالأسماء)', 'Detailed (with names)')}</button>
-            <button type="button" aria-pressed={mode === 'brief'} onClick={() => setMode('brief')}><EyeOff size={15}/> {t('مختصر (بلا أسماء)', 'Brief (no names)')}</button>
-          </div>
+          <ChoiceMenu label={t('نوع التقرير', 'Kind of report')} value={mode} choices={[{id: 'detail', label: t('تفصيلي (بالأسماء)', 'Detailed (with names)'), icon: <Eye size={15}/>}, {id: 'brief', label: t('مختصر (بلا أسماء)', 'Brief (no names)'), icon: <EyeOff size={15}/>}]} onChange={(id) => setMode(id as ReportMode)}/>
           {mode === 'brief' ? <p className="arp-hint">{t('لا تصل أسماء الطلاب إلى هذه الصفحة إطلاقاً في التقرير المختصر. أعداد ورسوم فقط.', 'Student names never reach this page in a brief report. Counts and charts only.')}</p> : null}
         </div>
         <div className="arp-control"><span className="arp-label-text">{t('الصفوف', 'Grades')}</span>
-          <div className="arp-chips">{setup.grades.map((entry) => <button key={entry.grade} type="button" className="arp-chip" aria-pressed={selGrades.includes(entry.grade)} onClick={() => toggleGrade(entry.grade)}>{entry.grade}</button>)}</div>
+          <ChoiceMenu label={t('الصفوف', 'Grades')} value="" choices={setup.grades.map((entry) => ({id: entry.grade, label: entry.grade}))} onChange={() => undefined}
+            multi={{selected: selGrades, onToggle: toggleGrade, summary: multiSummary(selGrades, t('كل المدرسة', 'The whole school'), t('صفوف', 'grades'), t('، ', ', ')), onClear: () => { setSelGrades([]); setSelClasses([]); }, clearLabel: t('مسح الاختيار', 'Clear')}}/>
         </div>
         {selGrades.length ? <div className="arp-control"><span className="arp-label-text">{t('الفصول (اتركها فارغة لكل فصول الصف)', 'Classes (leave empty for the whole grade)')}</span>
-          <div className="arp-chips">{selGrades.flatMap((grade) => (setup.grades.find((entry) => entry.grade === grade)?.classes ?? []).map((classroom) => {
-            const key = classKey(grade, classroom);
-            return <button key={key} type="button" className="arp-chip" aria-pressed={selClasses.includes(key)} onClick={() => toggle(selClasses, key, setSelClasses)}>{grade} / {classroom}</button>;
-          }))}</div>
+          <ChoiceMenu label={t('الفصول', 'Classes')} value="" choices={selGrades.flatMap((grade) => (setup.grades.find((entry) => entry.grade === grade)?.classes ?? []).map((classroom) => ({id: classKey(grade, classroom), label: `${grade} / ${classroom}`})))} onChange={() => undefined}
+            multi={{selected: selClasses, onToggle: (key) => toggle(selClasses, key, setSelClasses), summary: multiSummary(selClasses.map((key) => selClassLabel(key)), t('كل فصول الصف', 'The whole grade'), t('فصول', 'classes'), t('، ', ', ')), onClear: () => setSelClasses([]), clearLabel: t('مسح الاختيار', 'Clear')}}/>
         </div> : null}
         {mode === 'detail' ? <StudentFinder language={language} people={people} onChange={setPeople} limit={REPORT_LIMITS.students} label={t('أو طلاب محددون', 'Or chosen students')}/> : null}
       </div>
@@ -216,9 +215,9 @@ export default function AttendanceReportPanel({language = 'ar', readOnly = false
     {main.error ? <Notice tone="red" role="alert">{main.error}</Notice> : null}
     {!period ? <Notice tone="amber">{t('اختر فترة بدأت بالفعل بتواريخ صحيحة.', 'Choose a period that has begun, with valid dates.')}</Notice> : null}
 
-    <Tabs items={tabs} value={effectiveTab} onChange={setTabId} label={t('أقسام التقرير', 'Report sections')} idPrefix="arp" rtl={!en}/>
+    <Tabs menu items={tabs} value={effectiveTab} onChange={setTabId} label={t('أقسام التقرير', 'Report sections')} idPrefix="arp" rtl={!en}/>
 
-    <TabPanel idPrefix="arp" id="overview" active={effectiveTab === 'overview'}>
+    <TabPanel menu idPrefix="arp" id="overview" active={effectiveTab === 'overview'}>
       {body(<>
         {!report || !summary ? (main.error ? null : <Empty icon={<ChartColumn size={20}/>}>{t('اختر الفترة لعرض التقرير.', 'Choose a period to see the report.')}</Empty>)
           : noRecords ? <Empty icon={<ChartColumn size={20}/>}>{t('لا يوجد حضور أو غياب مرصود في هذه الفترة والاختيار.', 'No attendance was recorded in this period and selection.')}</Empty>
@@ -248,17 +247,14 @@ export default function AttendanceReportPanel({language = 'ar', readOnly = false
       </>)}
     </TabPanel>
 
-    <TabPanel idPrefix="arp" id="compare" active={effectiveTab === 'compare'}>
+    <TabPanel menu idPrefix="arp" id="compare" active={effectiveTab === 'compare'}>
       {body(<>
-        <div className="arp-segments no-print" role="group" aria-label={t('نوع المقارنة', 'Kind of comparison')}>
-          <button type="button" aria-pressed={compareKind === 'classes'} onClick={() => setCompareKind('classes')}>{t('فصل مقابل فصل', 'Class against class')}</button>
-          <button type="button" aria-pressed={compareKind === 'periods'} onClick={() => setCompareKind('periods')}>{t('فترة مقابل فترة', 'Period against period')}</button>
-          {mode === 'detail' ? <button type="button" aria-pressed={compareKind === 'student'} onClick={() => setCompareKind('student')}>{t('الطالب مقابل نفسه', 'A student against himself')}</button> : null}
-        </div>
+        <div className="arp-compare-kind no-print"><ChoiceMenu label={t('نوع المقارنة', 'Kind of comparison')} value={compareKind} choices={[{id: 'classes', label: t('فصل مقابل فصل', 'Class against class')}, {id: 'periods', label: t('فترة مقابل فترة', 'Period against period')}, ...(mode === 'detail' ? [{id: 'student', label: t('الطالب مقابل نفسه', 'A student against himself')}] : [])]} onChange={(id) => setCompareKind(id as typeof compareKind)}/></div>
 
         {compareKind === 'classes' ? (!summary || noRecords ? <Empty icon={<ChartColumn size={20}/>}>{t('لا توجد بيانات في هذه الفترة لمقارنتها.', 'There is nothing in this period to compare.')}</Empty> : <>
           <Card title={t('اختر من فصلين إلى أربعة فصول', 'Choose two to four classes')} description={t('الفصول التي لها رصد في الفترة والاختيار الحاليين.', 'The classes recorded in the current period and selection.')}>
-            <div className="arp-chips">{summary.classes.map((row) => { const key = classKey(row.grade, row.classroom); return <button key={key} type="button" className="arp-chip" aria-pressed={comparedClasses.includes(key)} onClick={() => toggle(comparedClasses, key, setComparedClasses, MAX_COMPARED_CLASSES)}>{row.grade} / {row.classroom}</button>; })}</div>
+            <ChoiceMenu label={t('الفصول المقارَنة', 'Classes to compare')} value="" choices={summary.classes.map((row) => { const key = classKey(row.grade, row.classroom); return {id: key, label: `${row.grade} / ${row.classroom}`, disabled: comparedClasses.length >= MAX_COMPARED_CLASSES && !comparedClasses.includes(key)}; })} onChange={() => undefined}
+              multi={{selected: comparedClasses, onToggle: (key) => toggle(comparedClasses, key, setComparedClasses, MAX_COMPARED_CLASSES), summary: multiSummary(comparedClasses.map((key) => selClassLabel(key)), t('اختر الفصول', 'Choose classes'), t('فصول', 'classes'), t('، ', ', ')), onClear: () => setComparedClasses([]), clearLabel: t('مسح الاختيار', 'Clear')}}/>
           </Card>
           {comparedClasses.length >= 2 ? (() => {
             const chosen = comparedClasses.map((key) => summary.classes.find((row) => classKey(row.grade, row.classroom) === key)).filter((row): row is NonNullable<typeof row> => !!row);
@@ -319,7 +315,7 @@ export default function AttendanceReportPanel({language = 'ar', readOnly = false
       </>)}
     </TabPanel>
 
-    <TabPanel idPrefix="arp" id="students" active={effectiveTab === 'students'}>
+    <TabPanel menu idPrefix="arp" id="students" active={effectiveTab === 'students'}>
       {body(!report?.students ? <Empty icon={<Users size={20}/>}>{t('لا توجد بيانات.', 'No data.')}</Empty> : (() => {
         const needle = studentFilter.trim();
         const list: StudentRow[] = sortStudentRows(report.students.filter((row) => !needle || row.name.includes(needle)), 'absent');
@@ -334,7 +330,7 @@ export default function AttendanceReportPanel({language = 'ar', readOnly = false
       })())}
     </TabPanel>
 
-    <TabPanel idPrefix="arp" id="calendar" active={effectiveTab === 'calendar'}>
+    <TabPanel menu idPrefix="arp" id="calendar" active={effectiveTab === 'calendar'}>
       <CalendarEditor setup={setup} language={language} readOnly={readOnly}/>
     </TabPanel>
   </div>;
