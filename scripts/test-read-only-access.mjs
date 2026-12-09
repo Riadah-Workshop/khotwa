@@ -56,6 +56,7 @@ const OWN_PROTECTION={
  'admin/route.ts':'gateway and route: system administrator only',
  'admin/diagnostics/route.ts':'gateway and route: system administrator only',
  'admin/students/route.ts':'gateway and route: system administrator only',
+ 'admin/restore/route.ts':'gateway and route: system administrator only',
  'admin/fushati/route.ts':'gateway and route: system administrator only',
  'app/report/route.ts':'every signed-in role may send a problem report, the read-only manager included; it carries no school data and only adds to the diagnostics counters',
  'fushati/receipts/route.ts':'cafeteria roles are checked inside the route',

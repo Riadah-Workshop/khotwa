@@ -49,6 +49,7 @@ for (const route of ['visitors', 'messages', 'desk-close']) POLICY[`/api/${route
 POLICY['/api/admin'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/records'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/students'] = ['admin', 'adminInSchool'];
+POLICY['/api/admin/restore'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/fushati'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/diagnostics'] = ['admin', 'adminInSchool'];
 POLICY['/api/trip-cleanup'] = ['admin', 'adminInSchool'];

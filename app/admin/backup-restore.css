@@ -1,0 +1,15 @@
+/* Restore a backup file (admin console). Built on the shared kx components; only what they do not have is here. */
+.restore { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.restore .kx-card-body { grid-template-columns: minmax(0, 1fr); }
+.restore-meta { margin: 0.4rem 0; color: var(--kx-muted, #52606d); font-size: 0.9rem; }
+.restore-table { margin: 0.75rem 0; }
+.restore-table th, .restore-table td { text-align: start; }
+.restore-progress { display: grid; gap: 0.4rem; margin: 0.75rem 0; }
+.restore-progress progress { width: 100%; height: 0.9rem; accent-color: var(--kx-violet, #6d28d9); }
+.restore-findings { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+.restore-findings summary { cursor: pointer; font-weight: 600; }
+.restore-list { margin: 0.25rem 0 0.5rem; padding-inline-start: 1.25rem; }
+/* A file input is as wide as its button and file name; on a phone it must shrink instead of pushing the page wider. */
+.restore .kx-field { min-width: 0; }
+.restore .kx-field input[type="file"] { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.restore .kx-table-wrap, .restore .restore-findings { min-width: 0; overflow-wrap: anywhere; }
