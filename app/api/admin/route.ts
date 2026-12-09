@@ -10,6 +10,7 @@ import {tableName,provisionSchool,SCHOOL_TABLES} from '../../../lib/school-tenan
 import {parentPhone} from '../../../lib/parent-view';
 import {validSaudiLocation} from '../../../lib/saudi-locations';
 import {SCHOOL_STAGES} from '../../../lib/school-stages';
+import {newSchoolCode} from '../../../lib/school-code';
 export const dynamic='force-dynamic';
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 const id=z.string().regex(/^(?:default|[a-f0-9]{12})$/);
@@ -66,15 +67,18 @@ export async function POST(req:Request){
    return json({ok:true,relogin:true});
   }
   if(body.op==='create-school'){
-   const v=z.object({name:schoolName,code:schoolCode,region:z.string(),city:z.string(),stage:schoolStage.default('general')}).parse(data);
+   // The code is made by the system unless one is sent (an older client, or a script that wants a particular code).
+   const v=z.object({name:schoolName,code:z.preprocess(x=>x===''||x===null?undefined:x,schoolCode.optional()),region:z.string(),city:z.string(),stage:schoolStage.default('general')}).parse(data);
    if(!validSaudiLocation(v.region,v.city))return json({error:'اختر منطقة ومدينة سعوديتين صحيحتين'},400);
-   if(await db.prepare('SELECT id FROM khotwa_schools WHERE code=?').bind(v.code).first())return json({error:'رمز المدرسة مستخدم'},409);
+   const codeTaken=async(code:string)=>!!await db.prepare('SELECT id FROM khotwa_schools WHERE code=?').bind(code).first();
+   if(v.code&&await codeTaken(v.code))return json({error:'رمز المدرسة مستخدم'},409);
+   const code=v.code||await newSchoolCode(codeTaken);
    const schoolId=crypto.randomUUID().replace(/-/g,'').slice(0,12);
    await provisionSchool(db,schoolId);
-   await db.prepare('INSERT INTO khotwa_schools(id,code,name,region,city,stage,active,created_at) VALUES(?,?,?,?,?,?,1,?)').bind(schoolId,v.code,v.name,v.region,v.city,v.stage,now).run();
+   await db.prepare('INSERT INTO khotwa_schools(id,code,name,region,city,stage,active,created_at) VALUES(?,?,?,?,?,?,1,?)').bind(schoolId,code,v.name,v.region,v.city,v.stage,now).run();
    // Each school has its own settings, even before the deputy logs in.
    await db.prepare(`INSERT INTO "${tableName(schoolId,'settings')}"(id,value) VALUES('school',?)`).bind(v.name).run();
-   return json({ok:true,schoolId});
+   return json({ok:true,schoolId,code});
   }
   if(body.op==='edit-school'){
    const v=z.object({id,name:schoolName,code:schoolCode,active:z.boolean(),region:z.string(),city:z.string(),stage:schoolStage.default('general')}).parse(data);

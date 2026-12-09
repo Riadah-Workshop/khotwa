@@ -95,7 +95,10 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
       const r = await fetch('/api/admin', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op, data})});
       const v = await r.json();
       if (!r.ok) throw new Error(v.error || 'Save failed');
-      setMessage(v.invitationStatus === 'failed'
+      const createdCode = op === 'create-school' ? (v as {code?: unknown}).code : undefined;
+      setMessage(typeof createdCode === 'string'
+        ? t(`تم إنشاء المدرسة. رمزها: ${createdCode}`, `School created. Its code is ${createdCode}`)
+        : v.invitationStatus === 'failed'
         ? t('تم حفظ الحساب لكن إرسال البريد فشل: ', 'Account saved but email failed: ') + (errorCodes[v.invitationErrorCode]?.[en ? 1 : 0] || v.invitationErrorCode || 'Unknown')
         : v.invitationStatus === 'smtp_accepted'
           ? t('قبل Hostinger إرسال الدعوة؛ لم يُؤكد التسليم. تابع التفعيل أدناه.', 'Hostinger accepted the email. Delivery is not confirmed; track activation below.')
@@ -143,10 +146,10 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   const cityName = (region: string, city: string) => saudiCity(region, city)?.[side] || '—';
   const roleName = (role: string) => (role === 'manager' ? t('مدير المدرسة', 'School Manager') : t('وكيل شؤون الطلاب', 'Student Affairs Agent'));
 
-  function schoolFields(value: SchoolDraft, change: (next: SchoolDraft) => void, extra?: ReactNode, placeholder?: string) {
+  function schoolFields(value: SchoolDraft, change: (next: SchoolDraft) => void, extra?: ReactNode, placeholder?: string, withCode = true) {
     return <div className="kx-form-grid">
       <label className="kx-field">{t('اسم المدرسة', 'School name')}<input className="kx-input" required minLength={3} maxLength={180} value={value.name} onChange={e => change({...value, name: e.target.value})}/></label>
-      <label className="kx-field">{t('رمز المدرسة', 'School code')}<input className="kx-input" required dir="ltr" maxLength={25} pattern="[A-Za-z0-9-]{2,25}" placeholder={placeholder} value={value.code} onChange={e => change({...value, code: e.target.value.toUpperCase()})}/></label>
+      {withCode && <label className="kx-field">{t('رمز المدرسة', 'School code')}<input className="kx-input" required dir="ltr" maxLength={25} pattern="[A-Za-z0-9-]{2,25}" placeholder={placeholder} value={value.code} onChange={e => change({...value, code: e.target.value.toUpperCase()})}/></label>}
       <label className="kx-field">{t('المنطقة', 'Province')}<select className="kx-select" required value={value.region} onChange={e => change({...value, region: e.target.value, city: ''})}><option value="">{t('اختر المنطقة', 'Select province')}</option>{SAUDI_REGIONS.map(r => <option key={r.id} value={r.id}>{r[side]}</option>)}</select></label>
       <label className="kx-field">{t('المدينة', 'City')}<select className="kx-select" required value={value.city} onChange={e => change({...value, city: e.target.value})}><option value="">{t('اختر المدينة', 'Select city')}</option>{saudiRegion(value.region)?.cities.map(c => <option key={c.id} value={c.id}>{c[side]}</option>)}</select></label>
       <label className="kx-field">{t('المرحلة الدراسية', 'School stage')}<select className="kx-select" required value={value.stage || 'general'} onChange={e => change({...value, stage: e.target.value})}>{SCHOOL_STAGES.map(stage => <option key={stage.id} value={stage.id}>{stage[side]}</option>)}</select></label>
@@ -264,9 +267,9 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
               </div>
             </article>)}</div>}
         </Card>
-        <Card tourId="admin-create-school" tone="green" icon={<Plus size={18}/>} title={t('إنشاء مدرسة', 'Create school')} description={t('رمز المدرسة يُستخدم في الدخول والتقارير؛ اختر رمزاً قصيراً لا يتكرر.', 'The code is used for sign-in and reports; choose a short, unique one.')}>
+        <Card tourId="admin-create-school" tone="green" icon={<Plus size={18}/>} title={t('إنشاء مدرسة', 'Create school')} description={t('يُنشأ رمز المدرسة تلقائيًا ويظهر لك بعد الإنشاء؛ يمكنك تعديله لاحقًا من بطاقة المدرسة.', 'The school code is made automatically and shown after you create the school; you can change it later on the school card.')}>
           <form className="kx-grid" onSubmit={e => { e.preventDefault(); save('create-school', school).then(ok => { if (ok) setSchool(emptySchool); }); }}>
-            {schoolFields(school, setSchool, undefined, 'SCH-001')}
+            {schoolFields(school, setSchool, undefined, undefined, false)}
             <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="green" disabled={busy}><Plus size={18}/>{t('إنشاء مدرسة', 'Create school')}</button></div>
           </form>
         </Card>
