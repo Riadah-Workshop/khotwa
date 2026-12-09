@@ -48,3 +48,14 @@ export function triggerLabel(label: string, current: string, waiting: number, wa
   const base = current ? `${label}: ${current}` : label;
   return waiting > 0 ? `${base}. ${waitingWord}: ${badgeText(waiting)}` : base;
 }
+
+/**
+ * What the closed button of a multi-select says: nothing chosen → the empty text; one or two → their names;
+ * more → how many (so the button never grows wider than a row).
+ */
+export function multiSummary(labels: readonly string[], emptyText: string, countWord: string, separator = ', '): string {
+  const names = labels.map((label) => label.trim()).filter(Boolean);
+  if (!names.length) return emptyText;
+  if (names.length <= 2) return names.join(separator);
+  return `${names.length} ${countWord}`;
+}

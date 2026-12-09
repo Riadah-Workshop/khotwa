@@ -25,7 +25,7 @@ export default function NotificationsTab({students, language = 'ar', readOnly = 
   ];
   return <div className="kx-scope ibx" data-accent="teal" dir={language === 'en' ? 'ltr' : 'rtl'} lang={language}>
     {readOnly && !mainAdmin && <Notice tone="slate" icon={<Bell size={18}/>}>{t('حسابك للمشاهدة فقط: يمكنك قراءة الإشعارات دون إرسالها.', 'Your account is view-only: you can read notifications but not send them.')}</Notice>}
-    {items.length > 1 && <Tabs idPrefix="ntf" label={t('أقسام الإشعارات', 'Notification sections')} value={section} onChange={(id) => setSection(id as 'send' | 'inbox')} rtl={language !== 'en'} items={items}/>}
+    {items.length > 1 && <Tabs menu idPrefix="ntf" label={t('أقسام الإشعارات', 'Notification sections')} value={section} onChange={(id) => setSection(id as 'send' | 'inbox')} rtl={language !== 'en'} items={items}/>}
     {/* The writing page stays mounted while the inbox is open, so a half-written notice is not lost. */}
     {canSend && <div role={items.length > 1 ? 'tabpanel' : undefined} id="ntf-panel-send" aria-labelledby={items.length > 1 ? 'ntf-tab-send' : undefined} hidden={items.length > 1 && section !== 'send'}><StudentComposer students={students} language={language}/></div>}
     {hasInbox && <TabPanel idPrefix="ntf" id="inbox" active={section === 'inbox' || (items.length === 1 && !canSend)}>

@@ -19,9 +19,12 @@ export type ChoiceExtra = {label: string; icon?: ReactNode; onSelect: () => void
  * - The chosen row is marked (aria-checked); a count on a row (things waiting) is also on the closed button when it is in another row.
  * - The list is drawn into <body> so a card with overflow:hidden cannot cut it off; it closes on scroll, resize or an outside press.
  */
-export function ChoiceMenu({label, value, choices, onChange, extras, extrasLabel, waitingWord = 'Waiting', placeholder, className, tourId, disabled}: {
+/** Several rows can be on at once (grades, classes): the list stays open while rows are switched, and the button says what is on. */
+export type MultiChoice = {selected: string[]; onToggle: (id: string) => void; summary: string; onClear?: () => void; clearLabel?: string};
+
+export function ChoiceMenu({label, value, choices, onChange, extras, extrasLabel, waitingWord = 'Waiting', placeholder, className, tourId, disabled, multi, showWaiting = true}: {
   label: string; value: string; choices: Choice[]; onChange: (id: string) => void;
-  extras?: ChoiceExtra[]; extrasLabel?: string; waitingWord?: string; placeholder?: string; className?: string; tourId?: string; disabled?: boolean;
+  extras?: ChoiceExtra[]; extrasLabel?: string; waitingWord?: string; placeholder?: string; className?: string; tourId?: string; disabled?: boolean; multi?: MultiChoice; showWaiting?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -29,8 +32,8 @@ export function ChoiceMenu({label, value, choices, onChange, extras, extrasLabel
   const typed = useRef({text: '', at: 0});
   const id = useId();
   const extraRows = extras || [];
-  const current = triggerText(choices, value, placeholder);
-  const waiting = waitingElsewhere(choices, value);
+  const current = multi ? multi.summary : triggerText(choices, value, placeholder);
+  const waiting = multi || !showWaiting ? 0 : waitingElsewhere(choices, value);
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false);
@@ -88,7 +91,11 @@ export function ChoiceMenu({label, value, choices, onChange, extras, extrasLabel
     const el = trigger.current;
     if (el && el.isConnected && (!document.activeElement || document.activeElement === document.body)) el.focus();
   });
-  const pick = (choice: Choice) => { if (choice.disabled) return; close(false); if (choice.id !== value) onChange(choice.id); settle(); };
+  const pick = (choice: Choice) => {
+    if (choice.disabled) return;
+    if (multi) { multi.onToggle(choice.id); return; }
+    close(false); if (choice.id !== value) onChange(choice.id); settle();
+  };
   const act = (extra: ChoiceExtra) => { if (extra.disabled) return; close(false); extra.onSelect(); settle(); };
   const onTriggerKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); }
@@ -123,15 +130,16 @@ export function ChoiceMenu({label, value, choices, onChange, extras, extrasLabel
     </button>
     {open && createPortal(<div ref={panel} id={id} className="am-menu cm-menu" role="menu" aria-label={label} style={{visibility: 'hidden'}} onKeyDown={onPanelKey}>
       {choices.map((choice) => {
-        const checked = choice.id === value;
+        const checked = multi ? multi.selected.includes(choice.id) : choice.id === value;
         const badge = badgeText(choice.count);
         return <div key={choice.id} className="am-row">
-          <button type="button" role="menuitemradio" aria-checked={checked} tabIndex={-1} className="am-item cm-item" disabled={choice.disabled} onClick={() => pick(choice)}>
+          <button type="button" role={multi ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={checked} tabIndex={-1} className="am-item cm-item" disabled={choice.disabled} onClick={() => pick(choice)}>
             {choice.icon}<span>{choice.label}</span>{badge && <b className="cm-badge" aria-label={String(choice.count)}>{badge}</b>}
             <svg className="cm-check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
         </div>;
       })}
+      {multi?.onClear && multi.selected.length > 0 && <><div className="am-sep" role="separator"/><div className="am-row"><button type="button" role="menuitem" tabIndex={-1} className="am-item cm-extra" onClick={() => multi.onClear?.()}><span>{multi.clearLabel}</span></button></div></>}
       {extraRows.length > 0 && <div className="am-sep" role="separator"/>}
       {extraRows.length > 0 && extrasLabel && <div className="cm-caption" aria-hidden="true">{extrasLabel}</div>}
       {extraRows.map((extra, index) => <div key={'x' + index} className="am-row">

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
 import {ArrowLeft, Check, X} from 'lucide-react';
+import {ChoiceMenu} from './choice-menu';
 
 export type Tone = 'green' | 'teal' | 'blue' | 'violet' | 'amber' | 'red' | 'slate';
 
@@ -58,7 +59,15 @@ export type TabItem = {id: string; label: string; icon?: ReactNode; tone?: Tone;
  * between tabs (reversed in right-to-left layouts), Home and End jump to the ends.
  * The panel that goes with a tab must have id `${idPrefix}-panel-${tab.id}`.
  */
-export function Tabs({items, value, onChange, label, idPrefix, rtl, tourId}: {items: TabItem[]; value: string; onChange: (id: string) => void; label: string; idPrefix: string; rtl?: boolean; tourId?: string}) {
+/**
+ * `menu` shows the sections as one drop-down (what is chosen now, the rest hidden until pressed) instead of a row of tabs.
+ * The panels then are plain regions named by the hidden labels below, since there is no tab list any more.
+ */
+export function Tabs({items, value, onChange, label, idPrefix, rtl, tourId, menu}: {items: TabItem[]; value: string; onChange: (id: string) => void; label: string; idPrefix: string; rtl?: boolean; tourId?: string; menu?: boolean}) {
+  if (menu) return <div className="kx-tabs-menu kx-no-print" data-tour={tourId}>
+    <ChoiceMenu label={label} value={value} waitingWord={rtl ? 'بانتظارك' : 'Waiting'} choices={items.map((item) => ({id: item.id, label: item.label, icon: item.icon, count: item.badge}))} onChange={onChange}/>
+    {items.map((item) => <span key={item.id} id={`${idPrefix}-tab-${item.id}`} hidden>{item.label}</span>)}
+  </div>;
   function onKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = -1;
     if (event.key === 'ArrowRight') next = index + (rtl ? -1 : 1);
@@ -77,8 +86,8 @@ export function Tabs({items, value, onChange, label, idPrefix, rtl, tourId}: {it
   </div>;
 }
 
-export function TabPanel({idPrefix, id, active, children}: {idPrefix: string; id: string; active: boolean; children: ReactNode}) {
-  return <div role="tabpanel" id={`${idPrefix}-panel-${id}`} aria-labelledby={`${idPrefix}-tab-${id}`} hidden={!active} className="kx-grid">{active ? children : null}</div>;
+export function TabPanel({idPrefix, id, active, children, menu}: {idPrefix: string; id: string; active: boolean; children: ReactNode; menu?: boolean}) {
+  return <div role={menu ? 'region' : 'tabpanel'} id={`${idPrefix}-panel-${id}`} aria-labelledby={`${idPrefix}-tab-${id}`} hidden={!active} className="kx-grid">{active ? children : null}</div>;
 }
 
 /**

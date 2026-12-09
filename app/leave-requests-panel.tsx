@@ -80,7 +80,7 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
       {readOnly && <Notice tone="slate" icon={<DoorOpen size={18}/>}>{t('حسابك للمشاهدة فقط: يمكنك قراءة الطلبات دون الرد عليها.', 'Your account is view-only: you can read the requests but not answer them.')}</Notice>}
       {(error || loadError) && <Notice tone="red" icon={<X size={18}/>} role="alert">{error || loadError}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
-      <Tabs idPrefix="leave" label={t('تصفية الطلبات', 'Filter the requests')} value={filter} onChange={(id) => setFilter(id as Filter)} rtl={language !== 'en'} items={items}/>
+      <Tabs menu idPrefix="leave" label={t('تصفية الطلبات', 'Filter the requests')} value={filter} onChange={(id) => setFilter(id as Filter)} rtl={language !== 'en'} items={items}/>
       {requests.length
         ? <div className="kx-table-wrap"><table className="kx-table"><thead><tr>
           <th>{t('الطالب', 'Student')}</th><th>{t('تاريخ الاستئذان', 'Leave date')}</th><th>{t('السبب', 'Reason')}</th><th>{t('الحالة', 'Status')}</th><th>{t('الرد', 'Answer')}</th>

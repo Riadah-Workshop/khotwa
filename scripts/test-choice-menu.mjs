@@ -45,6 +45,16 @@ const eq = (actual, expected, message) => { checks++; assert.equal(actual, expec
   eq(m.triggerLabel('الأقسام', '', 0, 'بانتظارك'), 'الأقسام', 'without a current text only the purpose is said');
 }
 
+// --- the multi-select's closed button ----------------------------------------------------------------------------------
+{
+  eq(m.multiSummary([], 'كل المدرسة', 'صفوف', '، '), 'كل المدرسة', 'nothing chosen says the empty text');
+  eq(m.multiSummary(['الرابع'], 'كل المدرسة', 'صفوف', '، '), 'الرابع', 'one name');
+  eq(m.multiSummary(['الرابع', 'الخامس'], 'كل المدرسة', 'صفوف', '، '), 'الرابع، الخامس', 'two names joined with the language separator');
+  eq(m.multiSummary(['الرابع', 'الخامس', 'السادس'], 'كل المدرسة', 'صفوف', '، '), '3 صفوف', 'three or more say how many');
+  eq(m.multiSummary(['A', 'B'], 'All', 'grades'), 'A, B', 'English default separator');
+  eq(m.multiSummary(['  ', 'A'], 'All', 'grades'), 'A', 'blank names are ignored');
+}
+
 // --- typed letters ---------------------------------------------------------------------------------------------------
 {
   const labels = ['Absence', 'Attendance', 'Reports', 'Admission'];
@@ -85,13 +95,17 @@ const eq = (actual, expected, message) => { checks++; assert.equal(actual, expec
   const src = fs.readFileSync('app/ui/choice-menu.tsx', 'utf8');
   for (const [what, pattern] of [
     ['opens a menu', /aria-haspopup="menu"/], ['says if it is open', /aria-expanded=\{open\}/], ['names the button', /aria-label=\{triggerLabel\(/],
-    ['rows are radio items', /role="menuitemradio"/], ['the chosen row is marked', /aria-checked=\{checked\}/], ['action rows are menu items', /role="menuitem"/],
+    ['rows are radio items (one choice) or checkboxes (several)', /'menuitemradio'/], ['the chosen row is marked', /aria-checked=\{checked\}/], ['action rows are menu items', /role="menuitem"/],
     ['Escape closes and returns focus', /event\.key === 'Escape'[\s\S]*close\(true\)/], ['arrows, Home and End move', /\['ArrowDown', 'ArrowUp', 'Home', 'End'\]/],
     ['typed letters jump', /typeAheadIndex\(/], ['an outside press closes', /pointerdown/], ['drawn into the body', /createPortal\(/],
     ['takes the page direction', /setAttribute\('dir', direction\)/], ['the chosen row gets focus on open', /aria-checked'\) === 'true'/],
     ['a disabled row cannot be picked', /if \(choice\.disabled\) return/],
   ]) { checks++; assert.ok(pattern.test(src), `choice-menu.tsx lost: ${what}`); }
   const css = fs.readFileSync('app/ui/choice-menu.css', 'utf8');
+  for (const [what, pattern] of [
+    ['multi rows are checkboxes', /role=\{multi \? 'menuitemcheckbox' : 'menuitemradio'\}/], ['a multi-select stays open while rows are switched', /if \(multi\) \{ multi\.onToggle\(choice\.id\); return; \}/],
+    ['a multi-select can be cleared', /multi\.onClear/], ['the closed button can skip the waiting count', /showWaiting/],
+  ]) { checks++; assert.ok(pattern.test(src), `choice-menu.tsx lost: ${what}`); }
   ok(/prefers-reduced-motion/.test(css), 'motion stops under reduced motion');
   ok(/:focus-visible/.test(css), 'a keyboard focus ring is drawn');
   ok(/min-block-size:44px/.test(css), 'the button is at least 44px tall');
@@ -111,4 +125,21 @@ const eq = (actual, expected, message) => { checks++; assert.equal(actual, expec
   ok(hub.includes('data-tour="agent-categories"'), 'the tour still finds the areas');
 }
 
-console.log(`ok: choice dropdown (${checks} checks: closed text, counts, typed letters, colours, keyboard and screen reader, and where it is used)`);
+// --- F-2: the report options, filters and long sentences ---------------------------------------------------------------
+{
+  const read = (file) => fs.readFileSync(file, 'utf8');
+  const report = read('app/attendance-report-panel.tsx');
+  ok(!/className="arp-segments/.test(report) && !/aria-pressed=/.test(report), 'the report has no row of toggle buttons left (the chips that remain are the removable chosen students)');
+  ok((report.match(/<ChoiceMenu /g) || []).length >= 6, 'period kind, kind of report, grades, classes, comparison kind and compared classes are drop-downs');
+  ok(/MAX_COMPARED_CLASSES && !comparedClasses\.includes\(key\)/.test(report), 'the limit of four compared classes is kept: the fifth row is disabled');
+  ok(/<Tabs menu /.test(report) && !/<TabPanel idPrefix/.test(report), 'the report sections are a drop-down and their panels are regions');
+  const kx = read('app/ui/kx.tsx');
+  ok(/role=\{menu \? 'region' : 'tabpanel'\}/.test(kx) && /id=\{`\$\{idPrefix\}-tab-\$\{item\.id\}`\} hidden/.test(kx), 'in drop-down mode the panels are named by the hidden section labels');
+  for (const [file, what] of [['app/messages-panel.tsx', 'message states'], ['app/period-report-panel.tsx', 'report period'], ['app/harvest-panel.tsx', 'harvest period'], ['app/repeated-absence-panel.tsx', 'kind of absence'], ['app/repeated-cases-panel.tsx', 'case types']]) ok(/<ChoiceMenu /.test(read(file)), `${what} is a drop-down`);
+  ok(/<Tabs menu idPrefix="leave"/.test(read('app/leave-requests-panel.tsx')) && /<Tabs menu idPrefix="ntf"/.test(read('app/inbox/notifications-tab.tsx')), 'the leave filter and the notification sections are drop-downs');
+  for (const file of ['app/repeated-absence-panel.tsx', 'app/period-report-panel.tsx', 'app/attendance-panel.tsx']) ok(/<InfoNote /.test(read(file)), `${file}: its long sentence is behind «شرح»`);
+  const note = read('app/ui/info-note.tsx');
+  ok(/<details /.test(note) && /<summary>/.test(note), 'the note is a native details element, so it needs no script');
+}
+
+console.log(`ok: choice dropdown (${checks} checks: closed text, counts, multi-select text, typed letters, colours, keyboard and screen reader, and where it is used)`);
