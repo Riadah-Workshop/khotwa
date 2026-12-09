@@ -2066,4 +2066,6 @@ Object.assign(UI_EN,{
  'الورقة':'Sheet',
  'تحديث جوال ولي الأمر للطلاب الموجودين (لا يتغير الاسم ولا الصف ولا الملاحظات)':'Update the guardian mobile of students already in the directory (name, grade and notes never change)',
  'الطلاب الذين سيُضافون حسب الصف والفصل:':'Students to be added, by grade and class:',
+ 'تقارير الحضور والغياب':'Attendance and absence reports',
+ 'مسؤولو الغياب':'Absence officers',
 });

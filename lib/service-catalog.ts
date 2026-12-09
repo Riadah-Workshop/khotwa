@@ -15,6 +15,7 @@ export const SERVICE_CATALOG=[
  {id:'file-cards',label:'ملصقات ملفات الطلاب',keywords:'اسم مدرسة طباعة ستيكر'},
  {id:'barcodes',label:'بطاقات الباركود',keywords:'كود بطاقة حضور طباعة'},
  {id:'attendance',label:'الحضور والغياب',keywords:'حصر غائبون تأخر رصد مسح باركود إشعار'},
+ {id:'attendance-reports',label:'تقارير الحضور والغياب',keywords:'تقرير إحصاءات رسوم بيانية مقارنة أسبوع شهر فصل دراسي عام نسبة الغياب الحضور مختصر تفصيلي attendance report statistics chart compare term year'},
  {id:'class-late',label:'التأخر عن دخول الحصة',keywords:'إذن دخول حصص طباعة'},
  {id:'repeated-absence',label:'متكررو الغياب',keywords:'تكرار غائب متابعة'},
  {id:'absence-officers',label:'مسؤولو الغياب',keywords:'مسؤول غياب صلاحية حساب تسجيل الغياب نور تقرير نور absence officer permission account noor'},
