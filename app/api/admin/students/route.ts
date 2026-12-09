@@ -226,6 +226,8 @@ export async function POST(req: Request) {
         const statement = deleteSql(link, c.name);
         statements.push(db.prepare(statement.sql).bind(...Array<string>(statement.binds).fill(list)));
       }
+      // A parent's leave requests for a deleted student go with him (docs/LEAVE-REQUESTS.md). This stays before the two statements the result below counts from the end.
+      statements.push(db.prepare('DELETE FROM khotwa_leave_requests WHERE school_id = ? AND student_id IN (SELECT value FROM json_each(?))').bind(c.schoolId, list));
       statements.push(db.prepare(`DELETE FROM ${c.name('students')} WHERE id IN (SELECT value FROM json_each(?))`).bind(list));
       statements.push(db.prepare('DELETE FROM khotwa_student_origins WHERE school_id = ? AND student_id IN (SELECT value FROM json_each(?))').bind(c.schoolId, list));
       let results: D1Result[];
