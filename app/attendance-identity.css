@@ -1,0 +1,60 @@
+/*
+ * The attendance page in the Khotwa look: a meter for the class, compact student cards in a wider grid, state shown by an
+ * accent edge, an initial and a word (never by colour alone), and pills for the counts. Screen only; printing is untouched.
+ * It only restyles what the panel already renders, and every rule is scoped under .attendance-panel so nothing else moves.
+ */
+@media screen{
+ .am{--am-present:#25a789;--am-late:#5c78bd;--am-absent:#dc7786;display:grid;gap:10px;margin:14px 0 6px;padding:14px 18px 12px;border-radius:18px;background:#fff;border:1px solid #e1e8e5;box-shadow:0 1px 2px rgba(23,51,43,.05),0 8px 22px rgba(23,51,43,.06)}
+ .am-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+ .am-title{color:#4f6159;font-weight:700;font-size:calc(14px * var(--workspace-font-scale,1))}
+ .am-share{color:#06402c;font-size:calc(30px * var(--workspace-font-scale,1));line-height:1.2;font-weight:800}
+ .am-full{display:inline-flex;gap:6px;align-items:center;margin-inline-start:auto;padding:3px 12px;border-radius:999px;background:#f6ecd2;color:#6b4e0a;font-weight:700;font-size:calc(13px * var(--workspace-font-scale,1))}
+ .am-bar{display:flex;gap:2px;block-size:12px;border-radius:999px;overflow:hidden;background:#e8eeeb}
+ .am-seg{display:block;min-inline-size:6px;transition:flex-grow .35s cubic-bezier(.2,.7,.2,1)}
+ .am-ontime{background:var(--am-present)}.am-late{background:var(--am-late)}.am-absent{background:var(--am-absent)}
+ .am-legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:calc(13.5px * var(--workspace-font-scale,1));color:#17332b}
+ .am-legend li{display:inline-flex;gap:8px;align-items:center}
+ .am-legend b{font-weight:800}
+ .am-key{display:inline-block;inline-size:11px;block-size:11px;flex:none}
+ .am-key.am-ontime{border-radius:50%}.am-key.am-late{border-radius:3px}.am-key.am-absent{clip-path:polygon(50% 0,100% 100%,0 100%)}
+
+ /* The counts as pills. */
+ .app-shell .attendance-panel .attendance-summary{gap:8px 10px;padding:10px 0}
+ .app-shell .attendance-panel .attendance-summary>span{display:inline-flex;gap:6px;align-items:baseline;padding:5px 14px;border-radius:999px;background:#f1f6f3;color:#17332b;border:1px solid #e1e8e5}
+ .app-shell .attendance-panel .attendance-summary>span b{margin:0;font-size:calc(19px * var(--workspace-font-scale,1))}
+ .app-shell .attendance-panel .attendance-summary .present-text{background:#e5f4ec;border-color:#bfe3d1;color:#0c5a43}
+ .app-shell .attendance-panel .attendance-summary .late-text{background:#e5eefb;border-color:#bcd2f1;color:#1c4a8c}
+ .app-shell .attendance-panel .attendance-summary .absent-text{background:#fde8e8;border-color:#f5bcbc;color:#9b1c1c}
+ .app-shell .attendance-panel .attendance-summary .draft-indicator{background:#fdf0d8;border-color:#f3d79b;color:#7a4800;font-weight:700}
+
+ /* Student cards: a row (initial, name, state) instead of a tall block, so a class fits on one screen. */
+ .app-shell .attendance-panel .student-card-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr));gap:12px}
+ .app-shell .attendance-panel .attendance-student{position:relative;background:#fff;border:1.5px solid #e1e8e5;border-radius:16px;box-shadow:0 1px 2px rgba(23,51,43,.05);transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease}
+ .app-shell .attendance-panel .attendance-student::before{content:"";position:absolute;inset-block:10px;inset-inline-start:0;inline-size:5px;border-radius:0 5px 5px 0;background:#25a789}
+ [dir=rtl] .app-shell .attendance-panel .attendance-student::before{border-radius:5px 0 0 5px}
+ .app-shell .attendance-panel .attendance-student.is-late{background:#f6f9fe;border-color:#bcd2f1}
+ .app-shell .attendance-panel .attendance-student.is-late::before{background:#5c78bd}
+ .app-shell .attendance-panel .attendance-student.is-absent{background:#fff6f6;border-color:#f5bcbc}
+ .app-shell .attendance-panel .attendance-student.is-absent::before{background:#dc7786}
+ .app-shell .attendance-panel .attendance-student:hover{box-shadow:0 8px 20px rgba(23,51,43,.10)}
+ .app-shell .attendance-panel .attendance-student:focus-within{outline:3px solid #1d6fd6;outline-offset:2px}
+ .app-shell .attendance-panel .attendance-student-toggle{flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;min-height:68px;padding:10px 16px;text-align:start;position:relative}
+ .app-shell .attendance-panel .attendance-student-toggle:focus-visible{outline:3px solid #1d6fd6;outline-offset:-3px;border-radius:14px}
+ .app-shell .attendance-panel .attendance-avatar{inline-size:42px;block-size:42px;flex:none;font-size:calc(17px * var(--workspace-font-scale,1));background:#e5f4ec;color:#0c5a43}
+ .app-shell .attendance-panel .is-late .attendance-avatar{background:#e5eefb;color:#1c4a8c}
+ .app-shell .attendance-panel .is-absent .attendance-avatar{background:#fde8e8;color:#9b1c1c}
+ .app-shell .attendance-panel .attendance-student-toggle b{flex:1;min-inline-size:0;font-size:calc(15px * var(--workspace-font-scale,1));line-height:1.6;font-weight:700;color:#17332b;text-align:start}
+ .app-shell .attendance-panel .attendance-status{flex:none;flex-direction:column;align-items:flex-end;gap:0;font-size:calc(12.5px * var(--workspace-font-scale,1));font-weight:700;line-height:1.5;color:#0c5a43;text-align:end}
+ .app-shell .attendance-panel .is-late .attendance-status{color:#1c4a8c}
+ .app-shell .attendance-panel .is-absent .attendance-status{color:#9b1c1c}
+ .app-shell .attendance-panel .attendance-status>span{font-size:calc(15px * var(--workspace-font-scale,1))}
+ .app-shell .attendance-panel .attendance-student input{inline-size:calc(100% - 28px);margin:0 14px 12px;padding:6px 10px;min-height:38px;border-radius:10px;background:#fff;border:1px solid #dfe7e3;font-size:calc(14px * var(--workspace-font-scale,1))}
+ .app-shell .attendance-panel .attendance-late-button{inline-size:calc(100% - 28px);margin:0 14px 10px;min-height:38px;border-radius:999px;font-weight:700}
+}
+@media screen and (max-width:520px){
+ .app-shell .attendance-panel .student-card-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .am{padding:12px 14px 10px}
+}
+@media (prefers-reduced-motion:reduce){.am-seg,.app-shell .attendance-panel .attendance-student{transition:none}}
+@media (forced-colors:active){.am,.app-shell .attendance-panel .attendance-student{border:1px solid CanvasText}.am-seg{forced-color-adjust:none}}
+@media print{.am{display:none}}

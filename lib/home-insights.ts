@@ -292,6 +292,11 @@ export function dayGoals(input: {day: string; board: readonly ClassState[]; leav
   return {goals, percent};
 }
 
+/** The share present (on time or late) of a class as a percent with one decimal; null for an empty class. */
+export function presentShare(total: number, absent: number): number | null {
+  return total > 0 ? Math.round(((total - absent) / total) * 1000) / 10 : null;
+}
+
 /** The change in a rate from the day before, in points. A tenth of a point or less is "steady". Fewer absences is better. */
 export type Move = {points: number | null; direction: 'better' | 'worse' | 'steady' | 'unknown'};
 export function absenceMove(days: readonly DayTotals[]): Move {
@@ -321,3 +326,27 @@ export function dayLine(input: {day: string; board: readonly ClassState[]; alert
   if (urgent) return language === 'ar' ? `${urgent} ${urgent === 1 ? 'أمر' : 'أمور'} تحتاج انتباهك، وتم حصر ${recorded} من ${total} فصلًا.` : `${urgent} ${urgent === 1 ? 'thing needs' : 'things need'} your attention, and ${recorded} of ${total} classes are recorded.`;
   return language === 'ar' ? `تم حصر ${recorded} من ${total} فصلًا حتى الآن.` : `${recorded} of ${total} classes recorded so far.`;
 }
+
+export type DayViewInput = {
+  students: readonly StudentLite[]; attendance: readonly RecordLite[]; rounds: readonly RoundLite[]; follows: readonly FollowLite[]; cases: readonly CaseLite[];
+  day: string; minutes: number; schoolStart: number; leave: number; messages: number; visitors: number;
+};
+
+/** Everything the home page and the landing strip say about today, worked out once from the same records. */
+export function dayView(input: DayViewInput) {
+  const board = classBoard(input.students, input.attendance, input.rounds, input.day);
+  const days = recentDays(input.attendance, input.rounds, input.day, 7);
+  const runs = currentAbsenceRuns(input.students, input.attendance, input.rounds, input.day).filter((r) => needsAction(r, input.follows));
+  const stale = staleCases(input.cases, input.day);
+  const alerts = buildAlerts({day: input.day, minutes: input.minutes, schoolStart: input.schoolStart, board, actionRuns: runs, staleOpenCases: stale, leavePending: input.leave, messages: input.messages, visitors: input.visitors});
+  const goals = dayGoals({day: input.day, board, leavePending: input.leave, actionRuns: runs.length, staleOpenCases: stale});
+  return {
+    board, days, runs, stale, alerts, goals,
+    today: dayTotals(input.attendance, input.rounds, input.day),
+    streak: recordingStreak(input.students, input.rounds, input.day),
+    move: absenceMove(days),
+    recorded: board.filter((c) => c.recorded).length,
+    enrolled: input.students.filter((s) => s.active).length,
+  };
+}
+export type DayView = ReturnType<typeof dayView>;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   isSchoolDay, addDays, riyadhClock, minutesOf, classesOf, dayTotals, recentDays, classBoard, recordingStreak,
-  currentAbsenceRuns, needsAction, staleCases, buildAlerts, dayGoals, absenceMove, greeting, dayLine,
+  currentAbsenceRuns, needsAction, staleCases, buildAlerts, dayGoals, absenceMove, greeting, dayLine, presentShare, dayView,
 } from '../lib/home-insights.ts';
 
 // Wed 2026-12-09 is "today". Fri 11 and Sat 12 are the weekend, Sun 6 .. Thu 10 are school days.
@@ -80,6 +80,8 @@ assert.equal(recordingStreak(students, rounds, TODAY), 0, 'Tuesday is missing a 
 round('2026-12-08', 'الخامس', 'أ', ['present', 'present']);
 assert.equal(recordingStreak(students, rounds, TODAY), 3);
 // Finish today: 4.
+// The draft of Fourth B is replaced by its finished round: one record per student per day, so the draft's marks go.
+for (let i = records.length - 1; i >= 0; i--) if (records[i].roundId === JSON.stringify(['2026-12-09', 'الرابع', 'ب'])) records.splice(i, 1);
 round('2026-12-09', 'الرابع', 'ب', ['present', 'present']);
 rounds.splice(rounds.findIndex((r) => r.id === JSON.stringify(['2026-12-09', 'الرابع', 'ب']) && !r.completed), 1);
 round('2026-12-09', 'الخامس', 'أ', ['present', 'present']);
@@ -195,4 +197,26 @@ assert.equal(dayLine({day: '2026-12-11', board: boardNow, alerts: fri}, 'en'), '
 assert.equal(dayLine({day: TODAY, board: [], alerts: calm}, 'ar'), 'أضف الطلاب لتبدأ متابعة الحضور.');
 assert.equal(dayLine({day: TODAY, board: boardNow, alerts: []}, 'ar'), 'تم حصر 1 من 3 فصلًا حتى الآن.');
 
-console.log('Home insights test passed: 93 checks (school days and Riyadh time, class board, daily totals and trend, recording streak, current absence runs, alerts and their order, daily goals, the move since yesterday, greeting).');
+// dayView gathers the same numbers for the home page and the landing strip: the two read one object, so they cannot disagree.
+const view = dayView({students, attendance: records, rounds, follows: [], cases, day: TODAY, minutes: 9 * 60, schoolStart: 435, leave: 3, messages: 0, visitors: 0});
+assert.deepEqual([view.recorded, view.enrolled, view.board.length], [3, 6, 3]);
+assert.deepEqual([view.today.recorded, view.today.absent, view.today.classes], [6, 1, 3]);
+assert.equal(view.days.length, 5, 'Thursday 3rd, then Sunday to Wednesday; the recorded Friday is not a school day');
+assert.deepEqual(view.runs.map((r) => [r.studentId, r.run]), [['a2', 4]]);
+assert.equal(view.stale, 2);
+assert.equal(view.streak, 4);
+assert.deepEqual(view.alerts.map((a) => a.id), ['absence-runs', 'leave', 'stale-cases']);
+assert.equal(view.goals.percent, 25, 'only the classes goal is done');
+assert.deepEqual(view.move, {points: 0, direction: 'steady'});
+const quiet = dayView({students, attendance: records, rounds, follows: [{studentId: 'a2', status: 'open', contactStatus: 'sent'}], cases: [], day: TODAY, minutes: 9 * 60, schoolStart: 435, leave: 0, messages: 0, visitors: 0});
+assert.deepEqual(quiet.alerts.map((a) => a.id), ['all-good'], 'contact has started, nothing waits');
+assert.equal(quiet.goals.percent, 100);
+
+// The share present in a class (the meter on the attendance page): late students are present, an empty class has no share.
+assert.equal(presentShare(18, 1), 94.4);
+assert.equal(presentShare(18, 0), 100);
+assert.equal(presentShare(18, 18), 0);
+assert.equal(presentShare(3, 1), 66.7);
+assert.equal(presentShare(0, 0), null);
+
+console.log('Home insights test passed: 109 checks (school days and Riyadh time, class board, daily totals and trend, recording streak, current absence runs, alerts and their order, daily goals, the move since yesterday, greeting).');
