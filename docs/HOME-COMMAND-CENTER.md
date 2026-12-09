@@ -4,7 +4,7 @@ The top of the home page of the Student Affairs agent. It answers three question
 *what needs me next*, and *am I on track*. The older shortcuts, counters, follow-up list and recent cases stay below it, unchanged.
 
 Rules and numbers: `lib/home-insights.ts` (pure, tested). Screen: `app/home-command.tsx`. Styles: `app/home-command.css`.
-Tests: `scripts/test-home-insights.mjs` (98 checks) and `scripts/test-home-contrast.mjs` (WCAG pairs). No migration, no new route:
+Tests: `scripts/test-home-insights.mjs` (114 checks) and `scripts/test-home-contrast.mjs` (WCAG pairs). No migration, no new route:
 everything is worked out in the page from the records it already loads.
 
 ## What is on the page
@@ -78,6 +78,17 @@ the stylesheet restyles what it already drew.
   six; one column on a phone. A card's state is told by its edge, its initial colour *and* its word.
 * Printing is untouched (the meter is screen only).
 
+## The bell in the top bar («التنبيهات والإشعارات»)
+
+`app/alert-bell.tsx`. A bell next to the language switch on every page, on a phone too. Its badge is the number of things waiting (the alerts of the day
+other than the positive note, plus one for unread notifications), its colour is the most serious level among them (`topSeverity`), and the level is also
+in its label for screen readers. It opens a panel with the same alert cards as «مركز اليوم» (each with a button to the work), the unread-notifications
+row (opens the notifications page) and a button into «مركز اليوم». Escape or a press outside closes it, and Escape puts focus back on the bell. An urgent
+level makes the bell swing now and then (not under reduced motion). On a phone the panel is a sheet under the top bar.
+
+The home page, the landing strip and the bell share one hook, `useDayView`, which ticks once a minute and calls `dayView`; the dashboard passes the
+records themselves (not copies), so the numbers are recomputed only when the data or the minute changes.
+
 ## What comes next (not in this change)
 
-The same look for the follow-up list and the students list; a notification centre; a phone bottom bar. Each is its own change.
+The same look for the follow-up list and the students list (both already clean in the agent shell). The phone already has its bottom bar. Each is its own change.

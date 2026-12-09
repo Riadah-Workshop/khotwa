@@ -182,6 +182,11 @@ export function staleCases(cases: readonly CaseLite[], today: string, days = 3):
 }
 
 export type Severity = 'urgent' | 'attention' | 'info' | 'good';
+/** The most serious level in a list ("good" when the list is empty). */
+export function topSeverity(levels: readonly Severity[]): Severity {
+  return levels.reduce<Severity>((top, level) => (SEVERITY_ORDER[level] < SEVERITY_ORDER[top] ? level : top), 'good');
+}
+
 export type Alert = {id: string; severity: Severity; count: number; title: Text; detail: Text; page: string; action: Text};
 export const SEVERITY_ORDER: Record<Severity, number> = {urgent: 0, attention: 1, info: 2, good: 3};
 export const SEVERITY_TEXT: Record<Severity, Text> = {

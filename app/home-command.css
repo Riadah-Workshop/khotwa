@@ -175,6 +175,36 @@
 @media (prefers-reduced-motion:reduce){.tp,.tp *,.tp::after{animation:none!important;transition:none!important}}
 @media print{.tp{display:none}}
 
+/* ---------- The bell in the top bar ---------- */
+.ab{position:relative;display:inline-grid}
+.ab-button{position:relative}
+.ab-badge{position:absolute;inset-block-start:-5px;inset-inline-end:-5px;min-inline-size:19px;block-size:19px;padding:0 5px;border-radius:999px;display:grid;place-items:center;font-size:11px;line-height:1;font-weight:800;color:#fff;background:#2563a8;border:2px solid #fff;box-sizing:content-box}
+.ab-button[data-level=urgent] .ab-badge{background:#c53030}
+.ab-button[data-level=attention] .ab-badge{background:#a95a05}
+.ab-button[data-level=urgent] svg{animation:hc-ring-bell 2.6s ease-in-out infinite;transform-origin:50% 0}
+.ab-panel{
+ --hc-size:var(--workspace-font-scale,1);--hc-green-900:#06402c;--hc-green-bg:#e5f4ec;--hc-green-ink:#0c5a43;--hc-muted:#4f6159;--hc-line:#e1e8e5;
+ position:absolute;z-index:60;inset-block-start:calc(100% + 10px);inset-inline-end:0;inline-size:min(94vw,420px);max-block-size:min(78vh,620px);overflow:auto;
+ display:grid;gap:12px;padding:14px;border-radius:20px;background:#fff;border:1px solid var(--hc-line);color:#17332b;text-align:start;
+ box-shadow:0 4px 8px rgba(23,51,43,.08),0 24px 60px rgba(23,51,43,.22);animation:hc-rise .22s cubic-bezier(.2,.7,.2,1) both;
+}
+.ab-panel header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ab-panel h2{margin:0;font-size:calc(17px * var(--hc-size));font-weight:800;color:var(--hc-green-900)}
+.ab-close{border:1px solid var(--hc-line);background:#fff;border-radius:10px;padding:5px 12px;min-block-size:36px;font:inherit;font-size:calc(13px * var(--hc-size));cursor:pointer;color:#17332b}
+.ab-close:hover{background:var(--hc-green-bg)}
+.ab-calm{display:flex;gap:8px;align-items:center;margin:0;padding:14px;border-radius:14px;background:var(--hc-green-bg);color:var(--hc-green-ink);font-weight:700}
+.ab-panel footer{display:flex;justify-content:flex-end}
+.ab-today{display:inline-flex;gap:6px;align-items:center;padding:8px 16px;min-block-size:40px;border-radius:999px;border:0;background:#0f6b4b;color:#fff;font:inherit;font-weight:700;font-size:calc(13.5px * var(--hc-size));cursor:pointer}
+.ab-today:hover{filter:brightness(1.1)}
+.ab :where(button):focus-visible{outline:3px solid #1d6fd6;outline-offset:3px}
+@media (max-width:760px){
+ .ab-panel{position:fixed;inset-inline:12px;inset-block-start:64px;inline-size:auto}
+ .app-shell .top-actions>.ab{display:inline-grid}
+}
+@keyframes hc-ring-bell{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(14deg)}82%{transform:rotate(-12deg)}88%{transform:rotate(8deg)}94%{transform:rotate(-4deg)}}
+@media (prefers-reduced-motion:reduce){.ab-panel,.ab-button svg{animation:none!important}}
+@media print{.ab{display:none}}
+
 @keyframes hc-rise{from{opacity:0;transform:translateY(12px)}}
 @keyframes hc-draw{from{stroke-dashoffset:var(--hc-circ)}}
 @keyframes hc-grow{from{inline-size:0}}
