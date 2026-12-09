@@ -2077,4 +2077,9 @@ Object.assign(UI_EN,{
  'شرح':'Info',
  'كيف أرصد؟':'How to record?',
  'نوع الغياب':'Kind of absence',
+ 'المدينة':'City',
+ 'المرحلة':'Stage',
+ 'غير محددة':'Not set',
+ 'تعديل الهوية متاح لمدير النظام.':'Only the system administrator can edit the school identity.',
+ 'اسم المدرسة ومدينتها ومرحلتها والمدير ووكيل شؤون الطلاب للعرض فقط، ويعدلها مدير النظام.':'The school name, city, stage, principal and Student Affairs deputy are read-only; the system administrator edits them.',
 });

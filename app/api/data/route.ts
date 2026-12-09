@@ -11,6 +11,7 @@ import {registrarName,registrarDisplay} from '../../../lib/registrar-name';
 import {batchCaseSchema,batchCaseGroupSql,batchCaseId,BATCH_CASE_GROUP_SIZE} from '../../../lib/batch-late';
 import {CASE_TYPES,caseExtraSchema,caseExtraError,summarizeExtra} from '../../../lib/case-fields';
 import {getDb} from '../../../db';
+import {SCHOOL_CITY_MAX,SCHOOL_STAGES,cleanCity} from '../../../lib/school-profile';
 import {students,cases,contacts,followups,settings,attendance,attendanceRounds,attendanceAudit,absenceFollowups,absenceEvents,caseRevisions,studentFamilies,deskClosures} from '../../../db/schema';
 import {getChatGPTUser} from '../../chatgpt-auth';
 import {eq,and,sql,inArray} from 'drizzle-orm';
@@ -104,8 +105,12 @@ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeri
  else if(body.op==='settings'){
   const access=await getKhotwaAccess();
   if(access?.role!=='main_admin')return json({error:'اسم المدرسة والمدير والوكيل يعدّلها مدير النظام فقط'},403);
-  const v=z.object({school:str.min(1).max(150),deputy:str.max(150),principal:str.max(150)}).parse(body.data);
-  await db.batch(Object.entries(v).map(([id,value])=>db.insert(settings).values({id,value}).onConflictDoUpdate({target:settings.id,set:{value}})) as any);
+  const v=z.object({school:str.min(1).max(150),deputy:str.max(150),principal:str.max(150),city:str.max(SCHOOL_CITY_MAX).optional(),stage:z.enum(['',...SCHOOL_STAGES]).optional()}).parse(body.data);
+  // City and stage are stored under their own keys (schoolCity, schoolStage); an older client that sends neither leaves them untouched.
+  const {city,stage,...identity}=v,rows:Record<string,string>={...identity};
+  if(city!==undefined)rows.schoolCity=cleanCity(city);
+  if(stage!==undefined)rows.schoolStage=stage;
+  await db.batch(Object.entries(rows).map(([id,value])=>db.insert(settings).values({id,value}).onConflictDoUpdate({target:settings.id,set:{value}})) as any);
   await env.DB!.prepare('UPDATE khotwa_schools SET name=? WHERE id=?').bind(v.school,access.schoolId).run();
  }
  else if(body.op==='restore'){
