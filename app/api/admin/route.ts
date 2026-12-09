@@ -11,6 +11,8 @@ import {parentPhone} from '../../../lib/parent-view';
 import {validSaudiLocation} from '../../../lib/saudi-locations';
 import {SCHOOL_STAGES} from '../../../lib/school-stages';
 import {newSchoolCode} from '../../../lib/school-code';
+import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
+import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 export const dynamic='force-dynamic';
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 const id=z.string().regex(/^(?:default|[a-f0-9]{12})$/);
@@ -35,6 +37,9 @@ export async function GET(){
    db.prepare('SELECT id,code,name,region,city,stage,active,created_at FROM khotwa_schools ORDER BY created_at').all<any>(),
    db.prepare("SELECT a.id,a.school_id,a.email,a.full_name,CASE WHEN EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) THEN 'manager' ELSE 'deputy' END AS role,a.active,a.created_at,a.activated_at,a.password_set_at,a.first_login_at,a.invited_at,a.invitation_status,a.invitation_error_code,a.email_accepted_at,a.email_delivered_at,(SELECT i.expires_at FROM khotwa_deputy_invites i WHERE i.account_id=a.id ORDER BY i.created_at DESC LIMIT 1) AS invitation_expires_at FROM khotwa_accounts a ORDER BY a.created_at DESC").all<any>(),
    adminCredentials(env)]);
+  // An absence officer is a school account with a row in its own mapping table; the admin console shows its role as such.
+  const officers=await absenceOfficerIds(db);
+  for(const account of accounts.results)if(officers.has(account.id))account.role='absence_officer';
   const data=[];
   for(const school of schools.results){
    const count=await db.prepare(`SELECT COUNT(*) AS count FROM "${tableName(school.id,'students')}"`).first<{count:number}>();
@@ -89,16 +94,22 @@ export async function POST(req:Request){
    await db.prepare(`INSERT INTO "${tableName(v.id,'settings')}"(id,value) VALUES('school',?) ON CONFLICT(id) DO UPDATE SET value=excluded.value`).bind(v.name).run();
    return json({ok:true});
   }
-  if(body.op==='create-deputy'||body.op==='create-manager'){
+  if(body.op==='create-deputy'||body.op==='create-manager'||body.op==='create-absence-officer'){
    const v=z.object({schoolId:id,fullName:z.string().trim().min(3).max(150),email}).parse(data);
    if(v.schoolId==='default')return json({error:'MAIN هو قسم بيانات سابق وليس مدرسة لإضافة حسابات جديدة'},400);
    const school=await db.prepare('SELECT id,name FROM khotwa_schools WHERE id=? AND active=1').bind(v.schoolId).first<{id:string;name:string}>();
    if(!school)return json({error:'اختر مدرسة فعالة'},400);
    if(v.email===(env.KHOTWA_ADMIN_EMAIL||'').toLowerCase())return json({error:'هذا البريد مخصص لمدير النظام'},409);
+   const officer=body.op==='create-absence-officer';
+   if(officer){
+    // An absence officer is not the school's signature name, so no setting is written; the number per school is limited.
+    const taken=(await db.prepare('SELECT COUNT(*) AS n FROM khotwa_absence_officer_accounts WHERE school_id=?').bind(v.schoolId).first<{n:number}>())?.n??0;
+    if(taken>=OFFICER_LIMITS.perSchool)return json({error:'بلغت المدرسة الحد الأعلى لمسؤولي الغياب'},409);
+   }
    const accountId=crypto.randomUUID();
-   await db.batch([db.prepare("INSERT INTO khotwa_accounts(id,school_id,email,full_name,role,password_hash,active,session_version,created_at,invitation_status) VALUES(?,?,?,?,'deputy','!pending-invitation!',1,1,?,'queued')").bind(accountId,v.schoolId,v.email,v.fullName,now),...(body.op==='create-manager'?[db.prepare('INSERT INTO khotwa_manager_accounts(account_id) VALUES(?)').bind(accountId)]:[])]);
-   await db.prepare(`INSERT INTO "${tableName(v.schoolId,'settings')}"(id,value) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value`).bind(body.op==='create-manager'?'principal':'deputy',v.fullName).run();
-   const delivery=await issueDeputyInvite(db,env,{id:accountId,email:v.email,full_name:v.fullName,school_name:school.name},undefined,body.op==='create-manager'?'manager':'deputy');
+   await db.batch([db.prepare("INSERT INTO khotwa_accounts(id,school_id,email,full_name,role,password_hash,active,session_version,created_at,invitation_status) VALUES(?,?,?,?,'deputy','!pending-invitation!',1,1,?,'queued')").bind(accountId,v.schoolId,v.email,v.fullName,now),...(body.op==='create-manager'?[db.prepare('INSERT INTO khotwa_manager_accounts(account_id) VALUES(?)').bind(accountId)]:[]),...(officer?[db.prepare("INSERT INTO khotwa_absence_officer_accounts(account_id,school_id,granted_by,granted_by_name,granted_at) VALUES(?,?,'admin','مدير النظام',?)").bind(accountId,v.schoolId,now)]:[])]);
+   if(!officer)await db.prepare(`INSERT INTO "${tableName(v.schoolId,'settings')}"(id,value) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value`).bind(body.op==='create-manager'?'principal':'deputy',v.fullName).run();
+   const delivery=await issueDeputyInvite(db,env,{id:accountId,email:v.email,full_name:v.fullName,school_name:school.name},undefined,body.op==='create-manager'?'manager':officer?'absence_officer':'deputy');
    return json({ok:true,invitationStatus:delivery.status,invitationErrorCode:delivery.errorCode||null});
   }
   if(body.op==='edit-deputy'||body.op==='edit-account'){
@@ -108,8 +119,11 @@ export async function POST(req:Request){
    const previous=await db.prepare('SELECT full_name,school_id FROM khotwa_accounts WHERE id=?').bind(v.id).first<{full_name:string;school_id:string}>();
    const role=await db.prepare('SELECT EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=?) AS is_manager').bind(v.id).first<{is_manager:number}>();
    const key=role?.is_manager?'principal':'deputy';
+   // An absence officer's name is not the school's signature name: the settings below are left alone, and the officer's school follows the account.
+   const officer=await isAbsenceOfficer(db,v.id);
    const result=await db.prepare('UPDATE khotwa_accounts SET school_id=?,full_name=?,active=?,session_version=session_version+1 WHERE id=?').bind(v.schoolId,v.fullName,v.active?1:0,v.id).run();
-   if(result.meta.changes){
+   if(result.meta.changes&&officer)await db.prepare('UPDATE khotwa_absence_officer_accounts SET school_id=? WHERE account_id=?').bind(v.schoolId,v.id).run();
+   if(result.meta.changes&&!officer){
     // The old school's reports must not retain a moved user's name.
     if(previous?.school_id!==v.schoolId&&previous?.school_id){
      await db.prepare(`DELETE FROM "${tableName(previous.school_id,'settings')}" WHERE id=? AND value=?`).bind(key,previous.full_name).run();
@@ -125,7 +139,7 @@ export async function POST(req:Request){
    if(!account)return json({error:'حساب الوكيل غير موجود أو غير مفعّل'},404);
    // A reset invitation does not reveal or replace the current password until
    // the deputy follows the link, when previous sessions are revoked.
-   const delivery=await issueDeputyInvite(db,env,account,undefined,account.is_manager?'manager':'deputy');
+   const delivery=await issueDeputyInvite(db,env,account,undefined,account.is_manager?'manager':await isAbsenceOfficer(db,account.id)?'absence_officer':'deputy');
    return json({ok:true,invitationStatus:delivery.status,invitationErrorCode:delivery.errorCode||null});
   }
   if(body.op==='delete-account'){
@@ -134,14 +148,17 @@ export async function POST(req:Request){
    if(!row)return json({error:'الحساب غير موجود'},404);
    if(row.email!==v.confirmEmail)return json({error:'يجب تأكيد البريد الإلكتروني المطابق للحساب'},400);
    const role=await db.prepare('SELECT 1 AS is_manager FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id).first();
+   const officer=await isAbsenceOfficer(db,v.id);
    const completeAudit=await deletionAudit(db,'delete-account','global',v.id);
    await db.batch([
     db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id),
+    ...(officer?[db.prepare('DELETE FROM khotwa_absence_officer_accounts WHERE account_id=?').bind(v.id)]:[]),
     db.prepare('DELETE FROM khotwa_accounts WHERE id=?').bind(v.id)
    ]);
-   await db.prepare(`DELETE FROM "${tableName(row.school_id,'settings')}" WHERE id=? AND value=?`).bind(role?'principal':'deputy',row.full_name).run();
+   // The school's signature names (Student Affairs, principal) are not an absence officer's to remove.
+   if(!officer)await db.prepare(`DELETE FROM "${tableName(row.school_id,'settings')}" WHERE id=? AND value=?`).bind(role?'principal':'deputy',row.full_name).run();
    await completeAudit();
    return json({ok:true});
   }
@@ -194,7 +211,7 @@ export async function POST(req:Request){
    // Who added each student and the 30-day copies of deleted students go with the school (docs/STUDENT-DELETE.md).
    await db.batch([db.prepare('DELETE FROM khotwa_student_origins WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_student_trash WHERE school_id=?').bind(v.schoolId)]);
    const accounts=(await db.prepare('SELECT id FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId).all<{id:string}>()).results;
-   for(const account of accounts){await db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(account.id).run();}
+   for(const account of accounts){await db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(account.id).run();if(await isAbsenceOfficer(db,account.id))await db.prepare('DELETE FROM khotwa_absence_officer_accounts WHERE account_id=?').bind(account.id).run();}
    await db.batch([db.prepare("DELETE FROM khotwa_notifications WHERE kind='student' AND school_id=?").bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_memberships WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_users WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_schools WHERE id=?').bind(v.schoolId)]);
    await completeAudit();
    const access=await getKhotwaAccess();

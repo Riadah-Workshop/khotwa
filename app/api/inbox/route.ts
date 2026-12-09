@@ -7,6 +7,7 @@ import {
   AUDIENCE_ROLES, LIMITS, audienceMatches, cleanDay, cleanText, draftProblem, isAudienceRole, isCategory, isPriority, notExpired, parentKey, parseList, preview, saudiDay,
 } from '../../../lib/notifications';
 import type {Audience, Kind, Priority} from '../../../lib/notifications';
+import {activeAbsenceOfficerCount} from '../../../lib/absence-officer-account';
 
 // One inbox for every signed-in role (see drizzle/0036_notifications.sql and lib/notifications.ts).
 //   GET                      the account's own notifications (newest first) and how many are unread
@@ -124,6 +125,8 @@ async function reach(audience: Audience): Promise<Record<string, number>> {
         : (await E.DB.prepare('SELECT COUNT(*) AS n FROM khotwa_parent_identities').first<{n: number}>())?.n ?? 0;
     } else if (role === 'deputy') {
       count = (await E.DB.prepare(`SELECT COUNT(*) AS n FROM khotwa_accounts WHERE active = 1 AND id NOT IN (SELECT account_id FROM khotwa_manager_accounts)${filter}`).bind(...bind).first<{n: number}>())?.n ?? 0;
+      // An absence officer is a school account too, but not a Student Affairs Agent: no announcement for Student Affairs reaches that account.
+      count = Math.max(0, count - await activeAbsenceOfficerCount(E.DB, audience.schools));
     } else if (role === 'manager') {
       count = (await E.DB.prepare(`SELECT COUNT(*) AS n FROM khotwa_accounts WHERE active = 1 AND id IN (SELECT account_id FROM khotwa_manager_accounts)${filter}`).bind(...bind).first<{n: number}>())?.n ?? 0;
     } else if (role === 'fushati_admin' || role === 'fushati_agent') {

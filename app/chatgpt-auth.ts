@@ -94,10 +94,10 @@ function safeDecodeURIComponent(value: string): string | null {
   }
 }
 
-export async function getKhotwaAccess(): Promise<{role:'main_admin'|'deputy'|'manager'|'parent'|'fushati_admin'|'fushati_agent';schoolId:string;parentPhone:string}|null> {
+export async function getKhotwaAccess(): Promise<{role:'main_admin'|'deputy'|'manager'|'absence_officer'|'parent'|'fushati_admin'|'fushati_agent';schoolId:string;parentPhone:string}|null> {
  const h=await headers();
  const role=h.get(USER_ROLE_HEADER),schoolId=h.get(USER_SCHOOL_HEADER);
- if((role!=='main_admin'&&role!=='deputy'&&role!=='manager'&&role!=='parent'&&role!=='fushati_admin'&&role!=='fushati_agent')||!schoolId)return null;
+ if((role!=='main_admin'&&role!=='deputy'&&role!=='manager'&&role!=='absence_officer'&&role!=='parent'&&role!=='fushati_admin'&&role!=='fushati_agent')||!schoolId)return null;
  return {role,schoolId,parentPhone:h.get(USER_PARENT_PHONE_HEADER)||''};
 }
 

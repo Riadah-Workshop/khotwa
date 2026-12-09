@@ -1,0 +1,19 @@
+/* The absence officer's page. Layout and colours come from app/ui/kx.css; only what is specific to this page is here. */
+.abs-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.abs-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:10px 12px;border:1px solid var(--kx-slate-line,#d7dee4);border-radius:14px;background:var(--kx-card,#fff)}
+.abs-row[data-status="absent"]{border-color:var(--kx-red-line,#e9b4b4);background:var(--kx-red-bg,#fdf1f1)}
+.abs-row[data-status="late"]{border-color:var(--kx-amber-line,#ecd29a);background:var(--kx-amber-bg,#fff7e3)}
+.abs-row[data-status="present"]{border-color:var(--kx-green-line,#b4dcc3)}
+.abs-name{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
+.abs-state{display:block;font-size:12.5px;color:var(--kx-muted);font-weight:600}
+.abs-choices{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.abs-choices .kx-btn{min-block-size:44px}
+.abs-choices .kx-btn[aria-pressed="true"]{box-shadow:inset 0 0 0 2px currentColor;font-weight:800}
+.abs-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.abs-toolbar .kx-field{min-inline-size:min(100%,260px);flex:1 1 220px}
+.abs-meta{margin:0;color:var(--kx-muted);font-size:13.5px}
+@media(max-width:560px){
+ .abs-row{grid-template-columns:minmax(0,1fr)}
+ .abs-choices{justify-content:stretch}
+ .abs-choices .kx-btn{flex:1 1 0}
+}
