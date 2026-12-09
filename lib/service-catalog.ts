@@ -24,6 +24,7 @@ export const SERVICE_CATALOG=[
  {id:'repeated',label:'متكررو الحالات',keywords:'تكرار سلوك مخالفة الأكثر استئذان تأخر صباحي تواصل ترتيب مستقل ranking leave late behavior contact'},
  {id:'messages',label:'رسائل أولياء الأمور',keywords:'شكاوى استفسارات طلبات ردود واتساب تواصل'},
  {id:'notifications',label:'إشعارات أولياء الأمور',keywords:'إشعار تنبيه ولي الأمر التطبيق إعلان صندوق الوارد توجيه رسالة notification inbox announcement alert parents'},
+ {id:'leave-requests',label:'طلبات الاستئذان',keywords:'استئذان ولي الأمر موافقة رفض خروج اذن leave permission request parent approve decline'},
  {id:'visitors',label:'زوار المدرسة',keywords:'زيارة بوابة استقبال ولي الأمر رمز QR تسجيل زائر'},
  {id:'parents',label:'بوابة ولي الأمر',keywords:'حسابات أسرة تفعيل أبناء'},
  {id:'reports',label:'التقارير',keywords:'طباعة يومي أسبوعي شهري إحصائيات تصدير'},

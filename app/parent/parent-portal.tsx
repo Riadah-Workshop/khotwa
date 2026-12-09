@@ -1,10 +1,11 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, ClipboardList, Clock, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
+import LeaveRequest from './leave-request';
 import type {CafeteriaView} from './fushati-parent';
 import {Badge, Card, Chip, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
 import type {Tone} from '../ui/kx';
@@ -16,7 +17,7 @@ type Attendance = {id: string; date: string; status: string};
 type StudentCase = {id: string; type: string; date: string; followStatus: string; arrivalTime: string; exitTime: string};
 type Student = {key: string; schoolId: string; schoolName: string; id: string; name: string; grade: string; classroom: string; attendance: Attendance[]; cases: StudentCase[]; attendanceCounts: Record<string, number>; caseCounts: Record<string, number>};
 type Result = {students: Student[]; schoolCount: number; updatedAt: string};
-type Section = 'overview' | 'attendance' | 'cases' | 'cafeteria';
+type Section = 'overview' | 'attendance' | 'cases' | 'leave' | 'cafeteria';
 
 const ATTENDANCE_TONE: Record<string, Tone> = {present: 'green', late: 'amber', absent: 'red', unmarked: 'slate'};
 const AVATAR_TONES: Tone[] = ['green', 'teal', 'blue', 'violet', 'amber'];
@@ -81,7 +82,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
   // The tour opens the tab that holds the thing it is explaining.
   const openSection = useCallback((value: string) => {
     const [main, sub] = value.split(':');
-    if (main === 'overview' || main === 'attendance' || main === 'cases' || main === 'cafeteria') setSection(main);
+    if (main === 'overview' || main === 'attendance' || main === 'cases' || main === 'leave' || main === 'cafeteria') setSection(main);
     if (sub && (CAFETERIA_VIEWS as string[]).includes(sub)) setCafeteriaView(sub as CafeteriaView);
   }, []);
 
@@ -151,11 +152,12 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
             </div>
 
             {child && <>
-              <div className="parent-child-head"><Chip icon={<GraduationCap size={26}/>} tone="green" size="large"/><div><h2>{child.name}</h2><p>{child.schoolName} — {child.grade} / {child.classroom}</p></div></div>
+              <div className="parent-child-head"><Chip icon={<GraduationCap size={26}/>} tone="green" size="large"/><div><h2>{child.name}</h2><p>{child.schoolName} — {child.grade} / {child.classroom}</p></div><button type="button" className="kx-btn is-solid parent-leave-button" data-tone="amber" data-tour="leave-button" onClick={() => setSection('leave')}><DoorOpen size={18}/>{t('طلب استئذان', 'Request leave')}</button></div>
               <Tabs idPrefix="portal" label={t('أقسام بيانات الابن', "Sections of the child's information")} value={section} onChange={id => setSection(id as Section)} rtl={rtl} tourId="sections" items={[
                 {id: 'overview', label: t('نظرة عامة', 'Overview'), icon: <LayoutGrid size={18}/>, tone: 'green'},
                 {id: 'attendance', label: t('الحضور والغياب', 'Attendance'), icon: <CalendarDays size={18}/>, tone: 'teal'},
                 {id: 'cases', label: t('الحالات والمتابعة', 'Cases & follow-ups'), icon: <ClipboardList size={18}/>, tone: 'blue', badge: openCases},
+                {id: 'leave', label: t('الاستئذان', 'Leave request'), icon: <DoorOpen size={18}/>, tone: 'amber'},
                 {id: 'cafeteria', label: t('المقصف (فسحتي)', 'Cafeteria (Fushati)'), icon: <ShoppingBasket size={18}/>, tone: 'amber'},
               ]}/>
 
@@ -199,6 +201,10 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
                     </tr>)}</tbody></table></div>
                     : <Empty icon={<ShieldCheck size={24}/>}>{t('لا توجد حالات مسجلة', 'No student cases recorded')}</Empty>}
                 </Card>
+              </TabPanel>
+
+              <TabPanel idPrefix="portal" id="leave" active={section === 'leave'}>
+                {section === 'leave' && <LeaveRequest key={child.key} child={child} language={language}/>}
               </TabPanel>
 
               <TabPanel idPrefix="portal" id="cafeteria" active={section === 'cafeteria'}>

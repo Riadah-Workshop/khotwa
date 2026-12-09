@@ -10,6 +10,8 @@
 .parent-child-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .parent-child-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .parent-child-head h2{margin:0;font-size:21px}
+.parent-leave-button{margin-inline-start:auto}
+@media (max-width:560px){.parent-leave-button{margin-inline-start:0;width:100%;justify-content:center}}
 .parent-child-head p{margin:2px 0 0;color:var(--kx-muted);font-size:14px}
 .parent-section-label{margin:0;font-size:15px;font-weight:800;color:var(--kx-muted)}
 .parent-updated{margin:0;color:var(--kx-muted);font-size:13px;text-align:center}
