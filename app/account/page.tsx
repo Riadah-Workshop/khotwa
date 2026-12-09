@@ -24,14 +24,14 @@ export default function AccountPage() {
   const [passwordCurrent, setPasswordCurrent] = useState(''), [passwordNew, setPasswordNew] = useState(''), [passwordAgain, setPasswordAgain] = useState('');
   const [emailCurrent, setEmailCurrent] = useState(''), [newEmail, setNewEmail] = useState('');
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState(''), [confirmAll, setConfirmAll] = useState(false);
-  const load = useCallback(() => fetch('/api/account/profile', {cache: 'no-store'}).then((r) => r.json()).then((v) => { if (v.error) throw new Error(v.error); setProfile(v); }).catch(() => setError('تعذر تحميل الحساب')), []);
+  const load = useCallback(() => fetch('/api/account/profile', {cache: 'no-store'}).then((r) => r.json() as Promise<Profile & {error?: string}>).then((v) => { if (v.error) throw new Error(v.error); setProfile(v); }).catch(() => setError('تعذر تحميل الحساب')), []);
   useEffect(() => { void load(); }, [load]);
 
   async function send(op: 'password' | 'email' | 'signout-all', payload: Record<string, string>) {
     setBusy(op); setError(''); setNotice('');
     try {
       const response = await fetch('/api/account/profile', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op, ...payload})});
-      const value = await response.json();
+      const value = (await response.json()) as {error?: string; relogin?: boolean};
       if (!response.ok) throw new Error(value.error || 'تعذر الحفظ');
       if (value.relogin) { window.location.assign('/logout'); return false; }
       return true;
