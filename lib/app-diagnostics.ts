@@ -178,6 +178,21 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['fushati_visits', 'arrival_logged_at'],
   ['fushati_visits', 'departure_logged_at'],
   ['fushati_cafeterias', 'latitude'],
+  // Every table that a migration from 0034 on creates, so «Server health» names a migration that was not applied (0035 to 0040).
+  ['fushati_subscription_settings'],
+  ['fushati_subscriptions'],
+  ['fushati_subscription_payments'],
+  ['khotwa_notifications'],
+  ['khotwa_notification_recipients'],
+  ['khotwa_notification_reads'],
+  ['khotwa_visitor_portals'],
+  ['khotwa_visits'],
+  ['khotwa_visit_events'],
+  ['khotwa_visit_limits'],
+  ['khotwa_student_origins'],
+  ['khotwa_student_trash'],
+  ['khotwa_leave_requests'],
+  ['khotwa_absence_officer_accounts'],
 ];
 
 export async function schemaMissing(db: D1Database): Promise<string[]> {

@@ -224,6 +224,16 @@ try {
   assert.ok(!/getCurrentPosition|watchPosition|latitude|longitude|\.coords/.test(clientSide), 'the reporting code never reads a position');
   assert.ok(read('app/admin/admin-console.tsx').includes("id: 'diagnostics'") && read('app/admin/admin-console.tsx').includes('<DiagnosticsPanel'), 'the Diagnostics tab is in the administrator console');
   assert.ok(!/diagnostics/i.test(read('app/fushati/fushati-dashboard.tsx')) && !/diagnostics/i.test(read('app/dashboard.tsx')) && !/diagnostics/i.test(read('app/manager/school-manager-dashboard.tsx')) && !/diagnostics/i.test(read('app/parent/parent-portal.tsx')), 'no other role has the tab');
+  // A migration that adds a table must also be named in the health check, or «Server health» says everything is in place when it is not
+  // (this was missing for 0039 and 0040). Every table created from migration 0034 on has to be in REQUIRED_SCHEMA.
+  {
+    const listed = new Set([...read('lib/app-diagnostics.ts').matchAll(/^\s*\['([a-z_0-9]+)'(?:, '[a-z_0-9]+')?\],/gm)].map((match) => match[1]));
+    const created = fs.readdirSync('drizzle').filter((name) => /^0(03[4-9]|0[4-9]\d|[1-9]\d\d)_.*\.sql$/.test(name)).sort()
+      .flatMap((name) => [...read(`drizzle/${name}`).matchAll(/CREATE TABLE(?: IF NOT EXISTS)? [`"]?([a-z_0-9]+)/g)].map((match) => [name, match[1]]));
+    assert.ok(created.length >= 18, 'the scan found the tables of the recent migrations');
+    for (const [file, table] of created) assert.ok(listed.has(table), `${file} creates ${table}, but Server health does not check it: add it to REQUIRED_SCHEMA in lib/app-diagnostics.ts`);
+    for (const table of ['khotwa_leave_requests', 'khotwa_absence_officer_accounts']) assert.ok(listed.has(table), `${table} is checked`);
+  }
   const migration = read('drizzle/0034_app_diagnostics.sql').replace(/--.*$/gm, '');
   assert.ok(!/\b(lat|lng|latitude|longitude|ip|ip_address|user_agent|device_id|imei)\b/i.test(migration), 'the migration defines no position, address or device identifier');
 
