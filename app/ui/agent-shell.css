@@ -48,7 +48,6 @@
  .app-shell .brand{padding:0 6px;gap:10px;justify-content:flex-start}
  .app-shell .brand b{font-size:26px;line-height:1.2}
  .app-shell .brand small{font-size:11px;line-height:1.5}
- .app-shell .brand-logo{width:46px;height:46px;flex:none}
  .app-shell .side-divider{margin:14px 6px}
  .app-shell .all-services-link{margin:0 0 6px;padding:9px 12px;border-radius:11px;font-size:calc(14px * var(--workspace-font-scale,1))}
  .app-shell .nav-caption{padding:6px 12px 6px;font-size:11px}
