@@ -1,0 +1,24 @@
+/* The pages of an area, side by side: one soft track, the open page filled, the others quiet; a count of what waits sits on the page. */
+.app-shell .section-services .subnav-row{display:flex;align-items:center;flex:1 1 auto;flex-wrap:wrap;gap:8px 14px;min-inline-size:0;padding-block:8px}
+.app-shell .section-services .subnav-row:empty{padding:0}
+.app-shell .section-services nav.subnav-tabs{display:flex;flex:0 1 auto;gap:4px;margin:0;padding:4px;max-inline-size:100%;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;background:color-mix(in srgb,var(--section-soft,#eaf5ed) 75%,#fff);border:1px solid color-mix(in srgb,var(--section-accent,#245b40) 18%,#fff);border-radius:14px}
+.app-shell .section-services nav.subnav-tabs::-webkit-scrollbar{display:none}
+.app-shell .section-services nav.subnav-tabs button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-block-size:42px;padding:7px 18px;border:0;border-radius:10px;background:transparent;color:#3b574a;font-size:calc(14.5px * var(--workspace-font-scale,1));font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+.app-shell .section-services nav.subnav-tabs button:hover:not(.selected):not(:disabled){background:#fff;color:var(--section-accent,#245b40);border:0}
+.app-shell .section-services nav.subnav-tabs button.selected{background:var(--section-accent,#245b40);color:#fff;font-weight:700;border:0;box-shadow:0 3px 8px color-mix(in srgb,var(--section-accent,#245b40) 35%,transparent)}
+.app-shell .section-services nav.subnav-tabs button:focus-visible{outline:3px solid var(--section-accent,#245b40);outline-offset:2px}
+.app-shell .section-services nav.subnav-tabs .service-count{display:inline-grid;place-items:center;min-inline-size:22px;block-size:22px;padding:0 6px;border-radius:999px;background:#b8402f;color:#fff;font-size:12px;font-weight:700;line-height:1}
+.app-shell .section-services nav.subnav-tabs button.selected .service-count{background:#ffffff38}
+.app-shell .section-services .subnav-quick{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.app-shell .section-services .subnav-quick button{display:inline-flex;align-items:center;gap:6px;min-block-size:40px;padding:6px 16px;border:1px solid color-mix(in srgb,var(--section-accent,#245b40) 40%,#fff);border-radius:999px;background:#fff;color:var(--section-accent,#245b40);font-size:calc(14px * var(--workspace-font-scale,1));font-weight:700;cursor:pointer}
+.app-shell .section-services .subnav-quick button:hover:not(:disabled){background:var(--section-accent,#245b40);color:#fff}
+.app-shell .section-services .subnav-quick button:disabled{opacity:.5;cursor:not-allowed}
+.app-shell .section-services .subnav-quick button:focus-visible{outline:3px solid var(--section-accent,#245b40);outline-offset:2px}
+@media (max-width:760px){
+  .app-shell .section-services .subnav-row{inline-size:100%;gap:8px;padding-block:8px}
+  .app-shell .section-services nav.subnav-tabs{margin-inline:0;padding:4px;inline-size:100%;scroll-snap-type:x proximity}
+  .app-shell .section-services nav.subnav-tabs button{padding:7px 14px;font-size:calc(13.5px * var(--workspace-font-scale,1));scroll-snap-align:start}
+  .app-shell .section-services .subnav-quick{margin-inline-start:0;inline-size:100%}
+  .app-shell .section-services .subnav-quick button{flex:1 1 auto;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){.app-shell .section-services nav.subnav-tabs button{transition:none}}

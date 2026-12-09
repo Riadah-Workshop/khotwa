@@ -1,0 +1,14 @@
+/* «Find a student»: the grade and class pickers above the search box, and the hint shown until something is picked. */
+.app-shell .finder-pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-block-end:12px}
+.app-shell .finder-pick .cm-trigger{min-inline-size:190px;justify-content:space-between;font-size:calc(15px * var(--workspace-font-scale,1))}
+.app-shell .finder-pick .cm-trigger:disabled{opacity:.55}
+.app-shell .finder-clear{min-block-size:44px;padding:8px 14px}
+.app-shell .finder-hint{display:grid;gap:6px;justify-items:center;text-align:center;margin-block:16px 8px;padding:34px 18px;border:1.5px dashed #bcd2c6;border-radius:16px;background:#f6fbf8;color:#3d5a4c}
+.app-shell .finder-hint strong{font-size:calc(17px * var(--workspace-font-scale,1));color:#17332b}
+.app-shell .finder-hint span{font-size:calc(14.5px * var(--workspace-font-scale,1));line-height:1.8;max-inline-size:46ch}
+@media (max-width:760px){
+  .app-shell .finder-pick{display:grid;grid-template-columns:1fr 1fr}
+  .app-shell .finder-pick .cm-trigger{min-inline-size:0;inline-size:100%}
+  .app-shell .finder-clear{grid-column:1/-1}
+  .app-shell .finder-hint{padding:26px 14px}
+}

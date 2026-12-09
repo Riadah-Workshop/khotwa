@@ -115,8 +115,8 @@ const eq = (actual, expected, message) => { checks++; assert.equal(actual, expec
 {
   const dash = fs.readFileSync('app/dashboard.tsx', 'utf8');
   const hub = fs.readFileSync('app/services-hub.tsx', 'utf8');
-  ok(/<ChoiceMenu label=\{ui\(currentGroup\.label\)\}/.test(dash), 'the pages of an area are one drop-down');
-  ok(!/className=\{tab===key&&!profile\?'selected':''\}/.test(dash), 'the old row of tab buttons is gone');
+  ok(!/<ChoiceMenu label=\{ui\(currentGroup\.label\)\}/.test(dash), 'the pages of an area are side by side again, not a drop-down (H-3)');
+  ok(/className="subnav-tabs"/.test(dash), 'the pages of an area are a row of tab buttons');
   for (const quick of ['TYPES[0]', 'TYPES[1]', 'TYPES[5]']) ok(dash.includes(`newCase('',${quick})`), `the quick action ${quick} is still reachable from the menu`);
   ok(/<ChoiceMenu label=\{ui\("آخر استخدام"\)\}/.test(hub), 'recently used services are a drop-down');
   ok(/aria-expanded=\{shown\}/.test(hub) && /aria-controls=\{'sg-'\+group\.id\}/.test(hub), 'each area on the services page opens to its pages');
