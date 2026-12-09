@@ -58,3 +58,8 @@
 @media (prefers-reduced-motion:reduce){.am-seg,.app-shell .attendance-panel .attendance-student{transition:none}}
 @media (forced-colors:active){.am,.app-shell .attendance-panel .attendance-student{border:1px solid CanvasText}.am-seg{forced-color-adjust:none}}
 @media print{.am{display:none}}
+
+/* The seven views of the attendance page (round, lists, scan, cards, follow-up) are one drop-down instead of a row of coloured buttons. */
+.app-shell .attendance-panel .attendance-modes{display:flex;margin:0 0 14px}
+.app-shell .attendance-panel .attendance-modes .cm-trigger{min-inline-size:min(100%,300px);justify-content:space-between;font-size:calc(16px * var(--workspace-font-scale,1))}
+@media (max-width:520px){.app-shell .attendance-panel .attendance-modes .cm-trigger{inline-size:100%}}

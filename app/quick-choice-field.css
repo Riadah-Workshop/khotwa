@@ -21,3 +21,7 @@
 @media(forced-colors:active){.quick-choice-option.chosen{outline:2px solid Highlight}.quick-choice-option:has(input:checked)>span{text-decoration:underline}}
 /* Identity-field input styling must not enlarge the visually hidden radio. */
 .app-shell .field.quick-choice-field input[type=radio]{position:absolute;opacity:0;width:1px;height:1px;min-height:0;min-width:0;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
+
+/* As a drop-down (the chips above are kept for the old markup only): one control per question, spaced like every other field. */
+.quick-choice-field.is-select{margin:0;padding:0}
+.quick-choice-field.is-select>span{display:block}

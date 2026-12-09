@@ -1,0 +1,38 @@
+/*
+ * The choice dropdown (app/ui/choice-menu.tsx). The list is drawn into <body>, so it uses the three-dot menu's list styles
+ * (action-menu.css, loaded by the layout) and adds only the chosen mark, the count badge and the caption. Every text and
+ * background pair here is checked by scripts/test-choice-menu.mjs.
+ */
+.cm-trigger{display:inline-flex;align-items:center;gap:10px;min-block-size:44px;max-inline-size:100%;padding:8px 14px;border:1px solid #cfdcd5;border-radius:12px;background:#fff;color:#17332b;font:inherit;font-weight:700;line-height:1.5;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.cm-trigger:hover:not(:disabled){background:#eef5f1;border-color:#a9c4b8}
+.cm-trigger[aria-expanded="true"]{background:#e1eee7;border-color:#7fa896;box-shadow:0 0 0 3px #d3e6dc}
+.cm-trigger:focus-visible{outline:3px solid #1d6fd6;outline-offset:2px}
+.cm-trigger:disabled{opacity:.5;cursor:not-allowed}
+.cm-current{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-chevron{flex:none;color:#4f6159;transition:transform .18s}
+.cm-trigger[aria-expanded="true"] .cm-chevron{transform:rotate(180deg)}
+.cm-badge{display:inline-grid;place-items:center;flex:none;min-inline-size:22px;block-size:22px;padding:0 6px;border-radius:999px;background:#a8325a;color:#fff;font-size:12px;font-weight:800;line-height:1}
+.cm-menu{min-inline-size:220px}
+.cm-item{justify-content:flex-start}
+.cm-item>span{flex:1;min-inline-size:0}
+.cm-item .cm-check{flex:none;margin-inline-start:auto;color:#0c5a43;opacity:0}
+.cm-item[aria-checked="true"]{background:#e5f4ec;color:#0c5a43;font-weight:800}
+.cm-item[aria-checked="true"] .cm-check{opacity:1}
+.cm-item .cm-badge{margin-inline-start:auto}
+.cm-item .cm-badge+.cm-check{margin-inline-start:0}
+.cm-caption{padding:4px 12px 2px;color:#4f6159;font-size:12.5px;font-weight:700}
+.cm-extra{color:#0c5a43;font-weight:700}
+.cm-extra svg{color:#0c5a43}
+
+/* In the area bar of the agent screens: next to the area's name, sized by the text-size setting. */
+.app-shell .section-services .subnav-menu{display:flex;align-items:center;flex:1 1 auto;min-inline-size:0}
+.app-shell .section-services .cm-trigger{font-size:calc(15px * var(--workspace-font-scale,1));border-color:color-mix(in srgb,var(--section-accent,#0f6b4b) 35%,#fff);color:#17332b;background:color-mix(in srgb,var(--section-soft,#e5f4ec) 60%,#fff)}
+.app-shell .section-services .cm-trigger:hover:not(:disabled){background:var(--section-soft,#e5f4ec)}
+@media (max-width:760px){
+ .app-shell .section-services .subnav-menu{inline-size:100%}
+ .app-shell .section-services .cm-trigger{inline-size:100%;justify-content:space-between}
+ .app-shell .section-services .cm-current{flex:1;text-align:start}
+ .app-shell .section-services{padding-block:8px}
+}
+@media (prefers-reduced-motion:reduce){.cm-trigger,.cm-chevron{transition:none}}
+@media print{.cm-trigger{display:none}}
