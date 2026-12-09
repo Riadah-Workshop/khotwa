@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave'];
+const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','attendance-report'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){
@@ -82,4 +82,4 @@ for(const entry of fs.readdirSync('app/api',{recursive:true}).filter(n=>n.endsWi
  }
 }
 assert.deepEqual([...seen].sort(),Object.keys(OWN_PROTECTION).sort(),'OWN_PROTECTION lists a route that no longer exists');
-console.log('Read-only roles (manager, parent, cafeteria) rejected before any storage/proxy/payload access on all 13 guarded POST routes; admin and deputy keep write access; no e-mail based rules; every write route is guarded or documented.');
+console.log(`Read-only roles (manager, parent, cafeteria) rejected before any storage/proxy/payload access on all ${files.length} guarded POST routes; admin and deputy keep write access; no e-mail based rules; every write route is guarded or documented.`);
