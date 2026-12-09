@@ -8,7 +8,7 @@ const policy={};new Function('exports',transpile('lib/access-policy.ts'))(policy
 // Writes are decided by the signed session role only. An e-mail address never
 // grants or removes write access.
 const WRITERS=['main_admin','deputy'];
-const VIEWERS=['manager','parent','fushati_admin','fushati_agent'];
+const VIEWERS=['manager','absence_officer','parent','fushati_admin','fushati_agent'];
 for(const role of WRITERS){assert.equal(policy.isReadOnlyRole(role),false,role);assert.equal(policy.readOnlyWriteResponse(role),null,role);}
 for(const role of [...VIEWERS,'unknown-future-role']){assert.equal(policy.isReadOnlyRole(role),true,role);}
 // No role = a service caller that authenticates with its own secret key; the route checks it.
@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import'];
+const files=['desk-close','data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','absence-officers'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){
@@ -66,6 +66,7 @@ const OWN_PROTECTION={
  'fushati/subscription/route.ts':'only the cafeteria administrator (pays) and the system administrator (everything else) are served; every operation checks its role inside the route, and the gateway keeps the school manager out of this path',
  'fushati/route.ts':'cafeteria roles are checked per operation inside the route',
  'parent/password/route.ts':'parent changes the own password only',
+ 'absence-officer/route.ts':'the one write the absence officer has: the route serves the absence officer only (checked inside), only today and only until 10:00 Riyadh time, and only the three attendance statuses; the gateway keeps every other role out and the officer in',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',
  'visit/route.ts':'public visitor form, no session: only a school\'s secret link opens it, and it only ever adds one waiting request (rate-limited per visitor address and per school, browser origin checked); it reads no school records (scripts/test-visitor-portal.mjs)',
  'webhooks/resend/route.ts':'public webhook verified by signature',

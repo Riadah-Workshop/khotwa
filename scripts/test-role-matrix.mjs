@@ -32,6 +32,7 @@ const ACTORS = {
   deputy: (s) => s.deputy.a,
   deputyDefault: (s) => s.deputy.default,
   manager: (s) => s.manager.a,
+  absenceOfficer: (s) => s.officer.a,
   parent: (s) => s.parent.a,
   fushatiAdmin: (s) => s.fushatiAdmin,
   fushatiAgent: (s) => s.fushatiAgent,
@@ -64,11 +65,13 @@ POLICY['/api/fushati/inventory'] = ['admin', 'adminInSchool', 'parent', 'fushati
 POLICY['/api/fushati/reports'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/backup'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // only the system administrator is served; the route refuses everyone else (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/subscription'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // cafeteria agents and parents pass the gateway and are refused by the route; only the cafeteria administrator and the system administrator are served (checked in test-cafeteria-subscription.mjs)
-POLICY['/api/inbox'] = EVERYONE.filter((actor) => actor !== 'anonymous'); // every signed-in role has an inbox, never anonymous; the route decides who may send, withdraw or see what was sent (checked in test-notifications.mjs)
+POLICY['/api/inbox'] = EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'); // every signed-in role has an inbox, never anonymous; the route decides who may send, withdraw or see what was sent (checked in test-notifications.mjs)
 POLICY['/api/app/version'] = EVERYONE; // public GET: the app asks which version is current before anybody signs in (nothing private in the answer)
 POLICY['/api/app/report'] = STAFF; // GET follows the usual rules; the POST that matters is below
 POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the session check, the route verifies the sender's signature
 POLICY['/api/visits'] = STAFF; // the school's own Visitors screen: the Student Affairs Agent and the administrator
+POLICY['/api/absence-officer'] = ['absenceOfficer']; // the absence officer's own API, and nobody else's (checked in test-absence-officer.mjs)
+POLICY['/api/absence-officers'] = STAFF; // Student Affairs gives and takes away the permission; the administrator does it from /api/admin (checked in test-absence-officer.mjs)
 POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the school's QR code; the route checks the secret link, the browser origin and rate limits (scripts/test-visitor-portal.mjs)
 // Routes whose POST differs from their GET.
 //   /api/app/report   every signed-in role, the read-only manager included, may send a problem report (never anonymous)
@@ -77,7 +80,7 @@ POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the 
 const WRITE_POLICY = {
   '/api/app/report': EVERYONE.filter((actor) => actor !== 'anonymous'),
   '/api/app/version': STAFF,
-  '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
+  '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
 };
 const PUBLIC_ROUTES = new Set(['/api/webhooks/resend', '/api/visit']); // no session, so no role rule (not even the manager's read-only rule) applies
 // -----------------------------------------------------------------------------------------------------
@@ -86,6 +89,7 @@ const PAGES = {
   '/admin': ['admin', 'adminInSchool'],
   '/manager': ['admin', 'adminInSchool', 'manager'],
   '/parent': ['parent'],
+  '/absence': ['absenceOfficer'],
   '/account': ['deputy', 'deputyDefault'],
   '/fushati/admin': ['admin', 'adminInSchool', 'fushatiAdmin'],
   '/fushati/agent': ['admin', 'adminInSchool', 'fushatiAgent'],
@@ -96,7 +100,7 @@ assert.deepEqual(unclassified, [], `API route(s) ${unclassified.join(', ')} are 
 const gone = Object.keys(POLICY).filter((route) => !ROUTES.includes(route));
 assert.deepEqual(gone, [], `access policy names route(s) that no longer exist: ${gone.join(', ')}`);
 
-const harness = await createHarness();
+const harness = await createHarness({officers: true});
 try {
   const {sessions, gate} = harness;
   let checks = 0;

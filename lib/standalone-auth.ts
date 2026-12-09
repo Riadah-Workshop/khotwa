@@ -14,6 +14,7 @@ import {recordLoginStamp} from './login-stamps.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
+import {isAbsenceOfficer} from './absence-officer-account.ts';
 import type {SchoolRole} from './school-tenancy';
 
 type AuthEnv={
@@ -50,7 +51,7 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
  const bytes=await signedBytes(secret,token);if(!bytes)return null;
  try{
   const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as SessionClaims;
-  if(!v||!['main_admin','deputy','manager','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+SESSION_SECONDS)return null;
+  if(!v||!['main_admin','deputy','manager','absence_officer','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+SESSION_SECONDS)return null;
   if(v.sid!=='default'&&!/^[a-f0-9]{12}$/.test(v.sid))return null;
   return v;
  }catch{return null;}
@@ -74,7 +75,7 @@ function loginPage(returnTo:string,error=false,english=false):Response {
 }
 // The page behind the sign-in: shown only when the details typed open more than one account. Nothing is opened until one is chosen.
 type PortalChoice={index:number;label:string;detail:string};
-const ROLE_LABEL:Record<string,[string,string]>={main_admin:['مدير النظام','System administrator'],deputy:['وكيل شؤون الطلاب','Student Affairs'],manager:['مدير المدرسة','School manager'],parent:['ولي الأمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
+const ROLE_LABEL:Record<string,[string,string]>={main_admin:['مدير النظام','System administrator'],deputy:['وكيل شؤون الطلاب','Student Affairs'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],parent:['ولي الأمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
 function gatewayPage(choices:PortalChoice[],returnTo:string,english=false,error=false):Response{
  const en=english;
  const t=(ar:string,eng:string)=>en?eng:ar;
@@ -131,7 +132,7 @@ type CafeteriaRow={id:string;email:string;full_name:string;role:string;active:nu
 type ParentRow={phone:string;password_hash:string;session_version:number};
 type SessionAccountRow={email:string;full_name:string;school_id:string;active:number;session_version:number;activated_at:string|null;school_active:number;school_name:string;is_manager:number};
 type AdminInfo={email:string;passwordHash:string;version:number};
-const ROLE_LIST=['main_admin','deputy','manager','parent','fushati_admin','fushati_agent'];
+const ROLE_LIST=['main_admin','deputy','manager','absence_officer','parent','fushati_admin','fushati_agent'];
 const MAX_PORTALS=6;
 const PORTALS_COOKIE='__Host-khotwa_portals';
 const portalsCookie=(token:string)=>`${PORTALS_COOKIE}=${token}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
@@ -167,12 +168,12 @@ async function readPortals(secret:string,token:string):Promise<PortalClaim[]>{
  }catch{return [];}
 }
 /** The page an account opens first. */
-function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='default'?'/admin':c.role==='manager'?'/manager':c.role==='parent'?'/parent':c.role==='fushati_admin'?'/fushati/admin':c.role==='fushati_agent'?'/fushati/agent':'/';}
+function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='default'?'/admin':c.role==='manager'?'/manager':c.role==='absence_officer'?'/absence':c.role==='parent'?'/parent':c.role==='fushati_admin'?'/fushati/admin':c.role==='fushati_agent'?'/fushati/agent':'/';}
 /** Where to go after signing in: the page asked for when this account may open it, otherwise its own first page. */
 function landing(c:PortalClaim,target:string):string{
  const home=homeFor(c);if(target==='/'||target===home)return home;
  const path=target.split(/[?#]/)[0];
- const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/fushati')):path===home;
+ const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/absence')||path.startsWith('/fushati')):path===home;
  return own?target:home;
 }
 type LoginWho={raw:string;email:string;phone:string;agent:string;key:string};
@@ -197,7 +198,9 @@ async function findPortals(env:AuthEnv,admin:AdminInfo,who:LoginWho,password:str
    const row=await db.prepare("SELECT a.id,a.school_id,a.email,a.password_hash,a.session_version,a.activated_at,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND s.active=1 AND a.role='deputy'").bind(who.email).first<AccountRow>();
    if(row?.activated_at&&await check(row.password_hash)){
     await db.prepare('UPDATE khotwa_accounts SET first_login_at=COALESCE(first_login_at,?) WHERE id=?').bind(new Date().toISOString(),row.id).run();
-    found.push({e:row.email,uid:row.id,role:row.is_manager?'manager':'deputy',sid:row.school_id,ver:row.session_version});
+    // A manager is a manager first; otherwise the account is an absence officer when it has a row in that table, else a Student Affairs Agent.
+    // If that cannot be read the sign-in is refused (thrown), never opened as the wrong role.
+    found.push({e:row.email,uid:row.id,role:row.is_manager?'manager':await isAbsenceOfficer(db,row.id)?'absence_officer':'deputy',sid:row.school_id,ver:row.session_version});
    }
   });
   await attempt(async()=>{
@@ -227,9 +230,11 @@ async function verifyClaim(env:AuthEnv,claim:PortalClaim,admin:{email:string;ver
    if(claim.sid!=='default'){const r=await env.DB?.prepare('SELECT active FROM khotwa_schools WHERE id=?').bind(claim.sid).first<{active:number}>();if(!r?.active)return bad;}
    return {ok:true,name:null,school:null};
   }
-  if(claim.role==='deputy'||claim.role==='manager'){
+  if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer'){
    const r=await env.DB?.prepare('SELECT a.email,a.full_name,a.school_id,a.active,a.session_version,a.activated_at,s.active AS school_active,s.name AS school_name,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=?').bind(claim.uid).first<SessionAccountRow>();
    if(!r||!r.active||!r.activated_at||!r.school_active||r.email!==claim.e||r.school_id!==claim.sid||r.session_version!==claim.ver||Boolean(r.is_manager)!==(claim.role==='manager'))return bad;
+   // The three kinds of school account share one table; which one this is must still be what the signed claim says.
+   if(!r.is_manager&&(await isAbsenceOfficer(env.DB!,claim.uid))!==(claim.role==='absence_officer'))return bad;
    return {ok:true,name:r.full_name,school:r.school_name};
   }
   if(claim.role==='fushati_admin'||claim.role==='fushati_agent'){
@@ -380,6 +385,13 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  };
  // Problem reports come from every signed-in role, the read-only manager included, and carry no school data.
  if(path==='/api/app/report'&&request.method==='POST')return identified();
+ // The absence officer reaches one page and its own API and nothing else: no inbox, no Student Affairs screens, no other API. The page and the
+ // API decide what the officer may do (today's class lists, three statuses, until 10:00); this is the wall around them (docs/ABSENCE-OFFICER.md).
+ if(claim.role==='absence_officer'){
+  if(path==='/')return {response:redirect('/absence')};
+  if(!(path==='/absence'||path==='/api/absence-officer'))return {response:path.startsWith('/api/')?Response.json({error:'Absence officer role'},{status:403,headers:{'Cache-Control':'no-store'}}):redirect('/absence')};
+  return identified();
+ }
  // Notifications: every signed-in role has an inbox, the read-only manager and the parent included. The route itself decides who may send.
  if(path==='/api/inbox')return identified();
  if(path==='/account'||path.startsWith('/api/account/')){
@@ -401,6 +413,9 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(request.method!=='GET'&&request.method!=='HEAD')return {response:Response.json({error:'Read-only school manager role'},{status:403})};
  }
  if(claim.role!=='main_admin'&&path==='/api/trip-cleanup')return {response:Response.json({error:'Admin only'},{status:403})};
+ // The absence officer's page is the officer's alone (the officer is walled in above; everybody else is sent back to their own home).
+ if(path==='/absence')return {response:redirect('/')};
+ if(path==='/api/absence-officer')return {response:Response.json({error:'Absence officer only'},{status:403,headers:{'Cache-Control':'no-store'}})};
  if(claim.role!=='manager'&&(path==='/manager'||path.startsWith('/api/manager/'))&&claim.role!=='main_admin')return {response:path.startsWith('/api/')?Response.json({error:'غير مسموح'},{status:403}):redirect('/')};
  if(claim.role==='parent'){
   if(path==='/' )return {response:redirect('/parent')};

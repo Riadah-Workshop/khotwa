@@ -18,7 +18,7 @@ import BackupRestore from './backup-restore';
 import AnnouncementComposer from '../inbox/announcement-composer';
 
 type School = {id: string; code: string; name: string; region: string; city: string; stage: string; active: number; studentCount: number; deputyCount: number};
-type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null};
+type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null};
 type RecordRow = Record<string, string | number | null>;
 type SchoolDraft = {name: string; code: string; region: string; city: string; stage: string};
 type AdminSection = 'overview' | 'schools' | 'users' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'security';
@@ -144,7 +144,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   const needsAttention = failedInvitations.length + pendingActivation.length + inactiveSchools.length;
   const regionName = (id: string) => saudiRegion(id)?.[side] || '—';
   const cityName = (region: string, city: string) => saudiCity(region, city)?.[side] || '—';
-  const roleName = (role: string) => (role === 'manager' ? t('مدير المدرسة', 'School Manager') : t('وكيل شؤون الطلاب', 'Student Affairs Agent'));
+  const roleName = (role: string) => (role === 'manager' ? t('مدير المدرسة', 'School Manager') : role === 'absence_officer' ? t('مسؤول الغياب', 'Absence officer') : t('وكيل شؤون الطلاب', 'Student Affairs Agent'));
 
   function schoolFields(value: SchoolDraft, change: (next: SchoolDraft) => void, extra?: ReactNode, placeholder?: string, withCode = true) {
     return <div className="kx-form-grid">
@@ -311,11 +311,11 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
             </article>)}</div>}
         </Card>
         <Card tourId="admin-invite" tone="green" icon={<UserPlus size={18}/>} title={t('دعوة حساب جديد', 'Invite a new user')} description={t('يصل المستخدم رابط آمن ليعيّن كلمة المرور بنفسه.', 'The user receives a secure link and sets their own password.')}>
-          <form className="kx-grid" onSubmit={e => { e.preventDefault(); save(account.role === 'manager' ? 'create-manager' : 'create-deputy', account).then(ok => { if (ok) setAccount({...account, fullName: '', email: ''}); }); }}>
+          <form className="kx-grid" onSubmit={e => { e.preventDefault(); save(account.role === 'manager' ? 'create-manager' : account.role === 'absence_officer' ? 'create-absence-officer' : 'create-deputy', account).then(ok => { if (ok) setAccount({...account, fullName: '', email: ''}); }); }}>
             <div className="kx-form-grid">
               <label className="kx-field">{t('الاسم', 'Full name')}<input className="kx-input" required minLength={3} maxLength={150} value={account.fullName} onChange={e => setAccount({...account, fullName: e.target.value})}/></label>
               <label className="kx-field">{t('البريد الإلكتروني', 'Email')}<input className="kx-input" required type="email" dir="ltr" value={account.email} onChange={e => setAccount({...account, email: e.target.value})}/></label>
-              <label className="kx-field">{t('الدور', 'Role')}<select className="kx-select" value={account.role} onChange={e => setAccount({...account, role: e.target.value})}><option value="deputy">{t('وكيل شؤون الطلاب', 'Student Affairs Agent')}</option><option value="manager">{t('مدير المدرسة', 'School Manager')}</option></select></label>
+              <label className="kx-field">{t('الدور', 'Role')}<select className="kx-select" value={account.role} onChange={e => setAccount({...account, role: e.target.value})}><option value="deputy">{t('وكيل شؤون الطلاب', 'Student Affairs Agent')}</option><option value="manager">{t('مدير المدرسة', 'School Manager')}</option><option value="absence_officer">{t('مسؤول الغياب', 'Absence officer')}</option></select></label>
               <label className="kx-field">{t('المدرسة', 'School')}<select className="kx-select" required value={account.schoolId} onChange={e => setAccount({...account, schoolId: e.target.value})}>{schools.filter(s => s.active).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
             </div>
             <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="green" disabled={busy || !schools.some(s => s.active)}><UserPlus size={18}/>{t('إنشاء وإرسال الدعوة', 'Create & send invitation')}</button></div>
