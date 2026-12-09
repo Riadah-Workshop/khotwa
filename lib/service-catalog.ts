@@ -10,8 +10,6 @@ export const SERVICE_CATALOG=[
  {id:'evidence',label:'ملف الشواهد',keywords:'شواهد مرفقات مستندات صور تقارير ملف إنجاز evidence portfolio attachments documents'},
  {id:'home',label:'الرئيسية',keywords:'ملخص مؤشرات اليوم'},
  {id:'desk',label:'مساعد الوكيل',keywords:'تنبيهات مهام متابعة لم تعالج معلق'},
- {id:'day-start',label:'ابدأ يومي',keywords:'بداية اليوم الاشعارات'},
- {id:'day-end',label:'أغلق يومي',keywords:'نهاية اليوم مدير ملخص'},
  {id:'search',label:'البحث عن طالب',keywords:'ملف الطالب اسم جوال'},
  {id:'students',label:'دليل الطلاب',keywords:'إدارة إضافة تعديل بيانات ارشفة'},
  {id:'file-cards',label:'ملصقات ملفات الطلاب',keywords:'اسم مدرسة طباعة ستيكر'},
