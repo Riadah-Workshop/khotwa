@@ -11,6 +11,9 @@ import {getFushatiInvite,activateFushatiAdmin} from './fushati/invitations.ts';
 import {parentPhone} from './parent-view.ts';
 import {parentLinkedSchools} from './parent-identities.ts';
 import {recordLoginStamp} from './login-stamps.ts';
+import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordField,resetPage} from './auth-pages.ts';
+import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from './password-reset.ts';
+import {checkPassword,firstPasswordProblem} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
@@ -31,7 +34,7 @@ const COOKIE_NAME='__Host-khotwa_session';
 const SESSION_SECONDS=12*60*60;
 const AUTH_AUDIT_REVISION='khotwa-shared-parents-20261122-v2';
 const encoder=new TextEncoder();
-const htmlHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
+const htmlHeaders=authHeaders;
 const encoded=(bytes:Uint8Array)=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');};
 const decoded=(value:string):Uint8Array|null=>{try{if(!/^[A-Za-z0-9_-]+$/.test(value))return null;const s=atob(value.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-value.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0));}catch{return null;}};
 async function hmacKey(secret:string){return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);}
@@ -59,9 +62,9 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
 const escapeHtml=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||''));
 function redirectTarget(value:string|null):string{
  if(!value||!value.startsWith('/')||value.startsWith('//'))return '/';
- try{const u=new URL(value,'https://local.invalid');return u.origin==='https://local.invalid'&&!['/login','/admin-login','/activate','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login','/logout','/callback','/gateway'].includes(u.pathname)?u.pathname+u.search+u.hash:'/';}catch{return '/';}
+ try{const u=new URL(value,'https://local.invalid');return u.origin==='https://local.invalid'&&!['/login','/admin-login','/activate','/forgot-password','/reset-password','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login','/logout','/callback','/gateway'].includes(u.pathname)?u.pathname+u.search+u.hash:'/';}catch{return '/';}
 }
-const css=`body{font-family:system-ui,Tahoma,sans-serif;background:#f3f6f8;color:#142c35;min-height:100vh;display:grid;place-items:center;margin:0}main{background:#fff;box-shadow:0 15px 50px #162e3522;border-radius:18px;padding:32px;width:min(390px,85vw)}h1{margin:0 0 6px;color:#174f42;font-size:29px}.sub{color:#52626b;margin-bottom:28px}label{display:block;font-weight:600;margin:16px 0 6px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #b7c5cc;border-radius:8px;font-size:16px}button{width:100%;border:0;background:#174f42;color:white;border-radius:8px;padding:13px;font-size:16px;margin-top:22px;cursor:pointer}.error{color:#9c2626;font-weight:600}a{color:#174f42;display:inline-block;margin-top:20px}`;
+const css=AUTH_CSS;
 // ONE sign-in page for everybody. It asks for a username (e-mail) or mobile number and a password, and nothing else: no role names, no
 // links to other sign-in pages. Which account it is (administrator, Student Affairs, school manager, parent, cafeteria administrator or
 // agent) is decided from the details typed, in findPortals(). The old sign-in addresses (/admin-login and the others) show this same page.
@@ -70,7 +73,7 @@ function loginPage(returnTo:string,error=false,english=false):Response {
  const t=(ar:string,eng:string)=>en?eng:ar;
  const langToggle=`<a href="/login?lang=${en?'ar':'en'}${returnTo!=='/'?'&amp;return_to='+encodeURIComponent(returnTo):''}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a>`;
  const form=`<label for="identifier">${t('اسم المستخدم أو رقم الجوال','Username or mobile number')}</label><input id="identifier" name="identifier" type="text" maxlength="100" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" required/>`;
- const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}<label for="password">${t('كلمة المرور','Password')}</label><input id="password" name="password" type="password" autocomplete="current-password" required/><button type="submit">${t('تسجيل الدخول','Sign in')}</button></form></main></body></html>`;
+ const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}${passwordField({id:'password',name:'password',label:t('كلمة المرور','Password'),autocomplete:'current-password',en})}<button type="submit">${t('تسجيل الدخول','Sign in')}</button></form><p><a href="/forgot-password${en?'?lang=en':''}">${t('نسيت كلمة المرور؟','Forgot your password?')}</a></p></main><script>${PASSWORD_SCRIPT}</script></body></html>`;
  return new Response(content,{status:error?401:200,headers:htmlHeaders});
 }
 // The page behind the sign-in: shown only when the details typed open more than one account. Nothing is opened until one is chosen.
@@ -85,8 +88,10 @@ function gatewayPage(choices:PortalChoice[],returnTo:string,english=false,error=
  return new Response(content,{status:error?400:200,headers:htmlHeaders});
 }
 function activationPage(token:string,fullName:string,school:string,error='',success=false,manager=false):Response{
- const message=success?`<p>تم تفعيل حسابك وتعيين كلمة المرور بنجاح.</p><a href="${manager?'/manager-login':'/login'}">${manager?'تسجيل دخول مدير المدرسة':'تسجيل دخول وكيل شؤون الطلاب'}</a>`:error?`<p class="error">${escapeHtml(error)}</p><a href="/login">العودة لتسجيل الدخول</a>`:`<p>مرحباً ${escapeHtml(fullName)}، مدرسة ${escapeHtml(school)}.</p><p>أنشئ كلمة مرور لحسابك لا تقل عن 12 حرفاً. الرابط صالح لمرة واحدة فقط.</p><form method="POST" action="/activate"><input type="hidden" name="token" value="${escapeHtml(token)}"/><label>كلمة المرور الجديدة</label><input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required/><label>تأكيد كلمة المرور</label><input name="confirm_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required/><button>تفعيل الحساب</button></form>`;
- const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>خطوة | تفعيل الحساب</title><style>${css}</style></head><body><main><h1>خطوة • ${manager?'تفعيل مدير المدرسة':'تفعيل الوكيل'}</h1>${message}</main></body></html>`;
+ const form=`<form method="POST" action="/activate"><input type="hidden" name="token" value="${escapeHtml(token)}"/>${passwordField({id:'password',name:'password',label:'كلمة المرور الجديدة',autocomplete:'new-password',en:false,meter:true})}${passwordField({id:'confirm_password',name:'confirm_password',label:'تأكيد كلمة المرور',autocomplete:'new-password',en:false})}${confirmHint(false)}<button>تفعيل الحساب</button></form>`;
+ const intro=`<p>مرحباً ${escapeHtml(fullName)}، مدرسة ${escapeHtml(school)}.</p><p>أنشئ كلمة مرور لحسابك لا تقل عن 12 حرفاً؛ العبارة الطويلة أفضل من الرموز المعقدة. الرابط صالح لمرة واحدة فقط.</p>`;
+ const message=success?`<p>تم تفعيل حسابك وتعيين كلمة المرور بنجاح.</p><a href="${manager?'/manager-login':'/login'}">${manager?'تسجيل دخول مدير المدرسة':'تسجيل دخول وكيل شؤون الطلاب'}</a>`:error&&!token?`<p class="error" role="alert">${escapeHtml(error)}</p><a href="/login">العودة لتسجيل الدخول</a>`:`${intro}${error?`<p class="error" role="alert">${escapeHtml(error)}</p>`:''}${form}`;
+ const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>خطوة | تفعيل الحساب</title><style>${css}</style></head><body><main><h1>خطوة • ${manager?'تفعيل مدير المدرسة':'تفعيل الوكيل'}</h1>${message}</main><script>${PASSWORD_SCRIPT}</script></body></html>`;
  return new Response(html,{status:error?400:200,headers:htmlHeaders});
 }
 function loginOriginRejection(request:Request,configuredOrigins:string|undefined):string|null{
@@ -272,6 +277,38 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    return {response:new Response(content,{status:result.ok?200:400,headers:htmlHeaders})};
   }catch{return {response:new Response('Email confirmation unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
  }
+ // Forgot password: the person types an e-mail, a link is mailed when that e-mail belongs to an active account, and the page says the same
+ // thing either way (lib/password-reset.ts, docs/ACCOUNT-SECURITY.md).
+ if(path==='/forgot-password'){
+  if(request.method==='GET')return {response:forgotPage({english:url.searchParams.get('lang')==='en'})};
+  if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};
+  if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
+  if(loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))return {response:new Response('Forbidden',{status:403})};
+  if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>2000)return {response:new Response('Bad Request',{status:400})};
+  const raw=await request.text();if(raw.length>2000)return {response:new Response('Bad Request',{status:400})};
+  const form=new URLSearchParams(raw);
+  try{await requestPasswordReset(env.DB,env,form.get('email')||'',await sourceKey(request));}catch{console.error('khotwa_password_reset_failed',{code:'UNEXPECTED'});}
+  return {response:forgotPage({english:form.get('ui_lang')==='en',sent:true})};
+ }
+ // Reset password: the page the mailed link opens. Opening it changes nothing; the form's POST spends the single-use link.
+ if(path==='/reset-password'){
+  if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
+  if(request.method==='GET'){
+   const token=url.searchParams.get('token')||'',english=url.searchParams.get('lang')==='en',account=await resetAccount(env.DB,token);
+   return {response:account?resetPage({token,fullName:account.full_name,school:account.school_name,english}):resetPage({english})};
+  }
+  if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};
+  if(loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))return {response:new Response('Forbidden',{status:403})};
+  if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>8000)return {response:new Response('Bad Request',{status:400})};
+  const raw=await request.text();if(raw.length>8000)return {response:new Response('Bad Request',{status:400})};
+  const form=new URLSearchParams(raw),token=form.get('token')||'',english=form.get('ui_lang')==='en';
+  try{
+   const result=await completePasswordReset(env.DB,env,token,form.get('password')||'',form.get('confirm_password')||'',undefined,undefined,english?'en':'ar');
+   if(result.ok)return {response:resetPage({done:true,english})};
+   if(result.reason==='policy'){const account=await resetAccount(env.DB,token);return {response:account?resetPage({token,fullName:account.full_name,school:account.school_name,error:result.message,english}):resetPage({english})};}
+   return {response:resetPage({error:result.message,english})};
+  }catch{return {response:new Response('Reset service unavailable',{status:503})};}
+ }
  if(path==='/fushati/activate'){
   if(!env.DB)return {response:new Response('Database unavailable',{status:503})};
   const token=url.searchParams.get('token')||'';
@@ -300,8 +337,12 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>8000)return {response:new Response('Bad Request',{status:400})};
   const raw=await request.text();if(raw.length>8000)return {response:new Response('Bad Request',{status:400})};
   const form=new URLSearchParams(raw),token=form.get('token')||'',password=form.get('password')||'',confirm=form.get('confirm_password')||'';
-  if(password!==confirm||password.length<12||password.length>128)return {response:activationPage('','','','تأكد من تطابق كلمتي المرور وأن تكونا 12 حرفاً على الأقل')};
-  try{const account=await activationAccount(env.DB,token);return {response:await activateDeputy(env.DB,token,password)?activationPage('','','','',true,account?.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};}
+  try{
+   const account=await activationAccount(env.DB,token);
+   if(password!==confirm)return {response:account?activationPage(token,account.full_name,account.school_name,'كلمتا المرور غير متطابقتين',false,account.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};
+   const check=checkPassword(password,{email:account?.email,name:account?.full_name});
+   if(!check.ok)return {response:account?activationPage(token,account.full_name,account.school_name,firstPasswordProblem(check),false,account.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};
+   return {response:await activateDeputy(env.DB,token,password)?activationPage('','','','',true,account?.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};}
   catch{return {response:activationPage('','','','تعذر التفعيل. يرجى التواصل مع مدير النظام')};}
  }
 // Every sign-in address shows the same page and works the same way: the details typed decide which account opens.
