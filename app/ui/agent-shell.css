@@ -24,11 +24,6 @@
  .app-shell .workspace .topbar>.school-clock{grid-area:clock}
  .app-shell .workspace .topbar>.top-actions{grid-area:tools}
  .app-shell .top-actions{gap:8px}
- .app-shell .top-actions .icon-button,.app-shell .top-actions .settings-access{min-width:40px;min-height:40px}
- .app-shell .top-actions .settings-access span{display:none}
- .app-shell .top-actions .user-name{display:none}
- .app-shell .top-actions .user-avatar{flex:none}
- .app-shell .top-menu{display:none}
 
  /* The date and time: a small pill instead of a banner with a dial. */
  .app-shell .school-clock{display:flex;align-items:center;gap:14px;flex:0 0 auto;width:auto;margin:0;padding:5px 16px;border-radius:999px;background:#f3f8f5;border:1px solid #dbe7df;box-shadow:none;color:var(--shell-ink)}
@@ -147,7 +142,7 @@
   .app-shell .workspace .topbar .ministry-emblem,.app-shell .workspace .topbar .school-identity .national-marks{display:none}
   .app-shell .workspace .topbar .school-identity b{font-size:calc(14px * var(--workspace-font-scale,1))}
   .app-shell .top-actions>*{display:none}
-  .app-shell .top-actions>.user-avatar,.app-shell .top-actions>.top-menu{display:inline-grid}
+  .app-shell .top-actions>.um-trigger{display:inline-flex}
   .app-shell .school-clock{padding:4px 12px;justify-self:start;gap:10px}
   .app-shell .school-clock strong{font-size:calc(13px * var(--workspace-font-scale,1))}
   .app-shell .school-clock .school-clock-time time{font-size:calc(13px * var(--workspace-font-scale,1))}

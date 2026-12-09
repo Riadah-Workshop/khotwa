@@ -32,8 +32,12 @@ export type MenuAction = {
  * - The list is drawn straight into <body> so a card with overflow:hidden or a table cannot cut it off.
  * - It closes when the window scrolls, is resized, or something else is pressed.
  */
-export function ActionMenu({label, actions, tone = 'slate', small, className, tourId, disabled}: {
+export function ActionMenu({label, actions, tone = 'slate', small, className, tourId, disabled, trigger: triggerContent, header}: {
   label: string; actions: MenuAction[]; tone?: MenuTone; small?: boolean; className?: string; tourId?: string; disabled?: boolean;
+  /** What the button shows instead of the three dots (for example a person's picture and name). */
+  trigger?: ReactNode;
+  /** Something to read at the top of the list, above the rows (for example who is signed in). It is not a row. */
+  header?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(-1);
@@ -134,9 +138,10 @@ export function ActionMenu({label, actions, tone = 'slate', small, className, to
     <button ref={trigger} type="button" className={'am-trigger' + (small ? ' is-small' : '') + (className ? ' ' + className : '')} data-tone={tone} data-tour={tourId}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} title={label} disabled={disabled}
       onClick={() => (open ? close(false) : setOpen(true))} onKeyDown={onTriggerKey}>
-      <svg viewBox="0 0 24 24" width={small ? 18 : 20} height={small ? 18 : 20} aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg>
+      {triggerContent ?? <svg viewBox="0 0 24 24" width={small ? 18 : 20} height={small ? 18 : 20} aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg>}
     </button>
     {open && createPortal(<div ref={panel} id={id} className="am-menu" role="menu" aria-label={label} style={{visibility: 'hidden'}} onKeyDown={onPanelKey}>
+      {!question && header && <div className="am-head" role="group" aria-label={label}>{header}</div>}
       {!question && shown.map((action, index) => {
         const props = {role: 'menuitem', tabIndex: -1, className: 'am-item', 'data-tone': action.tone};
         return <div key={index} className="am-row">

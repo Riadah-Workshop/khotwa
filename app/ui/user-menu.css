@@ -1,0 +1,21 @@
+/* The user button in the top bar and the list under it. Rows themselves keep the shared list look (action-menu.css). */
+.am-trigger.um-trigger{inline-size:auto;block-size:46px;display:inline-flex;align-items:center;gap:10px;padding:0 10px;border-radius:14px;max-inline-size:280px;text-align:start}
+.um-avatar{inline-size:32px;block-size:32px;border-radius:50%;display:grid;place-items:center;flex:none;background:#174f42;color:#fff;font-weight:700;font-size:15px;line-height:1}
+.um-text{display:grid;min-inline-size:0;gap:1px;line-height:1.25}
+.um-name{font-weight:700;font-size:calc(14px * var(--workspace-font-scale,1));color:#17332b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-inline-size:190px}
+.um-role{font-size:11.5px;color:#5c7578;white-space:nowrap}
+.um-caret{flex:none;color:#4f6159}
+.am-trigger.um-trigger[aria-expanded="true"] .um-caret{transform:rotate(180deg)}
+.am-head{display:flex;align-items:center;gap:12px;padding:10px 12px 12px;margin-bottom:4px;border-bottom:1px solid #e3e9e6}
+.um-avatar-big{inline-size:46px;block-size:46px;font-size:19px}
+.um-who{display:grid;min-inline-size:0;gap:2px}
+.um-who b{font-size:15px;color:#17332b;overflow-wrap:anywhere;line-height:1.35}
+.um-who small{color:#5c7578;font-size:12.5px;line-height:1.4}
+.um-who .um-email{text-align:start;overflow-wrap:anywhere}
+@media (max-width:760px){
+  .am-trigger.um-trigger{inline-size:44px;block-size:44px;padding:0;justify-content:center;border-radius:50%}
+  .am-trigger.um-trigger .um-text,.am-trigger.um-trigger .um-caret{display:none}
+  .am-trigger.um-trigger .um-avatar{inline-size:34px;block-size:34px}
+}
+@media (prefers-reduced-motion:no-preference){.um-caret{transition:transform .15s}}
+.am-menu:has(.am-head){min-inline-size:270px}
