@@ -75,6 +75,15 @@ expect('strip greeting on its gradient', '#ffffff', '#0a5a3e');
 expect('strip sentence (90% white) on its gradient', mix('#ffffff', '#0a5a3e', 0.9), '#0a5a3e', 4.5, true);
 expect('strip open button on its tinted gold', '#fbefc6', mix('#e3c670', '#0a5a3e', 0.16), 4.5, true);
 
+// The bell: the badge on its three levels, the panel's buttons and the calm note.
+expect('bell badge (info)', '#ffffff', '#2563a8');
+expect('bell badge (urgent)', '#ffffff', '#c53030');
+expect('bell badge (attention)', '#ffffff', '#a95a05');
+expect('bell panel title', '#06402c', '#ffffff');
+expect('bell close button', '#17332b', '#ffffff');
+expect('bell open-today button', '#ffffff', '#0f6b4b');
+expect('bell calm note', '#0c5a43', '#e5f4ec');
+
 // The attendance page: the class meter, the count pills and the student cards.
 expect('meter title', '#4f6159', '#ffffff');
 expect('meter share', '#06402c', '#ffffff');

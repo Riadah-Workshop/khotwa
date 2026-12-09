@@ -154,7 +154,7 @@ function Trend({days, language}: TrendProps) {
   </figure>;
 }
 
-function AlertItem({alert, language, onGo}: {alert: Alert; language: Language; onGo: (page: string) => void}) {
+export function AlertItem({alert, language, onGo}: {alert: Alert; language: Language; onGo: (page: string) => void}) {
   const Icon = ALERT_ICON[alert.severity];
   return <li className="hc-alert" data-severity={alert.severity}>
     <span className="hc-alert-icon" aria-hidden="true"><Icon size={20}/></span>
@@ -174,20 +174,29 @@ export type HomeCommandProps = {
   onGo: (page: string) => void;
 };
 
-export default function HomeCommand({user, schoolStart, students, attendance, rounds, follows, cases, leave, messages, visitors, onGo}: HomeCommandProps) {
-  const {language} = useLocale();
-  const lang: Language = language === 'en' ? 'en' : 'ar';
+export type DayData = Omit<HomeCommandProps, 'onGo' | 'user'>;
+
+/** One clock tick a minute and the day's numbers, shared by the home page, the landing strip and the bell. */
+export function useDayView(p: DayData) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
   const clock = riyadhClock(now);
-  const start = minutesOf(schoolStart, SCHOOL_START_FALLBACK);
+  const start = minutesOf(p.schoolStart, SCHOOL_START_FALLBACK);
+  const {students, attendance, rounds, follows, cases, leave, messages, visitors} = p;
   const view = useMemo(
     () => dayView({students, attendance, rounds, follows, cases, day: clock.day, minutes: clock.minutes, schoolStart: start, leave, messages, visitors}),
     [students, attendance, rounds, follows, cases, clock.day, clock.minutes, start, leave, messages, visitors],
   );
+  return {now, clock, view};
+}
+
+export default function HomeCommand({user, onGo, ...data}: HomeCommandProps) {
+  const {language} = useLocale();
+  const lang: Language = language === 'en' ? 'en' : 'ar';
+  const {now, clock, view} = useDayView(data);
   const {alerts, goals, recorded, enrolled} = view;
   const dateText = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', {timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}).format(now);
   const hijriText = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-islamic-umalqura-nu-latn' : 'en-u-ca-islamic-umalqura', {timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric'}).format(now);
@@ -270,20 +279,10 @@ export default function HomeCommand({user, schoolStart, students, attendance, ro
  * The same day in one slim strip for the landing page: the progress ring, one sentence, the most pressing alerts as buttons,
  * and a way into the full page. It shares every number with the home page through dayView.
  */
-export function TodayPulse({user, schoolStart, students, attendance, rounds, follows, cases, leave, messages, visitors, onGo}: HomeCommandProps) {
+export function TodayPulse({user, onGo, ...data}: HomeCommandProps) {
   const {language} = useLocale();
   const lang: Language = language === 'en' ? 'en' : 'ar';
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const clock = riyadhClock(now);
-  const start = minutesOf(schoolStart, SCHOOL_START_FALLBACK);
-  const view = useMemo(
-    () => dayView({students, attendance, rounds, follows, cases, day: clock.day, minutes: clock.minutes, schoolStart: start, leave, messages, visitors}),
-    [students, attendance, rounds, follows, cases, clock.day, clock.minutes, start, leave, messages, visitors],
-  );
+  const {clock, view} = useDayView(data);
   const radius = 21;
   const circumference = 2 * Math.PI * radius;
   const top = view.alerts.filter((a) => a.severity !== 'good').slice(0, 3);

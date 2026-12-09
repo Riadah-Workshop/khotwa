@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   isSchoolDay, addDays, riyadhClock, minutesOf, classesOf, dayTotals, recentDays, classBoard, recordingStreak,
-  currentAbsenceRuns, needsAction, staleCases, buildAlerts, dayGoals, absenceMove, greeting, dayLine, presentShare, dayView,
+  currentAbsenceRuns, needsAction, staleCases, buildAlerts, dayGoals, absenceMove, greeting, dayLine, presentShare, dayView, topSeverity,
 } from '../lib/home-insights.ts';
 
 // Wed 2026-12-09 is "today". Fri 11 and Sat 12 are the weekend, Sun 6 .. Thu 10 are school days.
@@ -212,6 +212,13 @@ const quiet = dayView({students, attendance: records, rounds, follows: [{student
 assert.deepEqual(quiet.alerts.map((a) => a.id), ['all-good'], 'contact has started, nothing waits');
 assert.equal(quiet.goals.percent, 100);
 
+// The bell takes the most serious level of what waits; an empty list is "good".
+assert.equal(topSeverity([]), 'good');
+assert.equal(topSeverity(['info', 'attention']), 'attention');
+assert.equal(topSeverity(['info', 'urgent', 'attention']), 'urgent');
+assert.equal(topSeverity(['good', 'info']), 'info');
+assert.equal(topSeverity(view.alerts.map((a) => a.severity)), 'attention');
+
 // The share present in a class (the meter on the attendance page): late students are present, an empty class has no share.
 assert.equal(presentShare(18, 1), 94.4);
 assert.equal(presentShare(18, 0), 100);
@@ -219,4 +226,4 @@ assert.equal(presentShare(18, 18), 0);
 assert.equal(presentShare(3, 1), 66.7);
 assert.equal(presentShare(0, 0), null);
 
-console.log('Home insights test passed: 109 checks (school days and Riyadh time, class board, daily totals and trend, recording streak, current absence runs, alerts and their order, daily goals, the move since yesterday, greeting).');
+console.log('Home insights test passed: 114 checks (school days and Riyadh time, class board, daily totals and trend, recording streak, current absence runs, alerts and their order, daily goals, the move since yesterday, greeting).');
