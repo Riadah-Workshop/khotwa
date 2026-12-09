@@ -60,6 +60,7 @@ POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
 POLICY['/api/parent/leave'] = ['parent']; // a parent's leave requests (checked in test-leave-requests.mjs)
 POLICY['/api/leave'] = STAFF; // the school's leave requests: the Student Affairs Agent and the administrator (checked in test-leave-requests.mjs)
+POLICY['/api/attendance-report'] = STAFF; // attendance and absence reports, and the school calendar: the Student Affairs Agent and the administrator (checked in test-attendance-reports.mjs)
 POLICY['/api/fushati'] = ['admin', 'adminInSchool', 'manager', 'parent', 'fushatiAdmin', 'fushatiAgent']; // managers: GET only
 POLICY['/api/fushati/receipts'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent'];
 POLICY['/api/fushati/presence'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-presence.mjs)
