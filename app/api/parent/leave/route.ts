@@ -1,0 +1,109 @@
+// Leave requests, the parent's side (lib/leave-requests.ts, docs/LEAVE-REQUESTS.md).
+//
+//   GET   the parent's own requests, over every school the account is linked to
+//   POST  {op: 'create', schoolId, studentId, date, reason}   ask for a child to leave on a date
+//         {op: 'cancel', id}                                  take back a request nobody has answered yet
+//
+// Only a signed-in parent reaches this route (the gateway keeps the other roles out of /api/parent/). Which parent it is comes from the
+// signed session, never from the request. A child can be asked for only when the parent's own grant in that school names the child and the
+// number on the child's record is the parent's.
+import {env} from 'cloudflare:workers';
+import {getKhotwaAccess} from '../../../chatgpt-auth';
+import {runWithSchool, getTenantDb} from '../../../../lib/school-tenancy';
+import {trustedBrowserOrigin} from '../../../../lib/request-origin';
+import {parentLinkedSchools} from '../../../../lib/parent-identities';
+import {parentPhone} from '../../../../lib/parent-view';
+import {saudiDay} from '../../../../lib/notifications';
+import {LEAVE_LIMITS, LEAVE_PROBLEMS, leaveDateProblem, leaveReason, parentLeaveView} from '../../../../lib/leave-requests';
+import type {LeaveRow} from '../../../../lib/leave-requests';
+
+export const dynamic = 'force-dynamic';
+const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
+const refuse = (problem: keyof typeof LEAVE_PROBLEMS, status = 400) => json({error: LEAVE_PROBLEMS[problem], problem}, status);
+
+type Child = {id: string; name: string; grade: string; classroom: string; phone: string; active: number};
+
+/** The child, when this parent may ask for him in this school (the school comes from the parent's own links, read by the caller). */
+async function childOf(schoolId: string, phone: string, studentId: string): Promise<Child | null> {
+  return runWithSchool({schoolId, role: 'parent', identity: phone}, async () => {
+    const db = getTenantDb();
+    const grant = await db.prepare('SELECT student_ids FROM parent_grants WHERE phone = ? AND enabled = 1').bind(phone).first<{student_ids: string}>();
+    let ids: unknown = [];
+    try { ids = JSON.parse(grant?.student_ids ?? '[]'); } catch { return null; }
+    if (!Array.isArray(ids) || !ids.includes(studentId)) return null;
+    const child = await db.prepare('SELECT id, name, grade, classroom, phone, active FROM students WHERE id = ?').bind(studentId).first<Child>();
+    if (!child?.active || parentPhone(child.phone) !== phone) return null;
+    return child;
+  });
+}
+
+export async function GET() {
+  const access = await getKhotwaAccess();
+  if (access?.role !== 'parent' || !access.parentPhone) return json({error: 'غير مصرح'}, 403);
+  try {
+    const linked = new Set((await parentLinkedSchools(env.DB!, access.parentPhone)).map((school) => school.id));
+    const rows = (await env.DB!.prepare(
+      `SELECT r.*, s.name AS school_name FROM khotwa_leave_requests r JOIN khotwa_schools s ON s.id = r.school_id
+        WHERE r.parent_phone = ? ORDER BY r.created_at DESC LIMIT ?`,
+    ).bind(access.parentPhone, LEAVE_LIMITS.list).all<LeaveRow & {school_name: string}>()).results;
+    return json({today: saudiDay(), daysAhead: LEAVE_LIMITS.daysAhead, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
+  } catch {
+    return json({error: 'تعذر تحميل طلبات الاستئذان'}, 503);
+  }
+}
+
+export async function POST(request: Request) {
+  const access = await getKhotwaAccess();
+  if (access?.role !== 'parent' || !access.parentPhone) return json({error: 'غير مصرح'}, 403);
+  if (!trustedBrowserOrigin(request, env.KHOTWA_PUBLIC_ORIGINS) || !request.headers.get('content-type')?.includes('application/json')) return json({error: 'طلب غير مسموح'}, 403);
+  const phone = access.parentPhone;
+  try {
+    const raw = await request.text();
+    if (raw.length > 4000) return json({error: 'الطلب كبير'}, 413);
+    let body: Record<string, unknown>;
+    try { body = JSON.parse(raw); } catch { return json({error: 'طلب غير صحيح'}, 400); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({error: 'طلب غير صحيح'}, 400);
+    const now = new Date();
+
+    if (body.op === 'cancel') {
+      if (typeof body.id !== 'string' || body.id.length > 80) return refuse('not_found', 404);
+      const done = await env.DB!.prepare("UPDATE khotwa_leave_requests SET status = 'cancelled', decided_at = ?, decided_by = 'parent' WHERE id = ? AND parent_phone = ? AND status = 'pending'")
+        .bind(now.toISOString(), body.id, phone).run();
+      if (done.meta.changes) return json({ok: true});
+      const row = await env.DB!.prepare('SELECT status FROM khotwa_leave_requests WHERE id = ? AND parent_phone = ?').bind(body.id, phone).first<{status: string}>();
+      return row ? refuse('answered', 409) : refuse('not_found', 404);
+    }
+
+    if (body.op !== 'create') return json({error: 'طلب غير صحيح'}, 400);
+    const today = saudiDay(now);
+    const problem = leaveDateProblem(body.date, today);
+    if (problem) return refuse(problem);
+    const reason = leaveReason(body.reason);
+    if (!reason.ok) return refuse('reason');
+    if (typeof body.schoolId !== 'string' || typeof body.studentId !== 'string' || !body.studentId || body.studentId.length > 100) return refuse('child');
+    // The school must be one this parent is linked to (the platform's own membership records), never just one the request names.
+    const school = (await parentLinkedSchools(env.DB!, phone)).find((entry) => entry.id === body.schoolId);
+    if (!school) return refuse('child');
+    const child = await childOf(school.id, phone, body.studentId);
+    if (!child) return refuse('child');
+
+    const dayStart = new Date(`${today}T00:00:00+03:00`).toISOString();
+    const sentToday = (await env.DB!.prepare('SELECT COUNT(*) AS n FROM khotwa_leave_requests WHERE parent_phone = ? AND created_at >= ?').bind(phone, dayStart).first<{n: number}>())?.n ?? 0;
+    if (sentToday >= LEAVE_LIMITS.perParentPerDay) return refuse('limit', 429);
+
+    const id = crypto.randomUUID();
+    try {
+      await env.DB!.prepare(
+        `INSERT INTO khotwa_leave_requests(id, school_id, student_id, student_name, grade, classroom, parent_phone, leave_date, reason, status, created_at)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      ).bind(id, school.id, child.id, child.name, child.grade, child.classroom, phone, body.date, reason.text, now.toISOString()).run();
+    } catch (error) {
+      if (/UNIQUE/i.test(String(error instanceof Error ? error.message : ''))) return refuse('duplicate', 409);
+      throw error;
+    }
+    return json({ok: true, id});
+  } catch (error) {
+    console.error('khotwa_leave_request_failed', error instanceof Error ? error.name : 'unknown');
+    return json({error: 'تعذر حفظ طلب الاستئذان. حاول مرة أخرى.'}, 503);
+  }
+}

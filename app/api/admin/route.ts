@@ -185,8 +185,8 @@ export async function POST(req:Request){
    for(const name of SCHOOL_TABLES)visit(name);
    // D1 DROP TABLE automatically removes the table's indexes; children first.
    for(const name of [...order].reverse())await db.prepare(`DROP TABLE IF EXISTS "${tableName(v.schoolId,name)}"`).run();
-   // The school's visitor portal goes with it: the secret link stops working and every visit with its history is erased (docs/VISITOR-PORTAL.md).
-   await db.batch([db.prepare('DELETE FROM khotwa_visit_events WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visits WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visitor_portals WHERE school_id=?').bind(v.schoolId)]);
+   // The school's visitor portal goes with it: the secret link stops working and every visit with its history is erased (docs/VISITOR-PORTAL.md). So do its leave requests (docs/LEAVE-REQUESTS.md).
+   await db.batch([db.prepare('DELETE FROM khotwa_visit_events WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visits WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visitor_portals WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_leave_requests WHERE school_id=?').bind(v.schoolId)]);
    // Who added each student and the 30-day copies of deleted students go with the school (docs/STUDENT-DELETE.md).
    await db.batch([db.prepare('DELETE FROM khotwa_student_origins WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_student_trash WHERE school_id=?').bind(v.schoolId)]);
    const accounts=(await db.prepare('SELECT id FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId).all<{id:string}>()).results;
