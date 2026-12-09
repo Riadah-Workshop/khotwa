@@ -93,7 +93,7 @@ function Spark({values, label}: {values: number[]; label: string}) {
   const points = values.map((v, i) => [4 + (i * (width - 8)) / (values.length - 1), height - 6 - (v / max) * (height - 12)] as const);
   const path = points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
   const [lx, ly] = points[points.length - 1];
-  return <svg className="hc-spark" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} dir="ltr">
+  return <svg className="hc-spark" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
     <path d={path} pathLength={1}/>
     <circle cx={lx} cy={ly} r="3.5"/>
   </svg>;
