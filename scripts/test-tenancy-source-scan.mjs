@@ -32,6 +32,7 @@ const TABLE_NAME_FOR_SCHOOL = {
   'app/api/admin/route.ts': 'main_admin only (gateway and route check the role)',
   'app/api/admin/records/route.ts': 'main_admin only (route checks the role, school id validated)',
   'app/api/admin/students/route.ts': 'main_admin only (route checks the role, school id validated and looked up in khotwa_schools)',
+  'app/api/admin/restore/route.ts': 'main_admin only (route checks the role, school id validated and looked up in khotwa_schools)',
   'app/api/admin/fushati/route.ts': "main_admin only (route checks the role); the school id comes from the cafeteria row the request names, never from the request",
   'app/api/fushati/route.ts': "school id comes from the cafeteria row the signed-in user is assigned to, or from the parent's own links",
   'lib/fushati/core.ts': 'school id comes from a cafeteria row or from the parent\'s own verified links',
@@ -43,6 +44,7 @@ const SCHOOL_ID_FROM_REQUEST = {
   'app/api/admin/route.ts': 'main_admin only',
   'app/api/admin/records/route.ts': 'main_admin only',
   'app/api/admin/students/route.ts': 'main_admin only',
+  'app/api/admin/restore/route.ts': 'main_admin only',
   'app/api/inbox/route.ts': "main_admin only, in one place: the ?schools= list of the audience preview names the schools an ANNOUNCEMENT is aimed at; it never chooses the school a request runs in (that stays the session's), and the route refuses it for every other role",
 };
 // ---------------------------------------------------------------------------------------------------
