@@ -1,6 +1,6 @@
 // Keep existing page hashes so bookmarked links and workflow shortcuts still work.
 export const WORKSPACE_GROUPS = [
- {id:'home',label:'الرئيسية',description:'ملخص يومك ومساعد الوكيل',defaultPage:'home',pages:['home','desk','day-start','day-end']},
+ {id:'home',label:'الرئيسية',description:'ملخص يومك ومساعد الوكيل',defaultPage:'home',pages:['home','desk']},
  {id:'students',label:'الطلاب',description:'البحث وبيانات الطلاب وملفاتهم',defaultPage:'search',pages:['search','students','student-movements','file-cards','barcodes']},
  {id:'attendance',label:'الحضور والانصراف',description:'الحضور والغياب والتأخر ومتابعتها',defaultPage:'attendance',pages:['attendance','class-late','repeated-absence']},
  {id:'cases',label:'الحالات والمتابعة',description:'تسجيل الحالات ومعالجتها ومتابعة تكرارها',defaultPage:'case',pages:['case','platform-papers','incidents','batch-cases','today','follow','repeated']},

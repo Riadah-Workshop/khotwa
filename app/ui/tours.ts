@@ -63,7 +63,7 @@ export const TOURS: Partial<Record<TourPlatform, TourStep[]>> = {
       body: {ar: 'كل مدرسة في بطاقة: افتحها بصلاحيات المدير، عدّل اسمها أو رمزها، أو أوقفها. الحذف النهائي يطلب رمز المدرسة للتأكيد.', en: 'Each school is a card: open it as administrator, edit its name or code, or disable it. Permanent deletion asks you to type the school code.'}},
     {id: 'create-school', target: '[data-tour="admin-create-school"]', section: 'schools', icon: 'settings', tone: 'teal',
       title: {ar: 'إنشاء مدرسة', en: 'Create a school'},
-      body: {ar: 'أدخل الاسم ورمزاً قصيراً لا يتكرر والمنطقة والمدينة والمرحلة. بعدها ادعُ وكيل شؤون الطلاب إليها.', en: 'Enter the name, a short unique code, the province, city and stage. Then invite a Student Affairs Agent to it.'}},
+      body: {ar: 'أدخل الاسم والمنطقة والمدينة والمرحلة؛ يُنشأ رمز المدرسة تلقائيًا. بعدها ادعُ وكيل شؤون الطلاب إليها.', en: 'Enter the name, province, city and stage; the school code is made for you. Then invite a Student Affairs Agent to it.'}},
     {id: 'users', target: '[data-tour="admin-users"]', section: 'users', icon: 'children', tone: 'blue',
       title: {ar: 'الوكلاء والمديرون', en: 'Agents and managers'},
       body: {ar: 'تتابع هنا حالة كل دعوة، وهل عيّن المستخدم كلمة المرور، وهل دخل أول مرة. يمكنك إعادة إرسال رابط الدخول أو إيقاف الحساب.', en: 'Follow each invitation, whether the user has set a password and whether they have signed in yet. You can resend the access link or disable the account.'}},
