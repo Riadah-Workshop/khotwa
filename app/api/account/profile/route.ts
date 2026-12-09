@@ -4,14 +4,26 @@ import {getChatGPTUser,getKhotwaAccess} from '../../../chatgpt-auth';
 import {verifyPassword,hashPassword} from '../../../../lib/account-security';
 import {requestAgentEmailChange} from '../../../../lib/account-profile';
 import {trustedBrowserOrigin} from '../../../../lib/request-origin';
+import {checkPassword,firstPasswordProblem} from '../../../../lib/password-policy';
+import {passwordChangedMail,sendAccountMail,spendAllowance} from '../../../../lib/password-reset';
 export const dynamic='force-dynamic';
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 async function agent(){const access=await getKhotwaAccess(),user=await getChatGPTUser();return access?.role==='deputy'&&user?user:null;}
+/** «a•••@school.sa»: enough to recognise the address, not enough to copy it. */
+const maskEmail=(email:string)=>{const [name,domain]=email.split('@');return name&&domain?name.slice(0,1)+'•••@'+domain:'•••';};
+// The change forms ask for the current password, so they are counted: ten tries in a quarter of an hour per account.
+const ATTEMPTS=10,ATTEMPT_WINDOW_MS=15*60_000;
 export async function GET(){
  const user=await agent();if(!user)return json({error:'وكيل شؤون الطلاب فقط'},403);
- const row=await env.DB!.prepare('SELECT email,full_name,first_login_at FROM khotwa_accounts WHERE id=? AND active=1 AND activated_at IS NOT NULL').bind(user.userId).first<{email:string;full_name:string;first_login_at:string|null}>();
+ const db=env.DB!;
+ const row=await db.prepare('SELECT a.email,a.full_name,a.first_login_at,a.password_set_at,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=? AND a.active=1 AND a.activated_at IS NOT NULL').bind(user.userId).first<{email:string;full_name:string;first_login_at:string|null;password_set_at:string|null;school_name:string}>();
  if(!row)return json({error:'الحساب غير متاح'},403);
- return json({email:row.email,fullName:row.full_name,firstLoginAt:row.first_login_at});
+ // The last sign-ins (time and website/app only: the stamps hold no address and no position), so the person can spot one that is not theirs.
+ let recent:{at:string;channel:string}[]=[];
+ try{recent=(await db.prepare("SELECT signed_in_at AS at,channel FROM khotwa_login_stamps WHERE role='deputy' AND account_key=? ORDER BY signed_in_at DESC LIMIT 6").bind(user.userId).all<{at:string;channel:string}>()).results;}catch{recent=[];}
+ let pendingEmail='';
+ try{const p=await db.prepare('SELECT new_email FROM khotwa_account_email_changes WHERE account_id=? AND expires_at>?').bind(user.userId,Date.now()).first<{new_email:string}>();pendingEmail=p?maskEmail(p.new_email):'';}catch{pendingEmail='';}
+ return json({email:row.email,fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:'وكيل شؤون الطلاب',passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
 }
 export async function POST(req:Request){
  const user=await agent();if(!user)return json({error:'وكيل شؤون الطلاب فقط'},403);
@@ -19,16 +31,33 @@ export async function POST(req:Request){
  try{
   const raw=await req.text();if(raw.length>3000)return json({error:'الطلب كبير'},413);
   const body=z.discriminatedUnion('op',[
-   z.object({op:z.literal('password'),currentPassword:z.string(),newPassword:z.string().min(12).max(256)}),
-   z.object({op:z.literal('email'),currentPassword:z.string(),newEmail:z.string().trim().toLowerCase().email().max(200)})
+   z.object({op:z.literal('password'),currentPassword:z.string().max(1024),newPassword:z.string().max(1024),confirmPassword:z.string().max(1024).optional()}),
+   z.object({op:z.literal('email'),currentPassword:z.string().max(1024),newEmail:z.string().trim().toLowerCase().email().max(200)}),
+   z.object({op:z.literal('signout-all')})
   ]).parse(JSON.parse(raw));
-  const db=env.DB!,row=await db.prepare('SELECT id,email,password_hash,first_login_at FROM khotwa_accounts WHERE id=? AND active=1 AND activated_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM khotwa_manager_accounts WHERE account_id=?)').bind(user.userId,user.userId).first<{id:string;email:string;password_hash:string;first_login_at:string|null}>();
-  if(!row?.first_login_at)return json({error:'يمكن تعديل الحساب بعد أول تسجيل دخول فقط'},403);
+  const db=env.DB!,row=await db.prepare('SELECT a.id,a.email,a.full_name,a.password_hash,a.first_login_at,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=? AND a.active=1 AND a.activated_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM khotwa_manager_accounts WHERE account_id=?)').bind(user.userId,user.userId).first<{id:string;email:string;full_name:string;password_hash:string;first_login_at:string|null;school_name:string}>();
+  if(!row)return json({error:'الحساب غير متاح'},403);
+  // Ending every session needs no password: it can only make the account safer. This session ends too, so the person signs in again.
+  if(body.op==='signout-all'){
+   await db.prepare('UPDATE khotwa_accounts SET session_version=session_version+1 WHERE id=?').bind(user.userId).run();
+   return json({ok:true,relogin:true});
+  }
+  if(!row.first_login_at)return json({error:'يمكن تعديل الحساب بعد أول تسجيل دخول فقط'},403);
+  if(!await spendAllowance(db,'acct:'+user.userId,ATTEMPTS,Date.now(),ATTEMPT_WINDOW_MS))return json({error:'محاولات كثيرة. انتظر ربع ساعة ثم حاول مرة أخرى.'},429);
   if(!await verifyPassword(body.currentPassword,row.password_hash))return json({error:'كلمة المرور الحالية غير صحيحة'},403);
   if(body.op==='password'){
+   if(body.confirmPassword!==undefined&&body.confirmPassword!==body.newPassword)return json({error:'كلمتا المرور غير متطابقتين'},400);
    if(await verifyPassword(body.newPassword,row.password_hash))return json({error:'اختر كلمة مرور جديدة مختلفة'},400);
+   const check=checkPassword(body.newPassword,{email:row.email,name:row.full_name});
+   if(!check.ok)return json({error:firstPasswordProblem(check)},400);
    const hash=await hashPassword(body.newPassword);
-   await db.prepare('UPDATE khotwa_accounts SET password_hash=?,session_version=session_version+1,password_set_at=? WHERE id=?').bind(hash,new Date().toISOString(),user.userId).run();
+   await db.batch([
+    db.prepare('UPDATE khotwa_accounts SET password_hash=?,session_version=session_version+1,password_set_at=? WHERE id=?').bind(hash,new Date().toISOString(),user.userId),
+    // A password change also cancels an e-mail change that was started earlier and not yet confirmed.
+    db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(user.userId),
+    db.prepare('DELETE FROM khotwa_password_resets WHERE account_id=?').bind(user.userId)
+   ]);
+   try{await sendAccountMail(env,passwordChangedMail(row));}catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
    return json({ok:true,relogin:true});
   }
   if(body.newEmail===row.email)return json({error:'البريد الجديد هو نفسه البريد الحالي'},400);

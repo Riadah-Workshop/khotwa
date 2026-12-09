@@ -1,0 +1,66 @@
+# Account, sign-in and password security
+
+This is what the platform does for personal accounts, sign-in and passwords, measured against **NIST SP 800-63B** (digital identity:
+authenticators) and **OWASP ASVS 4.0 V2 / V3** (authentication, sessions) and the OWASP *Forgot Password* cheat sheet.
+
+## What was already right (kept)
+| Area | Existing behaviour |
+|---|---|
+| Storage | PBKDF2-HMAC-SHA-256, 240 000 iterations, 16-byte random salt, constant-time compare (`lib/account-security.ts`) |
+| Sign-in throttling | 5 failures in 15 minutes lock that sign-in name for 15 minutes (`khotwa_login_limits`) |
+| Sessions | Signed, `HttpOnly; Secure; SameSite=Lax` cookie, 12 hours, and a per-account `session_version` that ends every session when bumped |
+| Invitation / e-mail tokens | 256-bit random, only the SHA-256 stored, single use, expiring (48 h invitation, 30 min e-mail change) |
+| CSRF | Origin / Fetch-Metadata check on every state-changing sign-in form and account route |
+
+## Gaps found and what changed
+| # | Gap | Standard | Change |
+|---|---|---|---|
+| 1 | No self-service recovery: a forgotten password meant asking the administrator to resend an invitation | NIST 5.1.1.2 · ASVS 2.5 | **Forgot password** (`/forgot-password` → mailed link → `/reset-password`) for Student Affairs agents, school managers and absence officers |
+| 2 | Only a length check (12) — «Password12345», «qwertyuiop12» were accepted | NIST 5.1.1.2 (compare against common values) · ASVS 2.1.7 | One shared rule, `lib/password-policy.ts` (see below), used by activation, reset and the account page |
+| 3 | Length limits disagreed (128 / 256 / 1024 in different places) | ASVS 2.1.2 | 12 – 128 characters everywhere a password is chosen; sign-in itself accepts up to 1024 |
+| 4 | No show/hide, no caps-lock hint on any password box | NIST 5.1.1.2 («SHOULD offer the option to display the secret») | Shared box on sign-in, activation, reset and the account page; pasting is never blocked |
+| 5 | Account page was bare: no confirmation field, one «current password» box shared by two forms, no activity | ASVS 2.1.x, 3.3 | Redesigned **حسابي**: profile, change password (current + new + confirm, length bar, exact reasons), change e-mail, last sign-ins, sign out of all devices, tips |
+| 6 | Wrong «current password» guesses on the change forms were unlimited | ASVS 2.2.1 | 10 tries per account per 15 minutes (`khotwa_reset_limits`, id `acct:<id>`), HTTP 429 after |
+| 7 | No e-mail to the owner when the password changed | OWASP Forgot Password cheat sheet · ASVS 2.5.x | A notice (never containing the password) after a reset or a change |
+| 8 | A pending e-mail change survived a password change | OWASP | Reset and change both cancel it |
+
+## The password rule (`lib/password-policy.ts`)
+* **Length is the rule**: 12 to 128 characters, counted as characters (an Arabic letter or an emoji is one), spaces and any Unicode allowed.
+* **No composition rules** («one capital, one symbol») and **no forced expiry** — NIST says SHALL NOT.
+* **Refused**: one or two characters repeated; a keyboard or counting run (Latin, Arabic keyboard, Arabic-Indic digits); a common word with digits or symbols
+  around it (`Password12345`, `خطوة١٢٣٤٥٦`), including the product's own name; anything that is little more than the person's e-mail or name.
+* **A bar** (weak → strong) is guidance only; the server enforces the rules.
+* The common-word list is small and built in (no network call). Checking against the full breached-password corpus (k-anonymity range API) is a
+  possible next step; it needs outbound network from the server.
+
+## Forgot password (`lib/password-reset.ts`, pages in `lib/auth-pages.ts`)
+1. The person gives an e-mail. The reply is **always the same page** (no account enumeration); a mail is sent only when the address belongs to an active,
+   activated account in an active school.
+2. The link holds a **256-bit random token**; only its **SHA-256** is stored (`khotwa_password_resets`). It lasts **30 minutes** and works **once**.
+   A new request replaces the older link.
+3. **Opening the link changes nothing** (mail scanners open links). Only the form's POST spends it.
+4. Requests are limited to **3 per e-mail** and **20 per network source** per hour (`khotwa_reset_limits`); over the limit the page looks the same but no mail is sent.
+5. A new password goes through the shared rule, then **every session of the account ends**, a pending e-mail change is cancelled, the sign-in lock is lifted
+   and the owner is told by e-mail.
+6. The page's Content-Security-Policy allows exactly one script, named by SHA-256 hash (show/hide, caps lock, length bar). `scripts/test-account-security.mjs`
+   recomputes the hash, so editing the script without the hash fails the test.
+
+### Deployment needs
+* `KHOTWA_APP_URL` (exact public HTTPS origin), `KHOTWA_FROM_EMAIL` and the SMTP (or Resend) settings already used for invitations. If mail cannot be sent the
+  person still sees the normal page; the server log shows `khotwa_password_reset_failed` (a safe code only: no address, token or SMTP detail).
+* Apply migration `0041_password_resets.sql` (two small tables). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` if they are missing.
+
+## Who can use what
+| Role | Sign in | Forgot password | Account page |
+|---|---|---|---|
+| Student Affairs agent | e-mail + password | yes | yes (**حسابي**) |
+| School manager | e-mail + password | yes | the manager's own page (unchanged) |
+| Absence officer | e-mail + password | yes | unchanged |
+| System administrator | e-mail + password held in the server settings | **no** (change `KHOTWA_ADMIN_PASSWORD_HASH` on the server) | — |
+| Parent | mobile + password | no (the school administrator re-issues access) | change password only |
+| Cafeteria administrator / agent | own sign-in | no (invitation re-issue) | — |
+
+## Known limits (said plainly)
+* Timing: when an address is registered the server also sends a mail, so a very careful observer could measure a slightly longer reply. The page and status never differ.
+* The sign-in lock is per sign-in name, as before, so someone can lock a known name for 15 minutes; the reset flow lifts it.
+* Multi-factor sign-in is not part of this change.
