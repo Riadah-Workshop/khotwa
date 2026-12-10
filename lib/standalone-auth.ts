@@ -19,6 +19,7 @@ import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
 import type {SchoolRole} from './school-tenancy';
+import {escapeHtml} from './html-escape.ts';
 
 type AuthEnv={
  DB?:D1Database;
@@ -59,7 +60,7 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
   return v;
  }catch{return null;}
 }
-const escapeHtml=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||''));
+
 function redirectTarget(value:string|null):string{
  if(!value||!value.startsWith('/')||value.startsWith('//'))return '/';
  try{const u=new URL(value,'https://local.invalid');return u.origin==='https://local.invalid'&&!['/login','/admin-login','/activate','/forgot-password','/reset-password','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login','/logout','/callback','/gateway'].includes(u.pathname)?u.pathname+u.search+u.hash:'/';}catch{return '/';}

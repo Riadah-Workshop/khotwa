@@ -1,5 +1,6 @@
 /** Single-use deputy onboarding links; email acceptance is NOT recipient delivery. */
 import {hashPassword} from './account-security.ts';
+import {escapeHtml} from './html-escape.ts';
 import {sendHostingerSmtp,SmtpStageError,SmtpRelayError} from './hostinger-smtp.ts';
 
 export type InviteEnv = {
@@ -54,7 +55,7 @@ function safeFailureCode(error:unknown,provider:'smtp'|'resend'):InviteFailureCo
 
 const encoder=new TextEncoder();
 const hex=(v:Uint8Array)=>Array.from(v,b=>b.toString(16).padStart(2,'0')).join('');
-export const safeHtml=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||''));
+export const safeHtml=escapeHtml;
 export async function tokenHash(token:string){return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(token))));}
 export function invitationOrigin(env:InviteEnv){
  const url=(env.KHOTWA_APP_URL||env.KHOTWA_PUBLIC_ORIGINS?.split(',')[0]||'').trim();

@@ -1,3 +1,4 @@
+import {escapeHtml} from './html-escape.ts';
 /**
  * The pages a person sees before they are signed in (sign-in, forgot password, reset password, set a first password), built as plain
  * HTML so they load fast and need nothing from the app. One look for all of them: the shared styles below, the same card, the same
@@ -25,7 +26,7 @@ export const PASSWORD_SCRIPT_CSP_HASH="sha256-Imfgh+PraWZCFcu8KwbLRjOPpJnBtKlj0j
 const CSP_BASE="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 export const authHeaders:Record<string,string>={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':CSP_BASE+"; script-src '"+PASSWORD_SCRIPT_CSP_HASH+"'"};
 
-export const escapeAuthHtml=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||''));
+export const escapeAuthHtml=escapeHtml;
 const text=(en:boolean,ar:string,eng:string)=>en?eng:ar;
 
 /** A password box: the field, a show/hide button, the caps-lock hint, and (for a new password) the length bar. */
