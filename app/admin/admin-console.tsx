@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Activity, Archive, Megaphone, Building2, ChartColumn, Check, CircleHelp, DoorOpen, KeyRound, Languages, LayoutGrid, LockKeyhole, LogOut, Pencil, Plus, Power, RefreshCw, School as SchoolIcon, Search, ShieldCheck, ShoppingBasket, Trash2, TriangleAlert, Upload, UserPlus, Users, X} from 'lucide-react';
+import {Activity, Archive, History, Megaphone, Building2, ChartColumn, Check, CircleHelp, DoorOpen, KeyRound, Languages, LayoutGrid, LockKeyhole, LogOut, Pencil, Plus, Power, RefreshCw, School as SchoolIcon, Search, ShieldCheck, ShoppingBasket, Trash2, TriangleAlert, Upload, UserPlus, Users, X} from 'lucide-react';
 import {SCHOOL_TABLES} from '../../lib/school-sql';
 import {SAUDI_REGIONS, saudiRegion, saudiCity} from '../../lib/saudi-locations';
 import {SCHOOL_STAGES} from '../../lib/school-stages';
@@ -12,6 +12,7 @@ import {ActionMenu} from '../ui/action-menu';
 import type {Tone} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
 import DiagnosticsPanel from './diagnostics-panel';
+import ChangeLogPanel from './change-log-panel';
 import StudentCleanup from './student-cleanup';
 import FushatiCleanup from './fushati-cleanup';
 import BackupRestore from './backup-restore';
@@ -21,7 +22,7 @@ type School = {id: string; code: string; name: string; region: string; city: str
 type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null};
 type RecordRow = Record<string, string | number | null>;
 type SchoolDraft = {name: string; code: string; region: string; city: string; stage: string};
-type AdminSection = 'overview' | 'schools' | 'users' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'security';
+type AdminSection = 'overview' | 'schools' | 'users' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'changes' | 'security';
 
 const labels: Record<string, [string, string]> = {students: ['الطلاب', 'Students'], cases: ['الحالات', 'Cases'], contacts: ['التواصل', 'Contacts'], followups: ['المتابعات', 'Follow-ups'], settings: ['الإعدادات', 'Settings'], attendance: ['الحضور', 'Attendance'], attendance_rounds: ['جولات الحضور', 'Attendance rounds'], attendance_audit: ['سجل تدقيق الحضور', 'Attendance audit'], absence_followups: ['متابعة الغياب', 'Absence follow-ups'], absence_events: ['أحداث الغياب', 'Absence events'], case_revisions: ['سجل تغييرات الحالات', 'Case revisions'], parent_grants: ['تصاريح أولياء الأمور', 'Parent grants'], student_families: ['الأسر', 'Student families'], school_trips: ['الرحلات والأنشطة', 'Trips and activities'], school_trip_students: ['مشاركو الرحلات', 'Trip participants'], school_tasks: ['المهام', 'Tasks'], school_evidence: ['الشواهد', 'Evidence'], student_care: ['رعاية الطلاب', 'Student care'], care_intake: ['مدخلات الرعاية', 'Care intake'], desk_closures: ['إغلاقات المكتب', 'Desk closures'], platform_papers: ['أوراق المنصة', 'Platform papers'], compatibility_runs: ['اختبارات التوافق', 'Compatibility runs'], student_movements: ['حركة الطلاب', 'Student movements']};
 const errorCodes: Record<string, [string, string]> = {SMTP_AUTH_FAILED: ['فشل المصادقة لدى Hostinger (SMTP 535)', 'Hostinger authentication failed (SMTP 535)'], SMTP_STAGE_CONNECT: ['فشل اتصال SMTP', 'SMTP connection failed'], SMTP_CONNECTION_FAILED: ['فشل الاتصال بخادم البريد', 'SMTP server connection failed'], SMTP_CONNECTION_TIMEOUT: ['انتهت مهلة اتصال البريد', 'SMTP connection timed out'], SMTP_SENDER_MISMATCH: ['عنوان المرسل غير مطابق لحساب SMTP', 'Sender does not match SMTP account'], EMAIL_SENDER_MISSING: ['لم يُضبط عنوان مرسل البريد', 'Email sender not configured'], SMTP_STAGE_AUTH: ['فشل المصادقة أثناء تسجيل دخول SMTP', 'SMTP authentication step failed'], EMAIL_UNKNOWN_ERROR: ['خطأ غير محدد في البريد؛ راجع Coolify', 'Unspecified mail error; check Coolify logs']};
@@ -134,7 +135,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   useEffect(() => { setRows([]); setRecordPage(0); setRecordHasMore(false); }, [recordSchool, table, query]);
 
   const openSection = useCallback((value: string) => {
-    if (['overview', 'schools', 'users', 'cafeteria', 'announcements', 'records', 'diagnostics', 'security'].includes(value)) setSection(value as AdminSection);
+    if (['overview', 'schools', 'users', 'cafeteria', 'announcements', 'records', 'diagnostics', 'changes', 'security'].includes(value)) setSection(value as AdminSection);
   }, []);
 
   const activeAccounts = accounts.filter(a => a.active);
@@ -215,6 +216,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         {id: 'students', label: t('الطلاب', 'Students'), icon: <Trash2 size={18}/>, tone: 'red'},
         {id: 'restore', label: t('استعادة نسخة', 'Restore backup'), icon: <Upload size={18}/>, tone: 'violet'},
         {id: 'diagnostics', label: t('التشخيص', 'Diagnostics'), icon: <Activity size={18}/>, tone: 'blue'},
+        {id: 'changes', label: t('سجل التغييرات', 'Change log'), icon: <History size={18}/>, tone: 'violet'},
         {id: 'security', label: t('الأمان', 'Security'), icon: <LockKeyhole size={18}/>, tone: 'slate'},
       ]}/>
 
@@ -378,13 +380,17 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         <div data-tour="admin-diagnostics"><DiagnosticsPanel lang={lang} active={section === 'diagnostics'}/></div>
       </TabPanel>
 
+      <TabPanel idPrefix="admin" id="changes" active={section === 'changes'}>
+        <ChangeLogPanel lang={lang} active={section === 'changes'}/>
+      </TabPanel>
+
       <TabPanel idPrefix="admin" id="security" active={section === 'security'}>
         <Card tourId="admin-security" tone="slate" icon={<LockKeyhole size={18}/>} title={t('بيانات مدير النظام', 'Administrator Credentials')} description={t('يمكنك تغيير بريد دخول المدير أو كلمة المرور. يجب تأكيد كلمة المرور الحالية وسيتم تسجيل الخروج من الجلسات السابقة.', 'Change the administrator login email or password after confirming the current password. Previous sessions will be revoked.')}>
           <form className="kx-grid" onSubmit={async e => { e.preventDefault(); if (!adminCurrent) return; const ok = await save('update-admin-security', {currentPassword: adminCurrent, newEmail: adminEmail, newPassword: adminPassword || undefined}); if (ok) window.location.assign('/logout?next=/admin-login'); }}>
             <div className="kx-form-grid">
               <label className="kx-field">{t('البريد الإلكتروني للدخول', 'Admin login email')}<input className="kx-input" type="email" dir="ltr" required value={adminEmail} onChange={e => setAdminEmail(e.target.value)}/></label>
               <label className="kx-field">{t('كلمة المرور الحالية', 'Current password')}<input className="kx-input" type="password" required autoComplete="current-password" value={adminCurrent} onChange={e => setAdminCurrent(e.target.value)}/></label>
-              <label className="kx-field">{t('كلمة المرور الجديدة (اختياري، 12 حرفاً فأكثر)', 'New password (optional, 12+ characters)')}<input className="kx-input" type="password" minLength={12} autoComplete="new-password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)}/></label>
+              <label className="kx-field">{t('كلمة المرور الجديدة (اختياري، 12 حرفاً فأكثر)', 'New password (optional, 12+ characters)')}<input className="kx-input" type="password" minLength={12} pattern="[ -~]+" lang="en" dir="ltr" title={t('حروف إنجليزية وأرقام ورموز فقط', 'English letters, numbers and symbols only')} autoComplete="new-password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)}/><small>{t('بحروف إنجليزية وأرقام ورموز فقط', 'English letters, numbers and symbols only')}</small></label>
             </div>
             <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="slate" disabled={busy}><Check size={18}/>{t('حفظ بيانات الدخول', 'Save administrator credentials')}</button></div>
           </form>

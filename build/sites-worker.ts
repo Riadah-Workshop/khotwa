@@ -3,6 +3,7 @@ import { handleKhotwaAuthentication } from "../lib/standalone-auth";
 import {runWithSchool} from "../lib/school-tenancy";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import { withSecurityHeaders } from "../lib/security-headers";
+import { captureChange, logChange } from "../lib/change-log";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const routes = {
@@ -41,9 +42,14 @@ const routes = {
         },
       };
     }
-    return result.school
+    // The change log (lib/change-log.ts): for a signed-in write, keep a copy of its small JSON body now, and once the app has answered
+    // write one row after the response (ctx.waitUntil), so the log never slows down or breaks a request.
+    const capture = captureChange(request);
+    const response = await (result.school
       ? runWithSchool(result.school, () => runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx)))
-      : runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+      : runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx)));
+    if (capture) ctx.waitUntil(logChange(env.DB, request, capture, response));
+    return response;
   },
 };
 

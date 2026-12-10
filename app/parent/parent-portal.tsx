@@ -125,7 +125,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
         <form className="kx-grid" onSubmit={changePassword}>
           <div className="kx-form-grid">
             <label className="kx-field">{t('كلمة المرور الحالية', 'Current password')}<input className="kx-input" type="password" required autoComplete="current-password" value={oldPassword} onChange={e => setOldPassword(e.target.value)}/></label>
-            <label className="kx-field">{t('كلمة المرور الجديدة (12 حرفاً على الأقل)', 'New password (at least 12 characters)')}<input className="kx-input" type="password" required minLength={12} autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)}/></label>
+            <label className="kx-field">{t('كلمة المرور الجديدة (12 حرفاً على الأقل)', 'New password (at least 12 characters)')}<input className="kx-input" type="password" required minLength={12} pattern="[ -~]+" lang="en" dir="ltr" title={t('حروف إنجليزية وأرقام ورموز فقط', 'English letters, numbers and symbols only')} autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)}/><small>{t('بحروف إنجليزية وأرقام ورموز فقط', 'English letters, numbers and symbols only')}</small></label>
           </div>
           <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="amber"><Check size={18}/>{t('حفظ كلمة المرور', 'Save password')}</button></div>
         </form>

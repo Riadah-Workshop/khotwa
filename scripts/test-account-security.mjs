@@ -36,7 +36,7 @@ bad('Khotwa@123456', 'common');
 bad('كلمةالمرور١٢٣٤٥', 'common');
 bad('ahmed.ali2025!!ahmed', 'personal', {email: 'ahmed.ali@school.sa', name: 'Ahmed Ali'});
 good('blue river quietly crosses', {email: 'ahmed@school.sa'});
-good('المدرسة الجميلة تفتح صباحا');
+bad('المدرسة الجميلة تفتح صباحا', 'characters'); // since H-11 the alphabet is English only (scripts/test-password-alphabet.mjs)
 good('my-dog-eats-green-apples!');
 good('correct horse battery staple', {email: 'someone@school.sa', name: 'Some One'});
 // no composition rules: a long plain phrase is as good as one full of symbols, and the person's own surname inside a long phrase is fine
@@ -156,7 +156,7 @@ try {
 
   // ---- a refused password keeps the link usable --------------------------------------------------------------------------
   const submit = (password, confirm = password, token = link) => post('/reset-password', {token, password, confirm_password: confirm});
-  for (const [password, confirm, why] of [['short', 'short', 'too short'], ['Password12345', 'Password12345', 'common'], ['deputya2025deputya', 'deputya2025deputya', 'built from the e-mail'], ['blue river quietly crosses', 'another river quietly crosses', 'not matching']]) {
+  for (const [password, confirm, why] of [['short', 'short', 'too short'], ['Password12345', 'Password12345', 'common'], ['deputya2025deputya', 'deputya2025deputya', 'built from the e-mail'], ['blue river quietly crosses', 'another river quietly crosses', 'not matching'], ['كلمة مرور طويلة وقوية جدا', 'كلمة مرور طويلة وقوية جدا', 'Arabic letters'], ['اسکول کی لمبی پاس ورڈ ہے', 'اسکول کی لمبی پاس ورڈ ہے', 'Urdu letters']]) {
     const r = await submit(password, confirm);
     const html = await r.text();
     eq(r.status, 400, `${why}: refused`);
@@ -276,6 +276,9 @@ try {
   const weakChange = await change('Password12345');
   ok(weakChange.status === 400 && weakChange.body.error.includes('شائعة'), 'a common password is refused with the reason');
   eq((await change('short')).status, 400, 'a short password is refused');
+  const arabicChange = await change('كلمة مرور طويلة وقوية جدا');
+  ok(arabicChange.status === 400 && arabicChange.body.error.includes('الحروف الإنجليزية'), 'a password in Arabic letters is refused with the reason');
+  eq((await change('١٢٣٤٥٦٧٨٩٠١٢٣٤٥')).status, 400, 'Arabic-Indic digits are refused too');
   eq((await change('deputyb2025deputyb')).status, 400, 'a password built from the e-mail is refused');
   eq((await change('sunny harbour wakes slowly', {confirmPassword: 'sunny harbour wakes slowl'})).body.error, 'كلمتا المرور غير متطابقتين', 'a mismatch is refused');
   eq((await change(PASSWORD)).body.error, 'اختر كلمة مرور جديدة مختلفة', 'the same password is refused');

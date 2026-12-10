@@ -3,6 +3,7 @@ import {z,ZodError} from 'zod';
 import {getKhotwaAccess,getChatGPTUser} from '../../chatgpt-auth';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {hashPassword,verifyPassword,temporaryPassword} from '../../../lib/account-security';
+import {PASSWORD_ALPHABET_TEXT,passwordUsesAllowedCharacters} from '../../../lib/password-policy';
 import {parentLinkedSchools} from '../../../lib/parent-identities';
 import {tableName} from '../../../lib/school-sql';
 import {parentPhone as normalizeParentPhone} from '../../../lib/parent-view';
@@ -169,6 +170,7 @@ export async function POST(req:Request){
   if(op==='change-password'){
    if(!['fushati_admin','fushati_agent'].includes(access.role))return err('غير مسموح',403);
    const v=parse(data,z.object({oldPassword:z.string(),newPassword:z.string().min(12).max(128)}));
+   if(!passwordUsesAllowedCharacters(v.newPassword))return err(PASSWORD_ALPHABET_TEXT.ar,400);
    const row=await db().prepare('SELECT password_hash FROM fushati_users WHERE id=? AND active=1').bind(access.userId).first<any>();
    if(!row||!await verifyPassword(v.oldPassword,row.password_hash))return err('كلمة المرور الحالية غير صحيحة',403);
    const hash=await hashPassword(v.newPassword);

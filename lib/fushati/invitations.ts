@@ -1,4 +1,5 @@
 import {hashPassword} from '../account-security.ts';
+import {passwordUsesAllowedCharacters} from '../password-policy.ts';
 import {sendHostingerSmtp} from '../hostinger-smtp.ts';
 import {hex} from '../crypto-utils.ts';
 import {tokenHash,invitationOrigin,safeHtml,type InviteEnv} from '../deputy-invites.ts';
@@ -26,7 +27,7 @@ export async function getFushatiInvite(db:D1Database,token:string){
  return db.prepare("SELECT u.id,u.full_name,u.email FROM fushati_invites i JOIN fushati_users u ON u.id=i.user_id WHERE i.token_hash=? AND i.expires_at>? AND i.consumed_at IS NULL AND u.role='fushati_admin' AND u.active=1 AND u.activated_at IS NULL").bind(hashed,Date.now()).first<{id:string;full_name:string;email:string}>();
 }
 export async function activateFushatiAdmin(db:D1Database,token:string,password:string){
- const invitation=await getFushatiInvite(db,token);if(!invitation||password.length<12||password.length>128)return false;
+ const invitation=await getFushatiInvite(db,token);if(!invitation||password.length<12||password.length>128||!passwordUsesAllowedCharacters(password))return false;
  const hashed=await tokenHash(token),passwordHash=await hashPassword(password),date=new Date().toISOString();
  const result=await db.prepare("UPDATE fushati_users SET password_hash=?,must_change_password=0,activated_at=?,session_version=session_version+1 WHERE id=? AND role='fushati_admin' AND activated_at IS NULL AND EXISTS (SELECT 1 FROM fushati_invites WHERE user_id=? AND token_hash=? AND consumed_at IS NULL AND expires_at>?)").bind(passwordHash,date,invitation.id,invitation.id,hashed,Date.now()).run();
  if(result.meta.changes!==1)return false;

@@ -6,6 +6,7 @@ import {issueDeputyInvite} from '../../../lib/deputy-invites';
 import {adminSwitchCookie} from '../../../lib/standalone-auth';
 import {adminCredentials} from '../../../lib/admin-credentials';
 import {hashPassword,verifyPassword} from '../../../lib/account-security';
+import {PASSWORD_ALPHABET_TEXT,passwordUsesAllowedCharacters} from '../../../lib/password-policy';
 import {tableName,provisionSchool,SCHOOL_TABLES} from '../../../lib/school-tenancy';
 import {parentPhone} from '../../../lib/parent-view';
 import {validSaudiLocation} from '../../../lib/saudi-locations';
@@ -58,6 +59,7 @@ export async function POST(req:Request){
   if(body.op==='update-admin-security'){
    const v=z.object({currentPassword:z.string().min(1).max(256),newEmail:z.string().trim().toLowerCase().email().max(200).optional(),newPassword:z.string().min(12).max(256).optional()}).parse(data);
    if(!v.newEmail&&!v.newPassword)return json({error:'أدخل بريداً أو كلمة مرور جديدة'},400);
+   if(v.newPassword&&!passwordUsesAllowedCharacters(v.newPassword))return json({error:PASSWORD_ALPHABET_TEXT.ar},400);
    const current=await adminCredentials(env);
    if(!await verifyPassword(v.currentPassword,current.passwordHash))return json({error:'كلمة المرور الحالية غير صحيحة'},403);
    if(v.newPassword&&await verifyPassword(v.newPassword,current.passwordHash))return json({error:'اختر كلمة مرور جديدة مختلفة'},400);

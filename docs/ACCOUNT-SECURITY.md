@@ -25,7 +25,15 @@ authenticators) and **OWASP ASVS 4.0 V2 / V3** (authentication, sessions) and th
 | 8 | A pending e-mail change survived a password change | OWASP | Reset and change both cancel it |
 
 ## The password rule (`lib/password-policy.ts`)
-* **Length is the rule**: 12 to 128 characters, counted as characters (an Arabic letter or an emoji is one), spaces and any Unicode allowed.
+* **Length is the rule**: 12 to 128 characters, spaces allowed.
+* **The alphabet is English only (H-11):** English letters, digits, symbols and the space (the printable keys of the English keyboard, `U+0020`–`U+007E`).
+  Arabic, Urdu or any other script, Arabic-Indic and Persian digits, accented or full-width letters, emoji, tabs and hidden characters are refused with
+  «استخدم الحروف الإنجليزية والأرقام والرموز فقط…». This limits what may be typed; it does **not** require a mix of kinds (see the next line).
+  It applies wherever a password is **chosen**: the «حسابي» page, the e-mailed reset page, the first-password page (agents, managers, absence officers
+  and cafeteria administrators), the cafeteria staff and parent change forms, and the system administrator's change; the browser's own check
+  (`pattern`) and the shared password box say so before sending. **Signing in is not restricted:** an account whose password was set earlier
+  (it may contain Arabic letters) still opens, and the rule applies the next time that password is changed. Temporary passwords were already English
+  letters and digits. Test: `scripts/test-password-alphabet.mjs`.
 * **No composition rules** («one capital, one symbol») and **no forced expiry** — NIST says SHALL NOT.
 * **Refused**: one or two characters repeated; a keyboard or counting run (Latin, Arabic keyboard, Arabic-Indic digits); a common word with digits or symbols
   around it (`Password12345`, `خطوة١٢٣٤٥٦`), including the product's own name; anything that is little more than the person's e-mail or name.
