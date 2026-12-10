@@ -14,7 +14,7 @@ export const base64Url = (bytes: Uint8Array): string => {
 };
 
 /** The bytes of a URL-safe base64 string, or null when it is not valid base64url. */
-export const fromBase64Url = (value: string): Uint8Array | null => {
+export const fromBase64Url = (value: string) => {
   try {
     if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
     const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
