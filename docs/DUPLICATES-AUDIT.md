@@ -3,7 +3,7 @@
 This is the list the owner asked for («list all duplicate functions and what does the same job, so we can remove them»). Every item has
 an ID; reply with the IDs to remove and each group becomes its own small pull request.
 
-**Status (2026-12-10):** group **A (A1–A9) was removed** (H-5, PR #54) and group **D was moved to `docs/archive/`** (H-6); see the notes under A and D below. B and C are still open.
+**Status (2026-12-10):** group **A (A1–A9) was removed** (H-5, PR #54), group **D was moved to `docs/archive/`** (H-6) and group **B was merged where the copies were provably the same** (H-7; the table «What H-7 did» after B lists each item: done, partly done, or left and why). C is still open.
 
 ## How it was measured (so the numbers can be repeated)
 
@@ -73,6 +73,35 @@ What the removal changed besides the files themselves (all of it follows from th
 | B15 | Chart helper `y()` three times in one file | `app/attendance-report-charts.tsx` | one function |
 | B16 | Test helpers `ok` / `eq` re-defined in at least 6 of the 108 test files | `scripts/test-*.mjs` | `scripts/support/assert.mjs` |
 
+### What H-7 did with group B (2026-12-10)
+
+Rule used: **merge only copies that are identical or provably give the same result**, one commit per item, and for each one a test that runs the
+old code against the new on thousands of inputs (the old copies are written out in the test). Where the copies only look alike, they were left.
+Behaviour is unchanged except the one line noted under B3.
+
+| ID | Result | One home | Left on purpose, and why |
+|---|---|---|---|
+| B1 | **done (the identical ones)** | `lib/dates.ts` (`riyadhToday`, `riyadhDayOf`, `riyadhDateTimeLocal`, `formatDateTime`, `formatDateTimeShort`, `addDays`; `riyadhDay` stays in `lib/period-reports.ts` and is re-exported) | the stamp that prints only the date (repeated cases), the 24-hour stamp of `lib/message-pdf`, the two `toLocaleString` copies in the leave screens (they do not throw on a bad date), and everything in files that tests load on their own without `require` (`app/fushati/report-ui.ts`, `stock-ui.ts`, `lib/leave-requests.ts`, `lib/school-work.ts`) |
+| B2 | **done** | `lib/arabic-text.ts` (`foldArabic`, `searchKey`) | **Correction:** `normText` in `lib/student-import.ts` is *not* the same function (it also does NFKC, digits and control characters), so it was not used. The stricter normalisers (`careName`, `normalizeServiceSearch`, the one in `care-report` and `table-file`) differ on purpose |
+| B3 | **done (the identical ones)** | `lib/download.ts` (`downloadBlob`, `downloadText`, `csvQuote`) | `csvCell` of `table-file` (turns CRLF into LF), `csvCell` of `manager-logic` (numbers stay bare) and the writer in `lib/fushati/reports` differ. **One visible change:** two screens (absence officer, manager CSV) used to release the file URL at once, now after 10 seconds like the others |
+| B4 | **done** | `lib/html-escape.ts` | **Correction:** the three `escape` functions in `care-report`, `repeated-notification` and `activity-report` are Escape-key handlers, not HTML escaping. `lib/table-file` escapes without the apostrophe, so it stays |
+| B5 | **done for `json` (35 routes), `fail` (6 routes) and `refuse` (4 routes)** | `lib/api-response.ts` (`jsonPrivate`, `jsonNoStore`, `jsonNoSniff`, `errorResponder`, `problemResponder`) | the headers of the three kinds stay exactly as each route had them (they were *not* unified, that would change responses). Not merged: `staff` (two one-line copies), `current` (cafeteria routes, they use each route's own sign-in), `err`, `retired`, and the cafeteria routes' own `response`/`fail` |
+| B6 | **done** | `lib/crypto-utils.ts` (`hex`, `base64Url`, `fromBase64Url`, `equalSecret`) | `b64` in `lib/hostinger-smtp` is plain chunked base64, not base64url |
+| B7 | **left** | – | only two of the five `money` functions are identical (`stock-ui`, `manager-logic`); the others print other formats (with a SAR suffix) or differ on empty and negative input. `stock-ui.ts` and `report-ui.ts` must stay import-free because `test-cafeteria-ui` loads them without `require` |
+| B8 | **done** | `lib/plain-text.ts` (`cleanPlainText`; `cleanText` and `cleanLeaveText` are the same function now) | `cleanText` of `lib/app-report.ts` also strips web addresses, so it is different |
+| B9 | **left** | – | `app/fushati/report-ui.ts` is import-free for its test and must not import the server-only `lib/fushati/reports.ts`; the shared part (`num`, `isRealDay`) would need a new pure module and a change to that test's loader, for four one-line functions |
+| B10 | **left** | – | `outside`, `away`, `onTriggerKey`, `put` close over refs and state of two menus; a hook means changing both menus, and `test-choice-menu` reads the source of `choice-menu.tsx` for exact patterns. Needs a look in a browser first |
+| B11 | **partly done** | `lib/id-selection.ts` (`isSelected`, `flipId`, `withIds`) used by both clean-up screens (and the file-cards picker) | the two tables themselves (`search`, `remove`, the layout) are not merged: no test covers the screens and they delete data |
+| B12 | **done for the two identical functions** | `app/inbox/use-sent-actions.ts` (`withdraw`, `toggle` and the open row) | the rest of the two composers differs (fields, labels, the parent list) |
+| B13 | **left** | – | none of the wrappers is the same as another: different URLs, busy flags and error texts, and `requestApi` adds a timeout, an offline message and a retry that the plain `fetch` ones do not have, so replacing them changes what the user sees on a slow connection |
+| B14 | **left** | – | the route pairs share a shape but differ in tables, permissions and tenancy checks; a handler factory for security-sensitive routes should be its own change with its own tests |
+| B15 | **done** | `lib/chart-scale.ts` (`scaleY`; used by the three charts and the home page) | – |
+| B16 | **done** | `scripts/support/checks.mjs` (`assertions`, `runner`); 29 test scripts use it (18 had their own copy before) and a test fails if a script defines one again | – |
+
+**A finding while merging B1 (not changed):** `app/manager/school-manager-dashboard.tsx` takes «today» from the UTC date, while every other
+screen uses the Riyadh date; between 00:00 and 03:00 in Riyadh the manager's dashboard may show yesterday. It is a one-line fix with `riyadhToday()` from
+`lib/dates.ts`, left for the owner to decide because it changes what the manager sees.
+
 ## C. Two things do one job (your decision which to keep)
 
 | ID | Overlap | Evidence | Suggestion |
@@ -115,8 +144,8 @@ Suggestion: move D1–D6 to `docs/archive/` (one move, no loss) and keep one `RE
 
 1. **A1–A4, A5, A7** (no behaviour can change: nothing reaches them) → then **A8** (the kit and 14 dependencies).
 2. **A6, A9, D1–D6**.
-3. **B1, B2, B4, B6** (pure helpers, easy to test), then **B3, B5, B7–B9**.
-4. **B10–B16** (touch screens; each needs its own screen check).
+3. ~~**B1, B2, B4, B6** (pure helpers, easy to test), then **B3, B5, B7–B9**.~~ Done in H-7 where the copies were the same (see above).
+4. **B10, B13, B14** (touch screens or security-sensitive routes; each needs its own check) are still open; B7 and B9 only if a test loader is changed too.
 5. **C1–C11** one at a time, after the owner chooses.
 
 ## Assumptions

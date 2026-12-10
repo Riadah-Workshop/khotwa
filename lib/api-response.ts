@@ -15,3 +15,6 @@ export const jsonNoSniff: JsonResponder = (body, status = 200) => Response.json(
 
 /** `fail(error, status, extra?)` answers `{error, ...extra}` through the route's own `json`. */
 export const errorResponder = (json: JsonResponder) => (error: string, status: number, extra: Record<string, unknown> = {}): Response => json({error, ...extra}, status);
+
+/** `refuse(problem, status = 400)` answers `{error: <the text of that problem>, problem}`; each route passes its own table of problem texts. */
+export const problemResponder = <P extends string>(json: JsonResponder, texts: Readonly<Record<P, string>>) => (problem: P, status = 400): Response => json({error: texts[problem], problem}, status);

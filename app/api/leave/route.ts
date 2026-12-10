@@ -13,10 +13,10 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {parentKey} from '../../../lib/notifications';
 import {LEAVE_LIMITS, LEAVE_PROBLEMS, cleanLeaveText, decisionNotice, isLeaveDecision, isLeaveStatus, staffLeaveView} from '../../../lib/leave-requests';
 import type {LeaveRow} from '../../../lib/leave-requests';
-import {jsonPrivate as json} from '../../../lib/api-response';
+import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 
 export const dynamic = 'force-dynamic';
-const refuse = (problem: keyof typeof LEAVE_PROBLEMS, status = 400) => json({error: LEAVE_PROBLEMS[problem], problem}, status);
+const refuse = problemResponder(json, LEAVE_PROBLEMS);
 const staff = (role: string | undefined) => role === 'main_admin' || role === 'deputy';
 
 /** Of these student ids, the ones that are still active students of this school. */

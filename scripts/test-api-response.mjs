@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {assertions} from './support/checks.mjs';
-import {errorResponder, jsonNoSniff, jsonNoStore, jsonPrivate} from '../lib/api-response.ts';
+import {errorResponder, jsonNoSniff, jsonNoStore, jsonPrivate, problemResponder} from '../lib/api-response.ts';
 
 let checks = 0;
 const {eq, deep, ok} = assertions(() => { checks += 1; });
@@ -46,6 +46,13 @@ for (const status of [400, 401, 403, 404, 409, 500]) {
   await same(errorResponder(jsonPrivate)('no', status, {a: 1}), oldFailExtra(oldPrivate)('no', status, {a: 1}), `private fail ${status}`);
 }
 
+// refuse(): the four copies (leave, parent leave, absence officer, attendance report) wrote {error: table[problem], problem}.
+const oldRefuse = (json, table) => (problem, status = 400) => json({error: table[problem], problem}, status);
+const tables = [{range: 'تاريخ غير صحيح', span: 'الفترة أطول من المسموح'}, {locked: 'انتهى الوقت', status: 'اختر غائب أو حاضر'}, {} ];
+for (const table of tables) for (const json of [jsonPrivate, jsonNoStore]) for (const problem of [...Object.keys(table), 'unknown']) for (const status of [undefined, 400, 403, 404, 409]) {
+  await same(problemResponder(json, table)(problem, status), oldRefuse(json, table)(problem, status), `refuse ${problem} ${status}`);
+}
+
 // --- every route uses the helper it used before -----------------------------------------------------------------------------
 const routes = {
   jsonPrivate: ['absence-officer', 'absence-officers', 'account/profile', 'admin', 'admin/diagnostics', 'admin/fushati', 'admin/records', 'admin/restore', 'admin/students', 'app/report', 'attendance-report', 'compatibility', 'desk-close', 'evidence-file', 'leave', 'manager/overview', 'parent/leave', 'parents', 'platform-papers', 'school-work', 'student-care', 'student-care/import', 'student-movements', 'trip-cleanup'],
@@ -63,6 +70,9 @@ for (const [helper, list] of Object.entries(routes)) for (const route of list) {
   eq(/const fail = errorResponder\(json\);/.test(source), withFail.includes(route), `${file}: fail`);
 }
 eq(Object.values(routes).flat().length, 35, 'the routes that had their own json');
+for (const route of ['leave', 'parent/leave', 'absence-officer', 'attendance-report']) {
+  ok(/const refuse = problemResponder\(json, [A-Z_]+\);/.test(readFileSync(`app/api/${route}/route.ts`, 'utf8')), `${route}: refuse`);
+}
 
 // No route anywhere writes one by hand again.
 const walk = (dir) => readdirSync(dir, {withFileTypes: true}).flatMap((entry) => (entry.isDirectory() ? walk(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]));

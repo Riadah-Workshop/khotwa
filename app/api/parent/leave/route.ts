@@ -16,10 +16,10 @@ import {parentPhone} from '../../../../lib/parent-view';
 import {saudiDay} from '../../../../lib/notifications';
 import {LEAVE_LIMITS, LEAVE_PROBLEMS, leaveDateProblem, leaveReason, parentLeaveView} from '../../../../lib/leave-requests';
 import type {LeaveRow} from '../../../../lib/leave-requests';
-import {jsonPrivate as json} from '../../../../lib/api-response';
+import {jsonPrivate as json, problemResponder} from '../../../../lib/api-response';
 
 export const dynamic = 'force-dynamic';
-const refuse = (problem: keyof typeof LEAVE_PROBLEMS, status = 400) => json({error: LEAVE_PROBLEMS[problem], problem}, status);
+const refuse = problemResponder(json, LEAVE_PROBLEMS);
 
 type Child = {id: string; name: string; grade: string; classroom: string; phone: string; active: number};
 
