@@ -3,7 +3,7 @@
 This is the list the owner asked for («list all duplicate functions and what does the same job, so we can remove them»). Every item has
 an ID; reply with the IDs to remove and each group becomes its own small pull request.
 
-**Status (2026-12-10):** group **A (A1–A9) was removed** in its own pull request (H-5); see «A. Removed» below. B, C and D are still open.
+**Status (2026-12-10):** group **A (A1–A9) was removed** (H-5, PR #54) and group **D was moved to `docs/archive/`** (H-6); see the notes under A and D below. B and C are still open.
 
 ## How it was measured (so the numbers can be repeated)
 
@@ -91,7 +91,12 @@ What the removal changed besides the files themselves (all of it follows from th
 | C12 | **Two language controls in the top bar** | the switch and the language row in the new user menu (H-3) | intentional (the menu is the only control on a phone); drop the row if you prefer |
 | C13 | **«نبض اليوم» strip, home alerts, the bell and the notifications page** | same alert list, one hook (`useDayView`), so the numbers always match | keep (by design) |
 
-## D. Files at the repository root (not code)
+## D. Files at the repository root (not code): **MOVED to `docs/archive/` on 2026-12-10 (H-6)**
+
+Moved with `git mv` (content unchanged, history kept; index in `docs/archive/README.md`). Two corrections to the list below, found while checking who reads the files:
+**`VPS-COOLIFY.md` stays at the root**: it is the live «getting started» guide (`README.md` links to it and the admin-login error message in
+`lib/standalone-auth.ts` names it), so it was wrongly listed in D5. `README.txt` was renamed `ADMIN-LOGIN-ORIGIN-NULL-FIX-20261122.txt` on the way.
+Links in `docs/SECURITY-SECRETS.md` and `VPS-COOLIFY.md` now point to the new paths. The root now holds only `README.md` and `VPS-COOLIFY.md` as documents.
 
 Nothing in the Dockerfile, `package.json` or the scripts reads them (the Docker image copies the whole folder, so they only add size); Git already keeps the history.
 
@@ -101,7 +106,7 @@ Nothing in the Dockerfile, `package.json` or the scripts reads them (the Docker 
 | D2 | `HOTFIX-INSTRUCTIONS.md` and `HOTFIX-README.txt` | two hotfix notes |
 | D3 | `FUSHATI-CHANGED-FILES.txt`, `KHOTWA-EMAIL-INVITATIONS-CHANGED-FILES.txt`, `KHOTWA-FUSHATI-CHANGED-FILES-20261123.txt`, `KHOTWA-HOSTINGER-CHANGED-FILES.txt`, `KHOTWA-MULTISCHOOL-CHANGED-FILES.txt`, `REPLACEMENT-FILES.txt` | file lists of old releases |
 | D4 | `ORIGINAL-SOURCE-MANIFEST.json` (40 KB) | a hash list of the first import; only describes itself |
-| D5 | `README-AUDIT-20261118.md`, `README-OPTIMIZED-COOLIFY.md`, `README-SITES-ORIGINAL.md`, `VPS-COOLIFY.md`, `COOLIFY-DEPLOYMENT-FIX-20261119.md`, `COOLIFY-RESTART-DIAGNOSIS-20261123.md` | six overlapping deployment notes; `docs/` is the home for current ones |
+| D5 | `README-AUDIT-20261118.md`, `README-OPTIMIZED-COOLIFY.md`, `README-SITES-ORIGINAL.md`, `COOLIFY-DEPLOYMENT-FIX-20261119.md`, `COOLIFY-RESTART-DIAGNOSIS-20261123.md` (and `VPS-COOLIFY.md`, which was kept: see above) | overlapping deployment notes; `docs/` is the home for current ones |
 | D6 | `FUSHATI-RELEASE-20261123.md` and the `KHOTWA-*.md` release and fix notes (about 10 files; some also overlap D5) | release notes of Nov 2026 |
 
 Suggestion: move D1–D6 to `docs/archive/` (one move, no loss) and keep one `README.md`.
