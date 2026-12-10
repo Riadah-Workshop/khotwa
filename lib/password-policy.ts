@@ -2,7 +2,9 @@
  * One password rule for every place a password is chosen (activation, reset, change in the account page), shared by the server
  * (which decides) and the screen (which only explains). It follows NIST SP 800-63B §3.1.1 and OWASP ASVS V2.1:
  *
- *   - length is the rule: at least 12 and at most 128 characters (counted as characters, not bytes), spaces and any Unicode allowed;
+ *   - length is the rule: at least 12 and at most 128 characters (counted as characters, not bytes), spaces allowed;
+ *   - the alphabet is the English keyboard: English letters, digits, symbols and the space, and nothing else (no Arabic, Urdu or any
+ *     other script, no Arabic-Indic digits, no emoji). It limits what may be typed; it does not demand a mix of kinds;
  *   - no composition rules («one capital, one symbol…») and no forced expiry;
  *   - refuse what attackers try first: a common word with digits tacked on, one repeated character, a keyboard run, a counting run,
  *     and anything built from the person's own e-mail or name;
@@ -11,8 +13,17 @@
 export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 128;
 
-export type PasswordProblem = 'short' | 'long' | 'common' | 'repeated' | 'sequence' | 'personal';
+export type PasswordProblem = 'characters' | 'short' | 'long' | 'common' | 'repeated' | 'sequence' | 'personal';
 export type PasswordContext = {email?: string; name?: string};
+
+/** What a password may be made of: the printable characters of the English keyboard (U+0020 to U+007E). */
+export const PASSWORD_ALPHABET = /^[\u0020-\u007E]*$/;
+/** True when every character is English-keyboard text. The server gates that only look at length use this alone. */
+export const passwordUsesAllowedCharacters = (value: string): boolean => PASSWORD_ALPHABET.test(value);
+export const PASSWORD_ALPHABET_TEXT = {
+  ar: 'استخدم الحروف الإنجليزية والأرقام والرموز فقط، بدون عربي أو لغات أخرى',
+  en: 'Use English letters, numbers and symbols only, with no Arabic or other languages'
+};
 export type PasswordCheck = {ok: boolean; problems: PasswordProblem[]; score: 0 | 1 | 2 | 3 | 4};
 
 /** Letters-only cores of passwords people pick first, in Arabic and English spellings (matched after digits and symbols are removed). */
@@ -93,6 +104,7 @@ function scoreOf(value: string): PasswordCheck['score'] {
 export function checkPassword(value: string, context: PasswordContext = {}): PasswordCheck {
   const problems: PasswordProblem[] = [];
   const length = chars(value).length;
+  if (!passwordUsesAllowedCharacters(value)) problems.push('characters');
   if (length < PASSWORD_MIN) problems.push('short');
   if (length > PASSWORD_MAX) problems.push('long');
   if (length >= 1 && length <= PASSWORD_MAX) {
@@ -105,6 +117,7 @@ export function checkPassword(value: string, context: PasswordContext = {}): Pas
   return {ok: problems.length === 0, problems, score};
 }
 export const PASSWORD_PROBLEM_TEXT: Record<PasswordProblem, {ar: string; en: string}> = {
+  characters: PASSWORD_ALPHABET_TEXT,
   short: {ar: `اجعلها ${PASSWORD_MIN} حرفًا على الأقل`, en: `Use at least ${PASSWORD_MIN} characters`},
   long: {ar: `لا تزيد على ${PASSWORD_MAX} حرفًا`, en: `No more than ${PASSWORD_MAX} characters`},
   common: {ar: 'كلمة شائعة يسهل تخمينها؛ جرّب عبارة من عدة كلمات', en: 'A common word that is easy to guess; try a phrase of several words'},

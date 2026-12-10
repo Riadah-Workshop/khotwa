@@ -1,5 +1,6 @@
 /** Single-use deputy onboarding links; email acceptance is NOT recipient delivery. */
 import {hashPassword} from './account-security.ts';
+import {passwordUsesAllowedCharacters} from './password-policy.ts';
 import {escapeHtml} from './html-escape.ts';
 import {hex} from './crypto-utils.ts';
 import {sendHostingerSmtp,SmtpStageError,SmtpRelayError} from './hostinger-smtp.ts';
@@ -110,7 +111,7 @@ export async function activationAccount(db:D1Database,token:string):Promise<{id:
  return db.prepare("SELECT a.id,a.full_name,a.email,s.name AS school_name,CASE WHEN EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) THEN 'manager' ELSE 'deputy' END AS role FROM khotwa_deputy_invites i JOIN khotwa_accounts a ON a.id=i.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE i.token_hash=? AND i.consumed_at IS NULL AND i.expires_at>? AND a.active=1 AND s.active=1").bind(await tokenHash(token),Date.now()).first<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'}>();
 }
 export async function activateDeputy(db:D1Database,token:string,password:string):Promise<boolean>{
- if(password.length<12||password.length>128)return false;
+ if(password.length<12||password.length>128||!passwordUsesAllowedCharacters(password))return false;
  const account=await activationAccount(db,token);if(!account)return false;
  const passwordHash=await hashPassword(password),now=new Date().toISOString(),consumption=now+'#'+crypto.randomUUID();
  // Both writes are committed together; only the first accepted token may change a password.

@@ -13,7 +13,7 @@ import {parentLinkedSchools} from './parent-identities.ts';
 import {recordLoginStamp} from './login-stamps.ts';
 import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordField,resetPage} from './auth-pages.ts';
 import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from './password-reset.ts';
-import {checkPassword,firstPasswordProblem} from './password-policy.ts';
+import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
@@ -322,6 +322,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   const raw=await request.text();if(raw.length>8000)return {response:new Response('Bad Request',{status:400})};
   const form=new URLSearchParams(raw),password=form.get('password')||'';
   if(password!==form.get('confirm_password')||password.length<12||password.length>128)return {response:new Response('Password confirmation mismatch (minimum 12 characters)',{status:400})};
+  if(!passwordUsesAllowedCharacters(password))return {response:new Response(PASSWORD_ALPHABET_TEXT.en,{status:400})};
   try{return {response:await activateFushatiAdmin(env.DB,form.get('token')||'',password)?redirect('/fushati-admin-login'):new Response('Activation link expired or already used',{status:400})};}
   catch{return {response:new Response('Activation service unavailable',{status:503})};}
  }
