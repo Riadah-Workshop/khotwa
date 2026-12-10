@@ -5,8 +5,8 @@ import {getDb} from '../../../db';
 import {platformPapers,students} from '../../../db/schema';
 import {and,eq,desc} from 'drizzle-orm';
 import {validatePaper} from '../../../lib/platform-papers';
+import {jsonPrivate as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function GET(){if(!await getChatGPTUser())return json({error:'يرجى تسجيل الدخول'},401);try{return json({rows:await getDb().select().from(platformPapers).orderBy(desc(platformPapers.deliveredAt))});}catch{return json({error:'تعذر تحميل الأوراق. أعد المحاولة.'},503);}}
 export async function POST(req:Request){const denied=await denyReadOnlyWrite();if(denied)return denied;const user=await getChatGPTUser();if(!user)return json({error:'يرجى تسجيل الدخول'},401);if(!trustedBrowserOrigin(req,env.KHOTWA_PUBLIC_ORIGINS)||!req.headers.get('content-type')?.includes('application/json'))return json({error:'طلب غير مسموح'},403);
 try{const raw=await req.text();if(raw.length>20000)return json({error:'الطلب كبير'},413);const v=JSON.parse(raw);validatePaper(v);const db=getDb();const [student]=await db.select().from(students).where(eq(students.id,v.studentId));if(!student)return json({error:'الطالب غير موجود في دليل الطلاب'},400);const values={studentId:student.id,name:student.name,grade:student.grade,classroom:student.classroom,deliveredAt:v.deliveredAt,status:v.status,signed:v.signed,returned:v.returned,notes:v.notes.trim(),updatedAt:new Date().toISOString(),actor:user.displayName};

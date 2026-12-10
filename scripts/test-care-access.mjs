@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import {equalSecret} from '../lib/crypto-utils.ts';
+import * as apiResponse from '../lib/api-response.ts';
 const transpile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const policy={};new Function('exports',transpile('lib/care-access.ts'))(policy);
 
@@ -39,6 +40,7 @@ function load(file){
   if(specifier.endsWith('lib/student-care'))return careModule;
   if(specifier.endsWith('emergency-import'))return {importEmergencyContacts:async()=>({ok:true})};
   if(specifier.endsWith('crypto-utils'))return {equalSecret};
+  if(specifier.endsWith('api-response'))return apiResponse;
   throw Error('Unexpected import: '+specifier);
  });
  return out;

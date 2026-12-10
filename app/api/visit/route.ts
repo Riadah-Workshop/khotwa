@@ -1,6 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {LIMITS, PROBLEM_TEXT, VISIT_REASONS, isPortalToken, parseVisit, visitRef} from '../../../lib/visits';
+import {jsonNoSniff as json} from '../../../lib/api-response';
 
 // The public side of the visitor portal: what a visitor reaches by scanning the school's QR code. No account, no session.
 // It never reads school records: it knows the school's name and writes one request into khotwa_visits.
@@ -17,7 +18,6 @@ import {LIMITS, PROBLEM_TEXT, VISIT_REASONS, isPortalToken, parseVisit, visitRef
 //   * nothing about the school, its students or other visitors is ever returned
 export const dynamic = 'force-dynamic';
 
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}});
 const E = env as unknown as {DB: D1Database; KHOTWA_PUBLIC_ORIGINS?: string};
 const NOT_FOUND = () => json({error: 'الرابط غير صالح أو متوقف. اطلب الرمز الحالي من مسؤول البوابة.', code: 'not_found'}, 404);
 

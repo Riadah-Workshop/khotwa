@@ -6,8 +6,8 @@ import {z} from 'zod';
 import {getChatGPTUser} from '../../chatgpt-auth';
 import {registrarName} from '../../../lib/registrar-name';
 import {familyLinkInsert,familyLinkMerge} from '../../../lib/student-family';
+import {jsonNoStore as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(){try{if(!await getChatGPTUser())return json({error:'يرجى تسجيل الدخول'},401);const rows=await getTenantDb().prepare('SELECT student_id AS studentId,family_id AS familyId,actor,updated_at AS updatedAt FROM student_families').all();return json({members:rows.results});}catch{return json({error:'تعذر تحميل ربط الإخوة. أعد المحاولة.'},500);}}
 export async function POST(req:Request){const denied=await denyReadOnlyWrite();if(denied)return denied;try{const user=await getChatGPTUser();if(!user)return json({error:'يرجى تسجيل الدخول'},401);const origin=req.headers.get('origin');if(!trustedBrowserOrigin(req,env.KHOTWA_PUBLIC_ORIGINS,true))return json({error:'طلب غير مسموح'},403);if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'صيغة غير صحيحة'},400);
  const id=z.string().min(1).max(100),v=z.discriminatedUnion('op',[z.object({op:z.literal('link'),studentId:id,siblingId:id}),z.object({op:z.literal('unlink'),studentId:id})]).parse(await req.json());const actor=registrarName(user.displayName,user.email),now=new Date().toISOString(),db=getTenantDb();

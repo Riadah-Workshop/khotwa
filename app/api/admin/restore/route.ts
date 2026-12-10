@@ -8,13 +8,13 @@ import {
   RESTORE_LIMITS, SECTIONS, SECTION_BY_KEY, camelOf, columnMap, diffRow, emptyCheck, isFill, mapRow, matchStudents, studentColumns,
   type CheckResult, type Row, type Section, type StudentReport, type Target, type Why,
 } from '../../../../lib/backup-restore';
+import {jsonPrivate as json, errorResponder} from '../../../../lib/api-response';
 
 // Bringing a backup file back into one school, for the system administrator only (docs/BACKUP-RESTORE.md). The screen cuts the file into
 // requests and sends them one by one; nothing is kept between requests, every request is checked here on its own.
 // Operations: overview, check (reads only), begin (typed school code, opens the audit entry), apply (adds the missing rows), finish.
 export const dynamic = 'force-dynamic';
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'private, no-store'}});
-const fail = (error: string, status: number, extra: Record<string, unknown> = {}) => json({error, ...extra}, status);
+const fail = errorResponder(json);
 
 /** A request the server refuses, with what to tell the screen. */
 class Refuse extends Error {

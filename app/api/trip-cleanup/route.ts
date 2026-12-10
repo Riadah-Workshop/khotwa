@@ -1,7 +1,7 @@
 import {getTenantDb} from '../../../lib/school-tenancy';
 import {env} from 'cloudflare:workers';
+import {jsonPrivate as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 // One-time maintenance: the owner configures one target and a short-lived secret.
 // No request can select another trip. Disabled when the secret is removed.
 export async function POST(req:Request){

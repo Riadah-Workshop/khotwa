@@ -4,6 +4,7 @@ import {getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {FIELDS, IMPORT_LIMITS, WRITES, classify, groupCounts, summarize, type ExistingStudent, type Options, type RawRow} from '../../../lib/student-import';
 import {ORIGIN_SQL, cleanFileName} from '../../../lib/student-cleanup';
+import {jsonNoSniff as json, errorResponder} from '../../../lib/api-response';
 
 // Import students from a file the screen has already read (app/student-transfer.tsx reads Excel and CSV in the browser and sends rows).
 //   POST {op:'preview', rows, options}   what would happen to every row (and how many students go to each grade and class); nothing is written
@@ -13,8 +14,7 @@ import {ORIGIN_SQL, cleanFileName} from '../../../lib/student-cleanup';
 // Student Affairs agent and the system administrator may import; the school comes from the signed session.
 export const dynamic = 'force-dynamic';
 
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}});
-const fail = (message: string, status: number) => json({error: message}, status);
+const fail = errorResponder(json);
 const E = env as unknown as {KHOTWA_PUBLIC_ORIGINS?: string};
 const CELL = 6000;
 

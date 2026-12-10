@@ -1,8 +1,8 @@
 import {getKhotwaAccess} from '../../../chatgpt-auth';
 import {getTenantDb} from '../../../../lib/school-tenancy';
 import {env} from 'cloudflare:workers';
+import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
 const date=/^\d{4}-\d{2}-\d{2}$/;
 export async function GET(req:Request){
  const access=await getKhotwaAccess();
