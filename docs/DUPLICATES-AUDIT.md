@@ -1,0 +1,103 @@
+# Duplicate code and duplicate features: audit (2026-12-10)
+
+**Nothing was deleted by this change.** This is the list the owner asked for («list all duplicate functions and what does the same
+job, so we can remove them»). Every item has an ID; reply with the IDs to remove and each group becomes its own small pull request.
+
+## How it was measured (so the numbers can be repeated)
+
+* **Functions:** every function in `app/`, `lib/`, `components/`, `hooks/`, `build/` (2,221 of them) was parsed with the TypeScript
+  compiler, its tokens normalised, and compared three ways: *identical text*, *same shape with other names or values*, and *≥ 60 %
+  shared token shingles* (near copies). Same names in several files were listed too.
+* **Files:** identical files by hash, same-named files by similarity.
+* **Dead code:** an import graph from every entry point (`page`, `layout`, `route`, the worker) marks modules nothing reaches; routes are
+  matched against every `fetch`/`requestApi` call in the app, the mobile folder and the public folder.
+* **Not found by a tool** (read by hand): screens that overlap in purpose. Those are *decisions*, not facts, and are in part C.
+
+Confidence: **A** = nothing imports or calls it (a tool proved it); **B** = the same code is written several times (merge, behaviour unchanged);
+**C** = two things do one job; it is a choice which to keep.
+
+---
+
+## A. Safe to delete: nothing uses it (about 7,900 lines)
+
+| ID | What | Why it is a duplicate / dead | Lines | Needs |
+|---|---|---|---|---|
+| A1 | `lib/core.ts` | Older copy of `lib/fushati/core.ts` (same 17 functions: `keyDate`, `moneyMinor`, `hmac`, `readQrToken`, …). Nothing imports it; the cafeteria code imports the `fushati/` one. | 100 | nothing |
+| A2 | `lib/categories.ts` | Byte-for-byte the same as `lib/fushati/categories.ts`. Nothing imports it. | 9 | nothing |
+| A3 | `lib/identifiers.ts` | Same as `lib/fushati/identifiers.ts` (`normalizeAgentIdentifier`). Nothing imports it. | 10 | nothing |
+| A4 | `lib/invitations.ts` | Byte-for-byte the same as `lib/fushati/invitations.ts`. Nothing imports it. | 36 | nothing |
+| A5 | `app/activity-center.tsx`, `app/activity-report.tsx` | An older «activities» screen. The menu entries «موافقات أولياء الأمور» and «موافقات الرحلات والأنشطة» both render `trip-consents.tsx`; `activity-center` is never opened and `activity-report` is only used by it. | 30 | nothing |
+| A6 | `app/student-evaluation.tsx` (+ route `app/api/student-evaluation`) | A screen with no menu entry and no import; the route is called only by that screen. | 71 + 85 | update `test-role-matrix` and `test-cross-school-routes` (they list the route) |
+| A7 | `components/connector-error.tsx`, `lib/connectors.ts` | Leftovers of the original template; nothing imports them. | 51 | nothing |
+| A8 | **The whole shadcn kit `components/ui/*` (61 files)**, `lib/utils.ts`, `hooks/use-mobile.ts`, `vendor/shadcn-tailwind-*` | The app uses its own `app/ui/*`. The kit is reachable only from `components/connector-error.tsx` (A7). 364 KB on disk. Also lets 14 dependencies leave `package.json` (`@base-ui/react`, `radix-ui`, `cmdk`, `vaul`, `embla-carousel-react`, `input-otp`, `react-day-picker`, `react-hook-form`, `react-resizable-panels`, `recharts`, `sonner`, `class-variance-authority`, `clsx`, `tailwind-merge`) after a lockfile refresh. | 7,395 | A7 first; one install to refresh the lockfile |
+| A9 | `app/api/identity-import`, `app/api/identity-reviews`, `app/api/student-identities` | Three identical 4-line routes that only answer «410 — retired». One catch-all (or nothing) is enough. | 12 | confirm no old bookmark/automation calls them (answer would become 404) |
+
+## B. The same code written several times (merge into one shared helper; behaviour unchanged)
+
+| ID | Same job | Copies (where) | One home |
+|---|---|---|---|
+| B1 | **Today / date helpers**: `today()` ×10, `day()` ×5, `stamp()` ×12, `addDays` ×4, `isRealDay` ×3 (+`isIsoDay`), `riyadhDay` / `riyadhSchoolToday`, `saudiTime` ×2, `localNow` / `datetimeLocal` | `attendance-panel`, `barcode-tools`, `honor-panel`, `repeated-cases-panel`, `student-medals`, `student-transfer`, `trip-consents`, `dashboard`, `batch-late`, `harvest-panel`, `messages-panel`, `message-print-preview`, `leave-requests-panel`, `parent/leave-request`, `lib/attendance-stats`, `lib/home-insights`, `lib/leave-requests`, `lib/fushati/subscription`, `lib/harvest`, `lib/work-desk`, `lib/improvement`, `app/fushati/*-ui` | `lib/dates.ts` |
+| B2 | **Arabic text normalisation**: `normalize` ×6, `normal` ×2 (alef/yeh/diacritics) | `dashboard`, `honor-panel`, `improvement-panel`, `attendance-panel`, `lib/care-report`, `lib/repeated-cases`, `lib/student-file-cards`, `lib/table-file` | the existing `normText` in `lib/student-import.ts` |
+| B3 | **CSV and download**: `csvCell` ×4, `csv` / `cell` / `downloadCsv` / `exportCsv` ×6, `download` / `saveFile` ×4 | `absence-student-report`, `manager-logic`, `lib/fushati/reports`, `lib/table-file`, `attendance-panel`, `honor-panel`, `repeated-cases-panel`, `visitors-panel`, `dashboard`, `absence-officer`, `attendance-report-panel`, `student-transfer` | `lib/table-file.ts` + one `downloadFile` |
+| B4 | **HTML escaping**: `escapeAuthHtml`, `safeHtml`, `escapeHtml` (identical) and `escape` ×3 | `lib/auth-pages`, `lib/deputy-invites`, `lib/standalone-auth`, `activity-report`, `care-report`, `repeated-notification` | one `escapeHtml` |
+| B5 | **API answer helpers**: `json` ×36 (3 variants), `fail` ×10, `refuse` ×4, `staff` ×2, `current` ×5, `err` ×2, `retired` ×3 | almost every `app/api/*/route.ts` | `lib/api-response.ts` |
+| B6 | **Encoding and constant-time compare**: `b64` ×4, `hex` ×5, `hmac`, `equal` / `equalSecret` ×2, `encoded` / `decoded` | `lib/account-security`, `lib/standalone-auth`, `lib/hostinger-smtp`, `lib/password-reset`, `lib/account-profile`, `lib/deputy-invites`, `app/api/backup`, `app/api/recovery-export` | `lib/crypto-utils.ts` |
+| B7 | **Money**: `money` ×5, `sar` ×2, `formatMoney`, `moneySar` | `app/fushati/*`, `manager-logic`, `parent/*`, `admin/fushati-cleanup` | one `formatMoney` |
+| B8 | **Cleaning free text**: `cleanLeaveText` ≈ `cleanText` (76 % same) | `lib/leave-requests`, `lib/notifications` | one `cleanText` |
+| B9 | **Cafeteria report helpers in the screen and in the lib**: `num`, `isRealDay`, `rangeProblem`, `t` | `app/fushati/report-ui.ts` and `lib/fushati/reports.ts` (also `saudiTime` in `stock-ui.ts`) | keep the `lib/` one |
+| B10 | **Menu pop-up behaviour** (close on outside press, on scroll, trigger keys, placement): `outside`, `away`, `onTriggerKey`, `put` | `app/ui/action-menu.tsx` and `app/ui/choice-menu.tsx` (`onKey` key handlers in `tour`, `kx` and `alert-bell` look alike too; not compared line by line) | a `usePopupMenu` hook |
+| B11 | **Admin clean-up screens**: `apply`, `isOn`, `togglePage` (identical bodies); `search`, `remove` (same job) | `admin/student-cleanup.tsx` and `admin/fushati-cleanup.tsx` (+ `lib/student-cleanup`, `lib/fushati-cleanup`) | one selectable-table component |
+| B12 | **Message composers**: `withdraw` (90 tokens) and `toggle` identical | `inbox/announcement-composer.tsx` and `inbox/student-composer.tsx` | one composer hook |
+| B13 | **Small fetch wrappers**: `post` ×8, `send` ×14, `save` ×16, `reload` ×4, `changeLanguage` ×4, `startTour` ×2 | many screens, although `lib/client-api.ts` (`requestApi`) already exists | use `requestApi` |
+| B14 | **Route pairs that are 70–80 % the same file** | `api/messages` ≈ `api/visitors` (83 %), `api/school-work` ≈ `api/student-care` (80 %), `api/platform-papers` ≈ `api/compatibility` (69 %) | a shared handler factory |
+| B15 | Chart helper `y()` three times in one file | `app/attendance-report-charts.tsx` | one function |
+| B16 | Test helpers `ok` / `eq` re-defined in at least 6 of the 108 test files | `scripts/test-*.mjs` | `scripts/support/assert.mjs` |
+
+## C. Two things do one job (your decision which to keep)
+
+| ID | Overlap | Evidence | Suggestion |
+|---|---|---|---|
+| C1 | **«موافقات أولياء الأمور» (`activities`) and «موافقات الرحلات والأنشطة» (`trip-consents`)** | both entries render the same `TripConsents` component; the group map folds one into the other | keep one name; the other stays only as a saved link |
+| C2 | **«البحث عن طالب» (`search`) and «دليل الطلاب» (`students`)** | one table component, two names (H-3 made the search start empty; the directory lists everyone) | keep both on purpose, or merge the directory into the search with a «list everyone» button |
+| C3 | **«متكررو الغياب» (`repeated-absence`) and «متكررو الحالات» (`repeated`)** | two repeat lists with their own libs (`repeated-absence`, `repeated-cases`, `repeated-notification`) | one page with a switch |
+| C4 | **Attendance and absence reports in three places**: «التقارير» (sections attendance / absence / absence-students / leave / visitors / messages), «تقارير الحضور والغياب» (period reports) and the lists inside the attendance page | same counts, three screens | keep «تقارير الحضور والغياب» for attendance and leave only the case, visitor and message sections in «التقارير» |
+| C5 | **Several ways to write to parents**: «رسائل أولياء الأمور», «رسالة جماعية», «إشعارات أولياء الأمور» (and the inbox composers) | each has its own composer and history (not compared line by line; check before merging) | one «التواصل» screen with a recipient picker |
+| C6 | **Three lists of cases**: «حالات اليوم», «متابعة الطلاب», «سجل الوقائع» (+ the home page's recent cases) | same `Case` rows with different filters | one list with filter chips (the redesign in this change already prepares one card) |
+| C7 | **Two printable student products**: «ملصقات ملفات الطلاب» (`file-cards`) and «بطاقات الباركود» (`barcodes`) | both print one card per student from the same table | one «طباعة» screen with two templates |
+| C8 | **Ranking pages**: «مرشحو التكريم», «بطل التحسّن», medals | all rank students by a score | one page with a switch |
+| C9 | **Five student-import paths**: the agent's «استيراد وتصدير», `/api/student-import`, `/api/initial-import` (one-time token), `/api/student-care/import`, `emergency-import` | different callers, overlapping parsing | keep `student-import`, retire the rest after checking nothing external calls them |
+| C10 | **Routes no screen calls** (only an external caller could): `/api/initial-import`, `/api/parents/service`, `/api/recovery-export`, `/api/student-care/import`, `/api/visitors` (legacy proxy to the outside visitor service; three tests still assert it exists) | no `fetch` anywhere | ask whether any outside tool uses them; if not, delete them with their tests |
+| C11 | **Day start / day close**: `lib/desk-close.ts`, `app/day-close-report.tsx`, `/api/desk-close`, the old modes of `work-desk.tsx` | the menu entries were removed in PR #40, the code is still loaded by the work desk | remove together (needs care: `work-desk.tsx` still imports it) |
+| C12 | **Two language controls in the top bar** | the switch and the language row in the new user menu (H-3) | intentional (the menu is the only control on a phone); drop the row if you prefer |
+| C13 | **«نبض اليوم» strip, home alerts, the bell and the notifications page** | same alert list, one hook (`useDayView`), so the numbers always match | keep (by design) |
+
+## D. Files at the repository root (not code)
+
+Nothing in the Dockerfile, `package.json` or the scripts reads them (the Docker image copies the whole folder, so they only add size); Git already keeps the history.
+
+| ID | Files | Overlap |
+|---|---|---|
+| D1 | `README.txt` (it is really the note of the 2026-11-22 admin-login fix, not a readme; `README.md` is the real one) | misnamed |
+| D2 | `HOTFIX-INSTRUCTIONS.md` and `HOTFIX-README.txt` | two hotfix notes |
+| D3 | `FUSHATI-CHANGED-FILES.txt`, `KHOTWA-EMAIL-INVITATIONS-CHANGED-FILES.txt`, `KHOTWA-FUSHATI-CHANGED-FILES-20261123.txt`, `KHOTWA-HOSTINGER-CHANGED-FILES.txt`, `KHOTWA-MULTISCHOOL-CHANGED-FILES.txt`, `REPLACEMENT-FILES.txt` | file lists of old releases |
+| D4 | `ORIGINAL-SOURCE-MANIFEST.json` (40 KB) | a hash list of the first import; only describes itself |
+| D5 | `README-AUDIT-20261118.md`, `README-OPTIMIZED-COOLIFY.md`, `README-SITES-ORIGINAL.md`, `VPS-COOLIFY.md`, `COOLIFY-DEPLOYMENT-FIX-20261119.md`, `COOLIFY-RESTART-DIAGNOSIS-20261123.md` | six overlapping deployment notes; `docs/` is the home for current ones |
+| D6 | `FUSHATI-RELEASE-20261123.md` and the `KHOTWA-*.md` release and fix notes (about 10 files; some also overlap D5) | release notes of Nov 2026 |
+
+Suggestion: move D1–D6 to `docs/archive/` (one move, no loss) and keep one `README.md`.
+
+## Suggested order (smallest risk first)
+
+1. **A1–A4, A5, A7** (no behaviour can change: nothing reaches them) → then **A8** (the kit and 14 dependencies).
+2. **A6, A9, D1–D6**.
+3. **B1, B2, B4, B6** (pure helpers, easy to test), then **B3, B5, B7–B9**.
+4. **B10–B16** (touch screens; each needs its own screen check).
+5. **C1–C11** one at a time, after the owner chooses.
+
+## Assumptions
+
+* «Duplicate functions» was read as: the same code written more than once (B), code that is a copy or is never used (A), and features that
+  do the same job (C). Short generic names (`json`, `save`) were counted only when the bodies match.
+* Unreachable means *not imported from any entry in this repository*. Something called only from outside (a cron, the mobile app, curl) shows
+  up as C10, not A.
+* Line counts are lines of source, not of the screen. The scan scripts were run from a scratch folder and are not part of the repository.
