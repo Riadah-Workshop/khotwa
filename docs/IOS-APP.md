@@ -111,7 +111,7 @@ request or a push. The pull-request build (`ios.yml`) uses the same Xcode 26, so
    |---|---|
    | `APP_STORE_CONNECT_KEY_ID` | the Key ID |
    | `APP_STORE_CONNECT_ISSUER_ID` | the Issuer ID |
-   | `APP_STORE_CONNECT_KEY` | the whole text of the `.p8` file (from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`; the same text in base64 also works) |
+   | `APP_STORE_CONNECT_KEY` | the whole text of the `.p8` file (from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`). It also works with the line breaks turned into spaces, in base64, or with only the long text between the two lines. A Key ID, an Issuer ID or the file name is not the key (the run says so and shows only lengths) |
    | `APPLE_TEAM_ID` | the Team ID |
 
 **Every build:** GitHub > Actions > **iOS TestFlight** > Run workflow > branch `main`. The build number is the run number (or type one; Apple refuses a number it has
@@ -129,6 +129,8 @@ To raise the version people see, change `MARKETING_VERSION` in `ios/project.yml`
 | App not found / `Invalid Pre-Release Train` | the app record of step 2 is missing, or the bundle id differs |
 | `bundle version must be higher` | give a higher build number when you run it |
 | `Missing repository secrets` | step 4 |
+| `APP_STORE_CONNECT_KEY is not an App Store Connect .p8 key` | the secret holds something else (a Key ID, the file name, or a cut-off copy): replace it with the whole text of the `.p8` file; the log shows how long it is (a real key is about 250 to 260 characters) |
+| `The job was not acquired by Runner of type hosted` | GitHub had no free Mac for 15 minutes (nothing ran, nothing is lost): run the workflow again |
 
 **About the key.** It is stored as a GitHub secret, written to a temporary file only inside that run, removed at its end (even on failure), never printed and never saved as an
 artifact; no other workflow can read it, and a pull request cannot start this one. To cut access, revoke the key in App Store Connect (Users and Access > Integrations).
