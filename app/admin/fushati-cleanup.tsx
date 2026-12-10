@@ -4,6 +4,7 @@ import {Check, Download, ShoppingBasket, Trash2, TriangleAlert, User, Users, Ute
 import '../ui/kx.css';
 import './student-cleanup.css';
 import {Badge, Card, Empty, Notice, TypeToConfirm} from '../ui/kx';
+import {flipId, isSelected, withIds} from '../../lib/id-selection';
 
 // Deleting cafeteria (Fushati) data from the administrator console (docs/FUSHATI-DELETE.md): the cafeteria accounts of students, menu items,
 // staff accounts, or a whole cafeteria. The screen only says what was picked; the server finds it again, counts what would go, and checks the typed
@@ -133,12 +134,12 @@ function AccountsPicker({cafe, limit, t, money, onReview, disabled}: {cafe: Cafe
   }, [cafe.id, key]);
   const list = loaded?.key === key ? loaded.data : null;
   const rows = list?.rows ?? [];
-  const isOn = (id: string) => (allMatching ? !excluded.has(id) : picked.has(id));
+  const isOn = (id: string) => isSelected(id, allMatching, picked, excluded);
   const selectedCount = allMatching ? Math.max(0, (loaded?.data.total ?? 0) - excluded.size) : picked.size;
-  const flip = (id: string) => (set: Set<string>) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; };
+  const flip = (id: string) => (set: Set<string>) => flipId(set, id);
   const togglePage = () => {
     const everyOn = rows.length > 0 && rows.every((row) => isOn(row.id));
-    const apply = (set: Set<string>, wantIn: boolean) => { const next = new Set(set); for (const row of rows) { if (wantIn) next.add(row.id); else next.delete(row.id); } return next; };
+    const apply = (set: Set<string>, wantIn: boolean) => withIds(set, rows.map((row) => row.id), wantIn);
     if (allMatching) setExcluded((set) => apply(set, everyOn)); else setPicked((set) => apply(set, !everyOn));
   };
   const clear = () => { setPicked(new Set()); setAllMatching(false); setExcluded(new Set()); };
@@ -195,7 +196,7 @@ function MenuPicker({cafe, limit, t, money, onReview, disabled}: {cafe: Cafe; li
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cafe.id]);
-  const flip = (id: string) => setPicked((set) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const flip = (id: string) => setPicked((set) => flipId(set, id));
   return <div>
     {problemText && <Notice tone="red" icon={<X size={18}/>} role="alert">{problemText}</Notice>}
     {!items ? <p className="cleanup-meta">{t('جارٍ التحميل…', 'Loading…')}</p> : items.length === 0 ? <Empty icon={<UtensilsCrossed size={18}/>}>{t('لا توجد أصناف.', 'There are no menu items.')}</Empty> : <>
