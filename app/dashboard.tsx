@@ -53,6 +53,7 @@ import {SCHOOL_STAGES,SCHOOL_STAGE_LABEL,SCHOOL_CITY_MAX,normalizeStage,schoolPr
 import {ActionMenu} from './ui/action-menu';
 import {UserMenu} from './ui/user-menu';
 import {formatDateTime,riyadhDateTimeLocal,riyadhDayOf} from '../lib/dates';
+import {searchKey} from '../lib/arabic-text';
 // Each infrequently used workspace is a separate browser chunk, preserving its props.
 function deferPanel<P extends object>(load: () => Promise<{default: ComponentType<P>}>) {
   const Component = lazy(load);
@@ -111,7 +112,7 @@ const day=riyadhDayOf;
 const today=()=>day(new Date().toISOString());
 const stamp=formatDateTime;
 const datetimeLocal=riyadhDateTimeLocal;
-const normalize=(s:string)=>s.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[\u064b-\u065f]/g,'').toLowerCase();
+const normalize=searchKey;
 const blankStudent={name:'',grade:'',classroom:'',guardian:'',phone:'',notes:''};
 const blankCase=()=>({studentId:'',type:TYPES[0],occurredAt:datetimeLocal(),details:'',action:'تسجيل التأخر والسماح للطالب بالدخول إلى الفصل',extra:{arrivalTime:datetimeLocal().slice(11,16)} as CaseExtra,followStatus:'none'});
 const blankClassLate=()=>({...blankCase(),type:CLASS_LATE_TYPE,action:'تسجيل التأخر والسماح للطالب بدخول الحصة',extra:{lateTime:datetimeLocal().slice(11,16),entryTime:datetimeLocal().slice(11,16)} as CaseExtra});

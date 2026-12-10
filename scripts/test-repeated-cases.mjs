@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import ts from 'typescript';
-const modules=new Map();function load(file){if(modules.has(file))return modules.get(file);const exports={};modules.set(file,exports);new Function('require','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(()=>load('lib/honor-candidates.ts'),exports);return exports;}
+const modules=new Map();function load(file){if(modules.has(file))return modules.get(file);const exports={};modules.set(file,exports);new Function('require','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>load('lib/'+name.replace(/^\.\//,'')+'.ts'),exports);return exports;}
 const {repeatedStudents,repetitionCategory}=load('lib/repeated-cases.ts');
 const students=Array.from({length:5},(_,i)=>({id:'student-'+i,name:'طالب اختبار '+i,grade:'الرابع',classroom:'أ',active:i===4?0:1}));
 let seq=0;const make=(studentId,type,extra={})=>({id:'case-'+seq++,studentId,type,occurredAt:'2026-10-01T04:00:00Z',details:'تفاصيل محفوظة',...extra});
