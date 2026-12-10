@@ -1,8 +1,8 @@
 import {hashPassword} from '../account-security.ts';
 import {sendHostingerSmtp} from '../hostinger-smtp.ts';
+import {hex} from '../crypto-utils.ts';
 import {tokenHash,invitationOrigin,safeHtml,type InviteEnv} from '../deputy-invites.ts';
 export const INVITATION_EXPIRES_MS=48*60*60*1000;
-const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 export async function issueFushatiInvite(db:D1Database,env:InviteEnv,user:{id:string;email:string;full_name:string}){
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),hashed=await tokenHash(token);
  const createdAt=new Date().toISOString();
