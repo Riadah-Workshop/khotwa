@@ -1,6 +1,6 @@
 # Khotwa — secrets inventory and rotation checklist
 
-`README-AUDIT-20261118.md` (repository root) records that an administrator password and the session-signing secret were shown in terminal screenshots. Treat every value below that was ever pasted into a chat, ticket, screenshot or commit as exposed, and rotate it once. Nothing in this file contains a real value.
+`docs/archive/README-AUDIT-20261118.md` records that an administrator password and the session-signing secret were shown in terminal screenshots. Treat every value below that was ever pasted into a chat, ticket, screenshot or commit as exposed, and rotate it once. Nothing in this file contains a real value.
 
 All of these are set in Coolify under *Environment Variables*, never in GitHub, never in the image.
 
@@ -28,7 +28,7 @@ Keys that carry an `..._EXPIRES_AT` are only accepted until that date. Leave the
 1. On your own computer, in a copy of the project: `node scripts/create-admin-credentials.mjs`
 2. In Coolify, set `KHOTWA_ADMIN_EMAIL`, `KHOTWA_ADMIN_PASSWORD_HASH` and `KHOTWA_SESSION_SECRET` from the printed lines.
 3. Store the printed `KHOTWA_ADMIN_PASSWORD` in a password manager. It is not recoverable from the hash and must not go into Coolify or GitHub.
-4. The hash contains `$` characters. Enter it as a literal value (see `COOLIFY-DEPLOYMENT-FIX-20261119.md` in the repository root); if Compose substitutes variables, double each `$` as `$$`.
+4. The hash contains `$` characters. Enter it as a literal value (see `docs/archive/COOLIFY-DEPLOYMENT-FIX-20261119.md`); if Compose substitutes variables, double each `$` as `$$`.
 5. Redeploy and confirm the new password works and the old one is refused.
 
 ## Other accounts
