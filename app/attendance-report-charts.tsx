@@ -8,6 +8,7 @@ import {useId, useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Band, Bucket, Counts, Totals, WeekdayRow} from '../lib/attendance-stats';
 import {ltr, totalsOf} from '../lib/attendance-stats';
+import {scaleY} from '../lib/chart-scale';
 
 type Language = 'ar' | 'en';
 export type Series = {name: string; className: string};
@@ -66,7 +67,7 @@ export function TrendChart({buckets, language}: {buckets: Bucket[]; language: La
   const rates = buckets.map((bucket) => totalsOf(bucket));
   const top = nice(Math.max(0, ...rates.flatMap((rate) => [rate.absenceRate ?? 0, rate.lateRate ?? 0])));
   const x = (index: number) => (buckets.length === 1 ? (L + W - R) / 2 : L + (index * (W - L - R)) / (buckets.length - 1));
-  const y = (value: number) => T + (1 - value / top) * (H - T - B);
+  const y = (value: number) => scaleY(value, top, H, T, B);
   const path = (pick: (rate: Totals) => number | null) => rates.map((rate, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)} ${y(pick(rate) ?? 0).toFixed(1)}`).join(' ');
   const every = Math.max(1, Math.ceil(buckets.length / 6));
   const show = (index: number) => {
@@ -140,7 +141,7 @@ function Columns({columns, unit, title, note, language, tableHead, tourId, max}:
   const top = max ?? nice(Math.max(0, ...columns.map((column) => column.value)));
   const slot = (W - L - R) / Math.max(columns.length, 1);
   const bar = Math.min(48, slot * 0.6);
-  const y = (value: number) => T + (1 - value / top) * (H - T - B);
+  const y = (value: number) => scaleY(value, top, H, T, B);
   const table: TableData = {head: tableHead, rows: columns.map((column) => [column.label, ...column.lines])};
   return <ChartFrame title={title} note={note} language={language} table={table} tourId={tourId}>
     <div className="arp-plot" onPointerLeave={() => setTip(null)}>
@@ -222,7 +223,7 @@ export function GroupedBars({groups, series, language, title, note, tourId}: {gr
   const top = nice(Math.max(0, ...groups.flatMap((group) => group.values.map((value) => value ?? 0))));
   const slot = (W - L - R) / Math.max(groups.length, 1);
   const bar = Math.min(34, (slot * 0.8) / Math.max(series.length, 1) - 2);
-  const y = (value: number) => T + (1 - value / top) * (H - T - B);
+  const y = (value: number) => scaleY(value, top, H, T, B);
   const table: TableData = {head: [en ? 'Measure' : 'المقياس', ...series.map((item) => item.name)], rows: groups.map((group) => [group.label, ...group.values.map((value) => pct(value))])};
   return <ChartFrame title={title} note={note} language={language} table={table} legend={series} tourId={tourId}>
     <div className="arp-plot" onPointerLeave={() => setTip(null)}>
