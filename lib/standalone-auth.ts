@@ -181,6 +181,22 @@ function landing(c:PortalClaim,target:string):string{
  const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/absence')||path.startsWith('/fushati')):path===home;
  return own?target:home;
 }
+// ---- The native app's sign-in (docs/IOS-APP.md) ----
+// The same checks as the sign-in page and the gateway, answered as JSON so the app never has to read a web page. Nothing here opens an account the
+// page would not: it calls the same findPortals, the same throttle, the same signed cookies. A browser page on another site cannot call it: the
+// app names itself in a header a page cannot add to a cross-site request without a preflight this server never answers.
+/** «ios/1.0.0» or «android/1.0.0» from the X-Khotwa-App header; anything else is not the app. */
+function appClient(request:Request):string|null{const v=request.headers.get('x-khotwa-app')||'';return /^(ios|android)\/\d{1,3}(?:\.\d{1,3}){1,3}$/.test(v)?v:null;}
+function appJson(body:unknown,status=200,cookies:string[]=[],extra:Record<string,string>={}):Response{
+ const headers=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...extra});
+ for(const c of cookies)headers.append('Set-Cookie',c);
+ return new Response(JSON.stringify(body),{status,headers});
+}
+/** What the app is told about the signed-in account. The administration console is not in the app, so main_admin is never opened there. */
+function appAccount(c:PortalClaim,name:string|null,school:string|null){
+ return {role:c.role,name:name||'',school:school||'',phoneTail:c.role==='parent'&&c.phone?c.phone.slice(-3):''};
+}
+const APP_ROLE_LABEL:Record<string,[string,string]>={deputy:['وكيل شؤون الطلاب','Student Affairs Agent'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],parent:['ولي أمر','Parent'],fushati_admin:['مدير فسحتي','Fushati manager'],fushati_agent:['موظف فسحتي','Fushati staff'],main_admin:['مدير النظام','System administrator']};
 type LoginWho={raw:string;email:string;phone:string;agent:string;key:string};
 /** What was typed in the one box, read every way it could be meant: an e-mail, a parent's mobile, a cafeteria agent's mobile or national ID. */
 function loginIdentity(input:string):LoginWho{
@@ -379,6 +395,45 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    return {response:redirect(landing(claim,target),[sessionCookie(await signToken(secret,claim)),...(staleCookies?clearPortalCookies():[])])};
   }catch{return {response:new Response('Login service unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
  }
+ // The native app signs in here (docs/IOS-APP.md). JSON in, JSON out; the cookies are the same ones the page sets.
+ if(path==='/api/app/session'||path==='/api/app/session/choose'){
+  if(request.method!=='POST')return {response:appJson({code:'method'},405,[],{Allow:'POST'})};
+  if(!appClient(request)||request.headers.get('sec-fetch-site')==='cross-site')return {response:appJson({code:'forbidden'},403)};
+  if(!(request.headers.get('content-type')||'').startsWith('application/json')||Number(request.headers.get('content-length')||0)>4000)return {response:appJson({code:'bad_request'},400)};
+  const raw=await request.text();if(raw.length>4000)return {response:appJson({code:'bad_request'},400)};
+  let body:Record<string,unknown>;
+  try{const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw new Error('shape');body=v as Record<string,unknown>;}catch{return {response:appJson({code:'bad_request'},400)};}
+  const choice=(list:{index:number;claim:PortalClaim;name:string|null;school:string|null}[])=>list.map(x=>({index:x.index,role:x.claim.role,label:APP_ROLE_LABEL[x.claim.role][0],labelEn:APP_ROLE_LABEL[x.claim.role][1],school:x.school||'',name:x.name||'',phoneTail:x.claim.role==='parent'&&x.claim.phone?x.claim.phone.slice(-3):''}));
+  try{
+   if(path==='/api/app/session'){
+    const who=loginIdentity(typeof body.identifier==='string'?body.identifier:''),password=typeof body.password==='string'?body.password:'';
+    const invalid=()=>({response:appJson({code:'invalid_credentials'},401)});
+    if(!who.raw||password.length>1024||await isBlocked(env.DB,who.key))return invalid();
+    const found=await findPortals(env,adminInfo,who,password);
+    if(!found.length){await recordFailure(env.DB,who.key);return invalid();}
+    await clearFailures(env.DB,who.key);
+    // The administration console stays on the website: the app never starts a main-administrator session.
+    const usable=found.filter(c=>c.role!=='main_admin');
+    if(!usable.length)return {response:appJson({status:'unsupported',role:'main_admin'})};
+    const checked:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];
+    for(const [index,claim] of usable.entries()){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok)checked.push({index,claim,name:v.name,school:v.school});}
+    if(!checked.length)return invalid();
+    if(usable.length>1)return {response:appJson({status:'choose',accounts:choice(checked)},200,[clearSessionCookie(),portalsCookie(await signPortals(secret,usable)),markerCookie()])};
+    const only=checked[0];
+    if(env.DB)await recordLoginStamp(env.DB,only.claim,request.headers.get('user-agent'));
+    return {response:appJson({status:'ready',account:appAccount(only.claim,only.name,only.school)},200,[sessionCookie(await signToken(secret,only.claim)),...clearPortalCookies()])};
+   }
+   const list=await readPortals(secret,cookieValue(request,PORTALS_COOKIE));
+   const ok:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];
+   for(const [index,claim] of list.entries()){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok&&claim.role!=='main_admin')ok.push({index,claim,name:v.name,school:v.school});}
+   if(!ok.length)return {response:appJson({code:'expired'},401,clearPortalCookies())};
+   const chosen=typeof body.index==='number'?ok.find(x=>x.index===body.index):undefined;
+   if(!chosen)return {response:appJson({code:'bad_request',accounts:choice(ok)},400)};
+   if(env.DB)await recordLoginStamp(env.DB,chosen.claim,request.headers.get('user-agent'));
+   const cookies=[sessionCookie(await signToken(secret,chosen.claim)),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
+   return {response:appJson({status:'ready',account:appAccount(chosen.claim,chosen.name,chosen.school)},200,cookies)};
+  }catch{return {response:appJson({code:'unavailable'},503)};}
+ }
  // The gateway page: behind the sign-in, it lists the accounts the details opened and starts the one that is chosen. It is also the
  // "Switch page" link inside the app. Nothing here trusts the browser: the list is signed, and each entry is checked again.
  if(path==='/gateway'){
@@ -409,8 +464,8 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path.startsWith('/_next/')||path.startsWith('/assets/')||/\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?|ttf|webmanifest)$/.test(path))return {request:new Request(request,{headers})};
  const cookie=(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE_NAME+'='))?.slice(COOKIE_NAME.length+1)||'';
  let claim=cookie?await readToken(secret,cookie):null;
- let verifiedName:string|null=null;
- if(claim){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok)verifiedName=v.name;else claim=null;}
+ let verifiedName:string|null=null,verifiedSchool:string|null=null;
+ if(claim){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok){verifiedName=v.name;verifiedSchool=v.school;}else claim=null;}
  if(!claim){
   if(path.startsWith('/api/'))return {response:Response.json({error:'Authentication required'},{status:401,headers:{'Cache-Control':'no-store'}})};
   return {response:redirect('/login?return_to='+encodeURIComponent(redirectTarget(path+url.search)))};
@@ -427,6 +482,8 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  };
  // Problem reports come from every signed-in role, the read-only manager included, and carry no school data.
  if(path==='/api/app/report'&&request.method==='POST')return identified();
+ // Who is signed in, for the app: the same answer for every role, read from the session the gateway just verified.
+ if(path==='/api/app/me'&&request.method==='GET')return {response:appJson({status:'ready',account:appAccount(signedIn,verifiedName,verifiedSchool)})};
  // The absence officer reaches one page and its own API and nothing else: no inbox, no Student Affairs screens, no other API. The page and the
  // API decide what the officer may do (today's class lists, three statuses, until 10:00); this is the wall around them (docs/ABSENCE-OFFICER.md).
  if(claim.role==='absence_officer'){

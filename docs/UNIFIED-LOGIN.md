@@ -43,3 +43,8 @@ One box, read every way it could be meant: an e-mail (administrator, Student Aff
 * `scripts/test-unified-login.mjs`: through the real gateway on a real database (the shared school harness). The six addresses show the same page with no role words; every role signs in with one box in several spellings; landing rules (open redirects, pages a role may not open); wrong details look the same; one shared failure counter; a parent who is also an agent gets the gateway page, choosing starts the right session, a wrong or forged or changed list opens nothing, a changed password or switched-off account is not offered, the list goes at sign-out.
 * The older sign-in tests (`test-khotwa-auth`, `test-deputy-invitations`, `test-fushati-auth`) now expect the one page.
 * No database change.
+
+## The native app
+
+The iPhone app signs in through three JSON addresses that reuse everything above (`POST /api/app/session`, `POST /api/app/session/choose`, `GET /api/app/me`;
+they need the `X-Khotwa-App` header and never open the main administrator). See `docs/IOS-APP.md`; tests in `scripts/test-app-session.mjs`.

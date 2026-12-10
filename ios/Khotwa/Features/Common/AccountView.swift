@@ -1,0 +1,93 @@
+import SwiftUI
+
+/// «حسابي»: who is signed in, the language, the website, sign out. The same screen in every role's home.
+struct AccountView: View {
+    @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var lang: LanguageStore
+    let account: Account
+    var note: String? = nil
+
+    @State private var confirmSignOut = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: RoleStyle.icon(account.kind))
+                            .font(.title2.weight(.semibold))
+                            .foregroundColor(RoleStyle.tone(account.kind).ink)
+                            .frame(width: 54, height: 54)
+                            .background(RoleStyle.tone(account.kind).soft)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(displayName).font(.headline)
+                            Text(RoleStyle.label(account.kind, lang)).font(.subheadline).foregroundColor(.secondary)
+                            if !account.school.isEmpty { Text(account.school).font(.footnote).foregroundColor(.secondary) }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                if let note = note {
+                    Section {
+                        Label(note, systemImage: "info.circle.fill").font(.subheadline).foregroundColor(Tone.blue.ink)
+                    }
+                }
+
+                Section(lang.t("اللغة", "Language")) {
+                    Picker(lang.t("اللغة", "Language"), selection: $lang.language) {
+                        ForEach(AppLanguage.allCases) { option in Text(option.nativeName).tag(option) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section {
+                    Link(destination: AppConfig.baseURL) {
+                        Label(lang.t("فتح موقع خطوة", "Open the Khotwa website"), systemImage: "safari")
+                    }
+                }
+
+                Section {
+                    Button(role: .destructive) {
+                        confirmSignOut = true
+                    } label: {
+                        Label(lang.t("تسجيل الخروج", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                    .disabled(session.busy)
+                } footer: {
+                    Text(lang.t("إصدار التطبيق ", "App version ") + AppConfig.version).frame(maxWidth: .infinity)
+                }
+            }
+            .navigationTitle(lang.t("حسابي", "My account"))
+            .confirmationDialog(lang.t("تسجيل الخروج من خطوة؟", "Sign out of Khotwa?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button(lang.t("تسجيل الخروج", "Sign out"), role: .destructive) { Task { await session.signOut() } }
+                Button(lang.t("إلغاء", "Cancel"), role: .cancel) {}
+            }
+        }
+    }
+
+    private var displayName: String {
+        if !account.name.isEmpty { return account.name }
+        if account.kind == .parent {
+            return lang.t("ولي الأمر", "Parent") + (account.phoneTail.isEmpty ? "" : "  •••" + account.phoneTail)
+        }
+        return RoleStyle.label(account.kind, lang)
+    }
+}
+
+/// The home of the accounts whose tools are not in the app yet (cafeteria management and staff): their account, and where to go.
+struct LimitedHome: View {
+    @EnvironmentObject private var lang: LanguageStore
+    let account: Account
+
+    var body: some View {
+        AccountView(
+            account: account,
+            note: lang.t(
+                "أدوات فسحتي (الكاشير والتقارير والمخزون) متاحة على موقع خطوة حاليًا، وستصل إلى التطبيق في إصدار قادم.",
+                "The Fushati tools (till, reports, stock) are on the Khotwa website for now and will arrive in the app in a later version."
+            )
+        )
+    }
+}
