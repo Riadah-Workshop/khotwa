@@ -1,10 +1,11 @@
 // lib/crypto-utils.ts (group B6 of docs/DUPLICATES-AUDIT.md): the shared encoders give the same bytes as the copies they replaced.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {hex, base64Url, fromBase64Url, equalSecret} from '../lib/crypto-utils.ts';
 
 let checks = 0;
-const same = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks += 1; };
+const {deep: same} = assertions(() => { checks += 1; });
 
 // The copies, exactly as they were written.
 const oldHex = (bytes) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');

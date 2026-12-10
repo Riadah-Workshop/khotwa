@@ -3,6 +3,7 @@
 //   - the system administrator writes to everyone, or to chosen roles and schools
 //   - an account sees only what is addressed to him; schools never see each other's; nothing is read twice or forged
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import {createHarness, SHARED_PARENT_PHONE} from './support/school-harness.mjs';
 import {
@@ -10,7 +11,7 @@ import {
 } from '../lib/notifications.ts';
 
 let checks = 0;
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; });
+const check = runner(() => { checks += 1; });
 
 // ---- 1. The rules (no database) ------------------------------------------------------------------------------------------------
 await check('categories and labels', () => {

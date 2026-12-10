@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // «Find a student» starts empty: grade, then class, then the students; a typed word also lists matches (lib/student-finder.ts).
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {ALL_CLASSES, cleanPick, findStudents, finderClasses, finderGrades} from '../lib/student-finder.ts';
 
 let checks = 0;
-const ok = (condition, message) => { checks++; assert.ok(condition, message); };
-const eq = (actual, expected, message) => { checks++; assert.deepEqual(actual, expected, message); };
+const {ok, deep: eq} = assertions(() => { checks++; });
 
 const row = (id, name, grade, classroom, extra = {}) => ({id, name, grade, classroom, guardian: 'ولي ' + name, phone: '0501234' + id.padStart(3, '0'), active: true, ...extra});
 const students = [

@@ -5,6 +5,7 @@
 //   - the school header (screen and every printed report) shows the line under the name, from one shared context
 //   - the Khotwa picture (/ats-logo.jpg) is not shown anywhere in the app; the school's own and the national marks stay
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {
   SCHOOL_STAGES, SCHOOL_STAGE_LABEL, SCHOOL_CITY_MAX, cleanCity, normalizeStage, placeLine, schoolLine, schoolProfileFrom, stageLabel
@@ -12,8 +13,7 @@ import {
 
 const read = (file) => fs.readFileSync(file, 'utf8');
 let checks = 0;
-const ok = (value, message) => { assert.ok(value, message); checks++; };
-const eq = (actual, expected, message) => { assert.equal(actual, expected, message); checks++; };
+const {ok, eq} = assertions(() => { checks++; });
 
 // helpers
 eq(SCHOOL_STAGES.length, 4, 'four stages');

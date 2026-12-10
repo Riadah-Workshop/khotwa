@@ -1,13 +1,14 @@
 // lib/dates.ts (group B1 of docs/DUPLICATES-AUDIT.md): the shared school-time helpers give exactly what the copies
 // they replaced gave, and the screens that used the copies now import them.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {riyadhDay, riyadhToday, riyadhDayOf, riyadhDateTimeLocal, formatDateTime, formatDateTimeShort, addDays} from '../lib/dates.ts';
 import {addDays as statsAddDays} from '../lib/attendance-stats.ts';
 import {addDays as insightsAddDays} from '../lib/home-insights.ts';
 
 let checks = 0;
-const same = (actual, expected, message) => { assert.equal(actual, expected, message); checks += 1; };
+const {eq: same} = assertions(() => { checks += 1; });
 
 // ---- the copies, exactly as they were written -------------------------------------------------------------------
 const oldToday = (date = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit'}).format(date);

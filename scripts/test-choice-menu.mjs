@@ -3,6 +3,7 @@
 // goes, that every colour pair is readable, that the component keeps what a keyboard and a screen reader need, and that the
 // screens use it (area pages, «آخر استخدام», the areas on the services page) instead of a row of buttons.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import ts from 'typescript';
 
@@ -13,8 +14,7 @@ function load(file) {
 }
 const m = load('app/ui/choice-menu-logic.ts');
 let checks = 0;
-const ok = (value, message) => { checks++; assert.ok(value, message); };
-const eq = (actual, expected, message) => { checks++; assert.equal(actual, expected, message); };
+const {ok, eq} = assertions(() => { checks++; });
 
 // --- what the closed button says -------------------------------------------------------------------------------------
 {

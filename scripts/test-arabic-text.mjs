@@ -1,10 +1,11 @@
 // lib/arabic-text.ts (group B2 of docs/DUPLICATES-AUDIT.md): the shared folding gives what the six copies gave.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {foldArabic, searchKey} from '../lib/arabic-text.ts';
 
 let checks = 0;
-const same = (actual, expected, message) => { assert.equal(actual, expected, message); checks += 1; };
+const {eq: same} = assertions(() => { checks += 1; });
 
 // The copies, exactly as they were written.
 const oldFold = (s) => s.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[ً-ٟ]/g, '');

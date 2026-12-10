@@ -4,6 +4,7 @@
 //   2. The route, through the real gateway on a real database: preview writes nothing, a typed confirmation, the money shown and checked
 //      again, receipt files deleted with their rows, one school and one cafeteria never touching another, all or nothing
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -13,7 +14,7 @@ import {FUSHATI_LIMITS, KEPT_TABLES, STEPS, STEP_TABLES, confirmMatches, countSt
 
 let checks = 0;
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; });
+const check = runner(() => { checks += 1; });
 
 // ---- 1. The rules and the schema -----------------------------------------------------------------------------------------------------------
 

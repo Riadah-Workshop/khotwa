@@ -3,6 +3,7 @@
 //   2. The routes, through the real gateway on a real database: a parent asks, cancels and sees the answer; Student Affairs answers; the
 //      parent is notified; one school and one parent never see another's; the refusals; and what is deleted with a student or a school
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import {
   LEAVE_LIMITS, STATUS_LABELS, addDays, cleanLeaveText, decisionNotice, isLeaveDecision, isLeaveStatus, isRealDay, leaveDateProblem, leaveReason, parentLeaveView, staffLeaveView,
 } from '../lib/leave-requests.ts';
@@ -11,7 +12,7 @@ import {createHarness} from './support/school-harness.mjs';
 
 let checks = 0;
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; }, (error) => { error.message = `${name}: ${error.message}`; throw error; });
+const check = runner(() => { checks += 1; }, {named: true});
 
 // ---- 1. The rules ---------------------------------------------------------------------------------------------------------------------
 

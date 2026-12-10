@@ -2,10 +2,11 @@
 // The agent's user menu and the side-by-side section pages (H-3): one button with the person's name next to the language
 // switch, everything about «me» under it; the pages of an area are buttons next to each other, not a drop-down.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 
 let checks = 0;
-const ok = (condition, message) => { checks++; assert.ok(condition, message); };
+const {ok} = assertions(() => { checks++; });
 const read = file => fs.readFileSync(file, 'utf8');
 
 const menu = read('app/ui/action-menu.tsx');

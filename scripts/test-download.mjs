@@ -1,10 +1,11 @@
 // lib/download.ts (group B3 of docs/DUPLICATES-AUDIT.md): one way to save a file from the browser and one CSV cell quoting.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {downloadBlob, downloadText, csvQuote} from '../lib/download.ts';
 
 let checks = 0;
-const same = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks += 1; };
+const {deep: same} = assertions(() => { checks += 1; });
 
 // ---- the old cell quoting, exactly as the six copies wrote it ----------------------------------------------------------
 const oldCell = (v) => '"' + (/^[=+@\-\t\r]/.test(v) ? "'" : '') + v.replace(/"/g, '""') + '"';

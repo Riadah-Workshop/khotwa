@@ -6,6 +6,7 @@
 //   - manual control: free days, extension, exact end date, exemption
 //   - nothing is ever blocked: an expired subscription changes no existing feature
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import {createHarness} from './support/school-harness.mjs';
 import {PLANS, MAX_QUANTITY, addDays, addMonths, daysBetween, extension, freePeriod, isDay, nextStart, periodEnd, priceFor, subscriptionStatus} from '../lib/fushati/subscription.ts';
@@ -13,7 +14,7 @@ import {sniffReceiptType} from '../lib/fushati/receipt-type.ts';
 import {daysText, formatDay, lengthText, money, statusLine} from '../app/fushati/subscription-ui.ts';
 
 let checks = 0;
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; });
+const check = runner(() => { checks += 1; });
 
 // ---- 1. The rules (no database) ------------------------------------------------------------------------------------------------
 await check('dates', () => {

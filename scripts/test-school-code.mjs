@@ -2,11 +2,12 @@
 //   1. The code: its shape, the characters left out, no bias, and finding a free one
 //   2. The route, through the real gateway on a real database: a school made without a code, with one, with an empty one, and the refusals
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import {SCHOOL_CODE_ALPHABET, SCHOOL_CODE_LENGTH, SCHOOL_CODE_PREFIX, newSchoolCode, randomSchoolCode} from '../lib/school-code.ts';
 import {createHarness} from './support/school-harness.mjs';
 
 let checks = 0;
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; }, (error) => { error.message = `${name}: ${error.message}`; throw error; });
+const check = runner(() => { checks += 1; }, {named: true});
 // The pattern the edit step and the deletion step accept for a school code: a generated code must pass it.
 const ACCEPTED = /^[A-Z0-9-]{2,25}$/;
 

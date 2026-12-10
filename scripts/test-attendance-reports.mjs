@@ -2,6 +2,7 @@
 //   1. The rules: days and periods (week, month, term, year, custom), the school calendar, rates, buckets, ranking, comparisons, the query and its SQL
 //   2. The route through the real gateway on a real database: the numbers agree with the records, a brief report has no names, schools are kept apart
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import {
   ABSENCE_BANDS, compareClasses, currentTerm, ltr, summarizeReport, absenceDistribution, activeCalendar, addDays, briefOnly, bucketDays, bucketUnit, checkCalendar, classKey, compareTotals, defaultCalendar, formatRange, gradeRows, insights,
   isIsoDay, parseReportQuery, previousOptions, rankBy, reportSheets, resolvePeriod, scopeSql, sortClasses, sortStudentRows, spanDays, sumCounts, totalsOf, weekdayOf, weekdayProfile,
@@ -10,7 +11,7 @@ import {PASSWORD, createHarness} from './support/school-harness.mjs';
 
 let checks = 0;
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; }, (error) => { error.message = `${name}: ${error.message}`; throw error; });
+const check = runner(() => { checks += 1; }, {named: true});
 const counts = (present, late, absent) => ({present, late, absent});
 
 // ---- 1. The rules ---------------------------------------------------------------------------------------------------------------------

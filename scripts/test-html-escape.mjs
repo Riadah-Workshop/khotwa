@@ -1,12 +1,13 @@
 // lib/html-escape.ts (group B4 of docs/DUPLICATES-AUDIT.md): one escaping function instead of four copies.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 import {escapeHtml} from '../lib/html-escape.ts';
 import {safeHtml} from '../lib/deputy-invites.ts';
 import {escapeAuthHtml} from '../lib/auth-pages.ts';
 
 let checks = 0;
-const same = (actual, expected, message) => { assert.equal(actual, expected, message); checks += 1; };
+const {eq: same} = assertions(() => { checks += 1; });
 
 // The four copies, exactly as they were written.
 const oldAuth = (v) => v.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c] || ''));

@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {scaleY} from '../lib/chart-scale.ts';
+import {assertions} from './support/checks.mjs';
 
 let checks = 0;
-const same = (actual, expected, message) => { assert.equal(Object.is(actual, expected) || actual === expected, true, message); checks += 1; };
+const {eq: same} = assertions(() => { checks += 1; });
 
 // The old copies, written out as they were.
 const oldCharts = (value, top, H, T, B) => T + (1 - value / top) * (H - T - B);
