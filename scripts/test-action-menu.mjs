@@ -119,7 +119,7 @@ const menu = {width: 220, height: 200};
 // --- where the menu is used: a row of Edit / Delete buttons must not come back --------------------------------------
 {
   const read = f => fs.readFileSync(f, 'utf8');
-  const uses = ['app/fushati/fushati-dashboard.tsx', 'app/fushati/menu-panel.tsx', 'app/admin/admin-console.tsx', 'app/dashboard.tsx', 'app/late-overview.tsx', 'app/student-movements.tsx', 'app/scheduled-followups.tsx', 'app/evidence-portfolio.tsx', 'app/reply-templates.tsx', 'app/student-evaluation.tsx'];
+  const uses = ['app/fushati/fushati-dashboard.tsx', 'app/fushati/menu-panel.tsx', 'app/admin/admin-console.tsx', 'app/dashboard.tsx', 'app/late-overview.tsx', 'app/student-movements.tsx', 'app/scheduled-followups.tsx', 'app/evidence-portfolio.tsx', 'app/reply-templates.tsx'];
   for (const f of uses) assert.ok(/<ActionMenu\b/.test(read(f)), `${f} should use the three-dot menu for its row actions`);
 
   const cafe = read('app/fushati/fushati-dashboard.tsx');

@@ -22,7 +22,7 @@ try{
  assert.deepEqual(await snapshot(),before,'removal touches no other student, phone, case or attendance table');
  assert.equal((await DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('student_identities','student_identity_reviews')").all()).results.length,0);
  schema=load('db/schema.ts');const route=load('app/api/data/route.ts'),backup=load('app/api/backup/route.ts');
- for(const name of ['student-identities','identity-reviews','identity-import'])for(const method of ['GET','POST'])assert.equal((await load('app/api/'+name+'/route.ts')[method]()).status,410);
+ for(const name of ['student-identities','identity-reviews','identity-import'])assert.ok(!fs.existsSync('app/api/'+name+'/route.ts'),'the retired endpoint '+name+' is gone (the gateway answers 404; it used to answer 410)');
  const exported=await (await backup.GET(new Request('https://local.test/api/backup'))).json();
  assert.ok(!('studentIdentities' in exported)&&!('identityReviews' in exported));
  const oldBackup={...exported,studentIdentities:[{studentId:'fixture-student',identityNumber:'1234567890'}],identityReviews:[{sourceNumber:'1234567890'}]};
