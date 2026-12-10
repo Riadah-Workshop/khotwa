@@ -4,7 +4,10 @@
 //   * the way the app names itself is what the server (sign-in, login stamps) recognises;
 //   * every role the server can sign in has a home in the app, and no Swift file has an unbalanced bracket.
 import assert from 'node:assert/strict';
-import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {generateKeyPairSync, createPrivateKey} from 'node:crypto';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {assertions} from './support/checks.mjs';
 import {channelOf} from '../lib/login-stamps.ts';
@@ -157,5 +160,46 @@ ok(/Xcode_26/.test(testflight) && /Xcode_26/.test(read('.github/workflows/ios.ym
 ok(!/upload-artifact/.test(testflight), 'the key is never stored as an artifact');
 ok(testflight.includes('rm -f "$RUNNER_TEMP/AuthKey.p8"') && /if: always\(\)/.test(testflight), 'the key file is removed even when the run fails');
 ok(read('ios/project.yml').includes('ITSAppUsesNonExemptEncryption: false'), 'the export-compliance answer is in the app (no question at upload)');
+
+
+// ---- 4. The App Store Connect key step takes every common way of pasting the .p8, and never shows the key ----
+ok(testflight.includes('python3 .github/scripts/write-asc-key.py') && existsSync(new URL('../.github/scripts/write-asc-key.py', import.meta.url)), 'the workflow stores the key with the repository script');
+const keyScript = new URL('../.github/scripts/write-asc-key.py', import.meta.url).pathname;
+const probe = spawnSync('python3', ['--version']);
+if (probe.error) console.log('python3 is not installed here; the key-paste checks are skipped');
+else {
+  const dir = mkdtempSync(join(tmpdir(), 'asc-key-'));
+  const {privateKey} = generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
+  const pem = privateKey.export({type: 'pkcs8', format: 'pem'}).toString();
+  const body = pem.split('\n').filter((line) => line && !line.startsWith('-----')).join('');
+  const store = (value) => {
+    const out = join(dir, 'AuthKey.p8');
+    rmSync(out, {force: true});
+    const run = spawnSync('python3', ['-I', keyScript, out], {env: {PATH: process.env.PATH, KEY: value}, encoding: 'utf8'});
+    return {status: run.status, text: run.stdout + run.stderr, file: existsSync(out) ? readFileSync(out, 'utf8') : null, out};
+  };
+  const stored = (value, why) => {
+    const run = store(value);
+    ok(run.status === 0 && run.file !== null, 'key accepted: ' + why);
+    ok(run.file !== null && createPrivateKey(run.file).asymmetricKeyType === 'ec' && run.file.startsWith('-----BEGIN PRIVATE KEY-----\n') && run.file.endsWith('-----END PRIVATE KEY-----\n'), 'key stored as a clean PEM: ' + why);
+    ok(!run.text.includes(body.slice(10, 40)), 'the key text is never printed: ' + why);
+  };
+  stored(pem, 'the .p8 file as it is');
+  stored(pem.trim(), 'without the last line break');
+  stored(pem.replace(/\n/g, '\r\n'), 'with Windows line breaks');
+  stored(pem.replace(/\n/g, ' ').trim(), 'line breaks turned into spaces');
+  stored('"' + pem.trim() + '"', 'wrapped in quotes');
+  stored(Buffer.from(pem).toString('base64'), 'the file in base64');
+  stored(Buffer.from(pem).toString('base64').replace(/(.{60})/g, '$1\n'), 'the file in base64 on several lines');
+  stored(body, 'only the text between the BEGIN and END lines');
+  stored(body.replace(/(.{64})/g, '$1\n'), 'only the key text on several lines');
+  if (process.platform !== 'win32') ok((statSync(store(pem).out).mode & 0o077) === 0, 'the key file is readable by its owner only');
+  for (const [value, why] of [['', 'nothing at all'], ['ABC123DEFG', 'a 10-character Key ID'], ['69a6de70-03db-47e3-e053-5b8c7c11a4d1', 'an Issuer ID'], [body.slice(0, 120), 'a key cut short'], ['AuthKey_ABC123DEFG.p8', 'the file name'], [pem.replace('PRIVATE KEY', 'PUBLIC KEY'), 'a public key']]) {
+    const run = store(value);
+    ok(run.status !== 0 && run.file === null, 'key refused: ' + why);
+    ok(run.text.includes('::error::') && !(value.length > 12 && run.text.includes(value.slice(4, 16))), 'refusal explains itself without showing the value: ' + why);
+  }
+  rmSync(dir, {recursive: true, force: true});
+}
 
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);
