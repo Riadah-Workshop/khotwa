@@ -29,7 +29,6 @@ try {
     {route: 'platform-papers', own: true},
     {route: 'student-movements', own: true},
     {route: 'compatibility', own: true},
-    {route: 'student-evaluation', own: false},
     {route: 'reply-templates', own: false},
   ];
 

@@ -38,7 +38,6 @@ const TABLE_NAME_FOR_SCHOOL = {
   'app/api/fushati/route.ts': "school id comes from the cafeteria row the signed-in user is assigned to, or from the parent's own links",
   'lib/fushati/core.ts': 'school id comes from a cafeteria row or from the parent\'s own verified links',
   'lib/parent-identities.ts': "schools come from the parent's own memberships",
-  'lib/core.ts': 'dead file: nothing imports it (see docs/TESTING.md); delete it and this entry',
 };
 // Routes whose request body or URL may carry a school id.
 const SCHOOL_ID_FROM_REQUEST = {

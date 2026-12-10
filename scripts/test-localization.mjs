@@ -64,12 +64,6 @@ plain=text(ui(Ranking,{data:{...fixture,cases:rankedCases},onProfile:()=>{}}));a
 plain=text(ui(Absences,{data:fixture,onProfile:()=>{},onFollow:()=>{}}));assert.ok(plain.includes('Consecutive absence'));assert.ok(plain.includes('10 or more days')||plain.includes('10 intermittent'));assert.ok(!plain.includes('غياب متصل'));
 console.log('Independent case ranking and consecutive/intermittent absence interfaces render in English with original stored details.');
 
-language='en';const ActivityCenter=load('app/activity-center.tsx').default,Sheet=load('app/activity-report.tsx').ActivityReportSheet;
-plain=text(ui(ActivityCenter,{students:fixture.students,settings:fixture.settings,onPrepare:()=>{}}));assert.ok(plain.includes('Activities and achievement reports'));
-const reportTrip={id:'trip-test',title:'رحلة تجريبية',eventDate:'2026-10-27',actualDate:'2026-10-27',goal:'هدف أصلي',results:'نتيجة أصلية',executionStatus:'planning',supervisor:'المعلم الأصلي',destination:'المكان الأصلي',meetingTime:'08:00',returnTime:'12:00'};const roster=[{id:'p1',name:'المشارك الفعلي',grade:'السادس',classroom:'أ',response:'pending',participation:'attended'},{id:'p2',name:'موافقة دون مشاركة',response:'approved',participation:'absent'}];
-plain=text(ui(Sheet,{trip:reportTrip,participants:roster,evidence:[],settings:fixture.settings}));assert.ok(plain.includes('Draft activity report'));assert.ok(plain.includes('المشارك الفعلي'));assert.ok(!plain.includes('موافقة دون مشاركة'));assert.ok(plain.includes('هدف أصلي'));assert.ok(plain.includes('نتيجة أصلية'));assert.ok(!plain.includes('Completed activity report'));
-console.log('Activity draft report preserves names/goals/outcomes, lists only actual participants and keeps parent consent independent.');
-
 language='en';tab='services';plain=text(ui(Dashboard));assert.ok(plain.includes('Trips and activities'));tab='incidents';plain=text(ui(Dashboard));assert.ok(plain.includes('Incident and first aid register'));assert.ok(plain.includes('Record an incident'));
 const nav=load('lib/navigation.ts');assert.equal(nav.workspaceGroup('activities').id,'activities');assert.equal(nav.workspaceGroup('trip-consents').id,'activities');assert.equal(nav.workspaceGroup('messages').id,'communication');
 console.log('Trips and activities have an independent main section and bus icon; consents and activity reports remain together.');

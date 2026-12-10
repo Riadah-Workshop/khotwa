@@ -1,7 +1,9 @@
 # Duplicate code and duplicate features: audit (2026-12-10)
 
-**Nothing was deleted by this change.** This is the list the owner asked for («list all duplicate functions and what does the same
-job, so we can remove them»). Every item has an ID; reply with the IDs to remove and each group becomes its own small pull request.
+This is the list the owner asked for («list all duplicate functions and what does the same job, so we can remove them»). Every item has
+an ID; reply with the IDs to remove and each group becomes its own small pull request.
+
+**Status (2026-12-10):** group **A (A1–A9) was removed** in its own pull request (H-5); see «A. Removed» below. B, C and D are still open.
 
 ## How it was measured (so the numbers can be repeated)
 
@@ -18,7 +20,25 @@ Confidence: **A** = nothing imports or calls it (a tool proved it); **B** = the 
 
 ---
 
-## A. Safe to delete: nothing uses it (about 7,900 lines)
+## A. Safe to delete: nothing uses it (about 7,900 lines): **REMOVED on 2026-12-10 (H-5)**
+
+What the removal changed besides the files themselves (all of it follows from the deleted files):
+
+* **Tests that named a removed file or route** were updated, none was weakened: `test-role-matrix` (4 routes less in the access policy),
+  `test-cross-school-routes` (one data route less), `test-action-menu` (one screen less in the list), `test-tenancy-source-scan`
+  (the reviewed exception for `lib/core.ts` is gone, as its own message asked), `test-identity-removal` (the three retired identity
+  endpoints are now checked as *gone* instead of as «410»; the gateway answers 404), `test-localization` (the English check of the
+  removed «activities» screen; the test was already on the known-failing list, its note now says line 67 instead of 73).
+* **`scripts/ratchet-baseline.json`**: the entries of the deleted files were removed.
+* **`eslint.config.mjs`**: the block that relaxed the rules for the vendored kit was removed. `components.json` (the kit's CLI settings) was removed too.
+* **`package.json` and `pnpm-lock.yaml`**: the 14 listed dependencies plus five more that nothing imports (`@shadcn/react`, `next-themes`,
+  `@hookform/resolvers`, `date-fns`, `tw-animate-css`) left; the lockfile change is deletion only (2,347 lines out, none in).
+* **Left on purpose** (not part of A):
+  * the `.evaluation-*` rules in `app/globals.css` and the `.activity-report-*` / `.activity-print-*` rules in `app/school-work.css`: they
+    style the removed screens, but they sit inside very long minified lines, so they are better removed in a separate CSS clean-up
+    (`.activity-editor-fields` next to them is still used by three other screens);
+  * the database rows the evaluation screen stored under the key `student_affairs_evaluation_v1` (a code clean-up never deletes data);
+  * the historical lists at the repository root (`ORIGINAL-SOURCE-MANIFEST.json`, `*CHANGED-FILES.txt`): they are group D.
 
 | ID | What | Why it is a duplicate / dead | Lines | Needs |
 |---|---|---|---|---|

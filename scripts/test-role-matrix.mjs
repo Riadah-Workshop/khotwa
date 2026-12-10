@@ -42,7 +42,7 @@ const STAFF = ['admin', 'adminInSchool', 'deputy', 'deputyDefault'];
 
 // ---- the access policy: route -> roles the gateway lets through -------------------------------------
 const POLICY = {};
-for (const route of ['backup', 'compatibility', 'data', 'evidence-file', 'identity-import', 'identity-reviews', 'initial-import', 'parents', 'parents/service', 'platform-papers', 'recovery-export', 'reply-templates', 'school-work', 'siblings', 'student-care', 'student-care/import', 'student-import', 'student-evaluation', 'student-file-cards', 'student-identities', 'student-movements']) {
+for (const route of ['backup', 'compatibility', 'data', 'evidence-file', 'initial-import', 'parents', 'parents/service', 'platform-papers', 'recovery-export', 'reply-templates', 'school-work', 'siblings', 'student-care', 'student-care/import', 'student-import', 'student-file-cards', 'student-movements']) {
   POLICY[`/api/${route}`] = STAFF; // school data: the Student Affairs Agent and the administrator only
 }
 // Legacy external services are wired to the default school only.
