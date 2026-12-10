@@ -5,8 +5,7 @@ export const SERVICE_CATALOG=[
  {id:'compatibility',label:'اختبارات توافق خطوة',keywords:'iPhone Safari iOS Apple اختبار توافق مخاطر طباعة'},
  {id:'platform-papers',label:'متابعة أوراق عدم التفاعل بالمنصة',keywords:'منصة أوراق توقيع موقعة أعيدت لم تعد متابعة'},
  {id:'incidents',label:'سجل الوقائع والإسعافات',keywords:'سقوط إصابة حادث إسعاف هلال أحمر مستشفى محضر واقعة incident injury first aid'},
- {id:'activities',label:'الأنشطة وتقارير الإنجاز',keywords:'نشاط مشروع رحلة مشاركة تنفيذ إنجاز تقرير شواهد صور activities projects trips achievement report'},
- {id:'trip-consents',label:'موافقات الرحلات والأنشطة',keywords:'موافقات رحلة نشاط ولي أمر طباعة موافق غير موافق whatsapp trip consent permission print'},
+ {id:'activities',label:'موافقات الرحلات والأنشطة',keywords:'الأنشطة وتقارير الإنجاز موافقات أولياء الأمور موافقات رحلة نشاط ولي أمر طباعة موافق غير موافق whatsapp trip consent permission print مشروع مشاركة تنفيذ إنجاز تقرير شواهد صور activities projects trips achievement report'},
  {id:'evidence',label:'ملف الشواهد',keywords:'شواهد مرفقات مستندات صور تقارير ملف إنجاز evidence portfolio attachments documents'},
  {id:'home',label:'الرئيسية',keywords:'ملخص مؤشرات اليوم'},
  {id:'desk',label:'مساعد الوكيل',keywords:'تنبيهات مهام متابعة لم تعالج معلق'},
@@ -39,12 +38,14 @@ export type ServiceId=typeof SERVICE_CATALOG[number]['id'];
 export type TextSize='normal'|'medium'|'large';
 export type WorkspacePreferences={favorites:ServiceId[];recent:ServiceId[];textSize:TextSize};
 export const DEFAULT_PREFERENCES:WorkspacePreferences={favorites:['search','attendance','case','messages'],recent:[],textSize:'medium'};
+/** Ids that used to be a service of their own and were merged into another one; saved favourites and recent pages still carry them. */
+export const LEGACY_SERVICE_IDS:Record<string,string>={'trip-consents':'activities'};
 export function serviceById(id:string){return SERVICE_CATALOG.find(item=>item.id===id);}
 export function normalizeServiceSearch(text:string){return text.normalize('NFKC').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\u064B-\u065F\u0670\u0640]/g,'').toLowerCase().trim();}
 export function searchServices(query:string,language:'ar'|'en'='ar'){const words=normalizeServiceSearch(query).split(/\s+/).filter(Boolean);return SERVICE_CATALOG.filter(item=>{const group=WORKSPACE_GROUPS.find(g=>(g.pages as readonly string[]).includes(item.id));const text=normalizeServiceSearch(item.label+' '+item.keywords+' '+(group?.label||'')+' '+(UI_EN[item.label]||'')+' '+(UI_EN[group?.label||'']||'')+' '+(SERVICE_EN_KEYWORDS[item.id]||''));return words.every(word=>text.includes(word));});}
 export function parsePreferences(raw:string|null):WorkspacePreferences{
  if(!raw)return {...DEFAULT_PREFERENCES,favorites:[...DEFAULT_PREFERENCES.favorites],recent:[]};
- try{const data=JSON.parse(raw);const clean=(v:unknown,max:number)=>Array.isArray(v)?[...new Set(v.filter((x):x is ServiceId=>typeof x==='string'&&!!serviceById(x)))].slice(0,max):[];return {favorites:Array.isArray(data.favorites)?clean(data.favorites,4):[...DEFAULT_PREFERENCES.favorites],recent:clean(data.recent,3),textSize:['normal','medium','large'].includes(data.textSize)?data.textSize:'medium'};}catch{return parsePreferences(null);}
+ try{const data=JSON.parse(raw);const clean=(v:unknown,max:number)=>Array.isArray(v)?[...new Set(v.map(x=>typeof x==='string'?LEGACY_SERVICE_IDS[x]??x:x).filter((x):x is ServiceId=>typeof x==='string'&&!!serviceById(x)))].slice(0,max):[];return {favorites:Array.isArray(data.favorites)?clean(data.favorites,4):[...DEFAULT_PREFERENCES.favorites],recent:clean(data.recent,3),textSize:['normal','medium','large'].includes(data.textSize)?data.textSize:'medium'};}catch{return parsePreferences(null);}
 }
 export function recentWithVisit(recent:ServiceId[],page:string):ServiceId[]{return serviceById(page)?[page as ServiceId,...recent.filter(id=>id!==page)].slice(0,3):recent;}
 
