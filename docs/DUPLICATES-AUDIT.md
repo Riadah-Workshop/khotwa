@@ -3,7 +3,7 @@
 This is the list the owner asked for («list all duplicate functions and what does the same job, so we can remove them»). Every item has
 an ID; reply with the IDs to remove and each group becomes its own small pull request.
 
-**Status (2026-12-10):** group **A (A1–A9) was removed** (H-5, PR #54), group **D was moved to `docs/archive/`** (H-6) and group **B was merged where the copies were provably the same** (H-7; the table «What H-7 did» after B lists each item: done, partly done, or left and why). In group C, **C11 was removed** (H-8); the rest of C needs the owner's choice, with a recommendation for each in «What H-8 did with group C».
+**Status (2026-12-10):** group **A (A1–A9) was removed** (H-5, PR #54), group **D was moved to `docs/archive/`** (H-6) and group **B was merged where the copies were provably the same** (H-7; the table «What H-7 did» after B lists each item: done, partly done, or left and why). In group C, **C11 was removed** (H-8) and **C1 merged** (H-9); the rest of C needs the owner's choice, with a recommendation for each in «What H-8 did with group C».
 
 ## How it was measured (so the numbers can be repeated)
 
@@ -100,13 +100,13 @@ Behaviour is unchanged except the one line noted under B3.
 
 **A finding while merging B1 (not changed):** `app/manager/school-manager-dashboard.tsx` takes «today» from the UTC date, while every other
 screen uses the Riyadh date; between 00:00 and 03:00 in Riyadh the manager's dashboard may show yesterday. It is a one-line fix with `riyadhToday()` from
-`lib/dates.ts`, left for the owner to decide because it changes what the manager sees.
+`lib/dates.ts`, left for the owner to decide because it changes what the manager sees. **Fixed in H-9** (the dashboard and its default 30-day range now start on the Riyadh day).
 
 ## C. Two things do one job (your decision which to keep)
 
 | ID | Overlap | Evidence | Suggestion |
 |---|---|---|---|
-| C1 | **«موافقات أولياء الأمور» (`activities`) and «موافقات الرحلات والأنشطة» (`trip-consents`)** | both entries render the same `TripConsents` component; the group map folds one into the other | keep one name; the other stays only as a saved link |
+| C1 | **«موافقات أولياء الأمور» (`activities`) and «موافقات الرحلات والأنشطة» (`trip-consents`)** — **MERGED in H-9** | both entries rendered the same `TripConsents` component | one entry named «موافقات الرحلات والأنشطة» (`activities`); `#trip-consents` links, saved favourites and the old search words still lead to it |
 | C2 | **«البحث عن طالب» (`search`) and «دليل الطلاب» (`students`)** | one table component, two names (H-3 made the search start empty; the directory lists everyone) | keep both on purpose, or merge the directory into the search with a «list everyone» button |
 | C3 | **«متكررو الغياب» (`repeated-absence`) and «متكررو الحالات» (`repeated`)** | two repeat lists with their own libs (`repeated-absence`, `repeated-cases`, `repeated-notification`) | one page with a switch |
 | C4 | **Attendance and absence reports in three places**: «التقارير» (sections attendance / absence / absence-students / leave / visitors / messages), «تقارير الحضور والغياب» (period reports) and the lists inside the attendance page | same counts, three screens | keep «تقارير الحضور والغياب» for attendance and leave only the case, visitor and message sections in «التقارير» |
@@ -128,7 +128,7 @@ screen uses the Riyadh date; between 00:00 and 03:00 in Riyadh the manager's das
 
 | ID | Recommendation | Size | What the owner decides |
 |---|---|---|---|
-| C1 | Keep «موافقات الرحلات والأنشطة» as the one name (it says what the screen does); the old name stays only as a saved link | small | which name |
+| C1 | **Done in H-9:** «موافقات الرحلات والأنشطة» is the one name; the old id stays only as a saved link (`#trip-consents`), a saved favourite and search words | – | – |
 | C2 | Keep both: H-3 made them different on purpose (the search starts empty, the directory lists everyone) | none | nothing, unless the directory should start empty too |
 | C3 | One page «متكررو الحالات» with a switch for absence; the three libs are not compared line by line, so keep them until that is done | medium | whether the absence list may lose its own menu entry |
 | C4 | Keep «التقارير» as the home of every report and turn the other two entries into links to its sections | large | which entries to drop |
@@ -167,7 +167,7 @@ Suggestion: move D1–D6 to `docs/archive/` (one move, no loss) and keep one `RE
 2. **A6, A9, D1–D6**.
 3. ~~**B1, B2, B4, B6** (pure helpers, easy to test), then **B3, B5, B7–B9**.~~ Done in H-7 where the copies were the same (see above).
 4. **B10, B13, B14** (touch screens or security-sensitive routes; each needs its own check) are still open; B7 and B9 only if a test loader is changed too.
-5. **C1–C10** one at a time, after the owner chooses (C11 is done).
+5. **C2–C10** one at a time, after the owner chooses (C1 and C11 are done).
 
 ## Assumptions
 
