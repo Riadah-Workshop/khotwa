@@ -12,3 +12,4 @@
   .app-shell .finder-clear{grid-column:1/-1}
   .app-shell .finder-hint{padding:26px 14px}
 }
+.app-shell .finder-hint .finder-archived{display:flex;align-items:center;justify-content:center;gap:8px;min-block-size:44px;margin-block-start:6px;font-size:calc(14px * var(--workspace-font-scale,1));color:#3a5a4d;cursor:pointer}

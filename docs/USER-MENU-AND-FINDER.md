@@ -41,10 +41,10 @@ Other drop-downs (reports, filters, forms) are unchanged.
 * A grade alone lists nobody (the class is asked for next) but still narrows a typed word.
 * A pick that no longer exists (class emptied, student archived) counts as no pick, so a stale pick can never list everybody.
 * «إظهار المؤرشفين» works as before. A school with no students still sees «أضف أول طالب».
-* **Not changed:** «دليل الطلاب» (the directory used for import, edit and archive) still lists everyone.
+* **«دليل الطلاب» starts empty too (H-10, on the owner's answer).** The directory (import, export, add, edit, archive, file cards, roster sync) uses the same grade → class → typed word rule and the same two pickers and hint. Its buttons are unchanged. Because restoring an archived student is a main job of the directory, «إظهار المؤرشفين» is also offered inside the starting hint (on the search page it appears with the list, as before). A typed text is still matched as one piece over name, grade, class, guardian and mobile; it now uses the finder's normalisation (Arabic and English digits, alef forms, hidden characters), the same as the search page, so some searches that missed before now match.
 
 ## Assumptions
 
 * The screenshot that came with the request showed the pages-of-an-area drop-down; «near each other» was read as: those pages side by side.
-* «Find a student» means the page «البحث عن طالب»; the directory was left alone because it is a management list.
+* «Find a student» means the page «البحث عن طالب»; the directory was left alone at first because it is a management list, and was made to start empty in H-10 when the owner asked for it.
 * English strings are in `lib/ui-translations.ts`; the tour steps «صفحات القسم» and «اللغة وقائمة حسابك» were rewritten for the new layout.
