@@ -9,6 +9,7 @@ import {requestApi} from '../../lib/client-api';
 import {ANNOUNCEMENT_CATEGORIES, AUDIENCE_ROLES, LIMITS, ROLE_LABELS, saudiDay} from '../../lib/notifications';
 import {CategoryPicker, PriorityToggle, TextFields} from './compose-fields';
 import {CATEGORY_TONE, categoryLabel, formatWhen} from './inbox-ui';
+import {useSentActions} from './use-sent-actions';
 import type {Language} from './inbox-ui';
 
 export type AnnouncementSchool = {id: string; name: string; active?: boolean};
@@ -36,7 +37,6 @@ export default function AnnouncementComposer({schools, language = 'ar'}: {school
   const [error, setError] = useState('');
   const [done, setDone] = useState<Reach | null>(null);
   const [history, setHistory] = useState<Sent[] | null>(null);
-  const [opened, setOpened] = useState<{id: string; body: string} | null>(null);
 
   const chosenSchools = allSchools ? [] : schoolIds;
   const schoolMissing = !allSchools && schoolIds.length === 0;
@@ -87,23 +87,7 @@ export default function AnnouncementComposer({schools, language = 'ar'}: {school
     }
   }
 
-  async function withdraw(id: string) {
-    setError('');
-    try {
-      await requestApi('/api/inbox', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op: 'withdraw', data: {id}})});
-      void loadHistory();
-    } catch (problem) {
-      setError(problem instanceof Error && problem.message ? problem.message : t('تعذر السحب', 'Could not withdraw'));
-    }
-  }
-
-  async function toggle(id: string) {
-    if (opened?.id === id) { setOpened(null); return; }
-    try {
-      const answer = await requestApi(`/api/inbox?id=${encodeURIComponent(id)}`);
-      setOpened({id, body: String(answer.item?.body ?? '')});
-    } catch { setOpened(null); }
-  }
+  const {opened, withdraw, toggle} = useSentActions({t, setError, reload: loadHistory});
 
   const roleName = (id: string) => ROLE_LABELS[id]?.[language] ?? id;
   const today = saudiDay();
