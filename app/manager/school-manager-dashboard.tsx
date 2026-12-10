@@ -10,13 +10,15 @@ import {useInboxCount} from '../inbox/use-inbox-count';
 import {attendanceName, attendanceTone, buildReportCsv, formatMoney, monthLabel, rankedBars, reportFileName, sumValues, trendColumns} from './manager-logic';
 import type {ManagerReport, Slice} from './manager-logic';
 import {downloadText} from '../../lib/download';
+import {addDays, riyadhToday} from '../../lib/dates';
 
 type Section = 'overview' | 'trends' | 'cafeteria';
 type CafeteriaSummary = {name: string; purchases: number; sales_minor: number};
 type LoadState = {key: string; data: ManagerReport | null; error: string};
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+// The school day is the Riyadh day: between 00:00 and 03:00 in Riyadh the UTC date is still yesterday.
+const today = () => riyadhToday();
+const daysAgo = (n: number) => addDays(riyadhToday(), -n);
 
 function RankedBars({items, en}: {items: Slice[]; en: boolean}) {
   const rows = rankedBars(items);
