@@ -1,4 +1,6 @@
 import {blocksHonor} from './honor-candidates';
+import {searchKey} from './arabic-text';
+import {csvQuote} from './download';
 export type RepeatedCase={id:string;studentId:string;type:string;occurredAt:string;deletedAt?:string;extra?:string;details?:string;action?:string};
 export type RepeatedStudent={id:string;name:string;grade:string;classroom:string;active:number;phone?:string;notes?:string};
 export function repetitionCategory(c:RepeatedCase){
@@ -39,13 +41,13 @@ export function rankingCaseType(c:RepeatedCase):string|null{
  return CASE_RANKINGS.some(r=>r.type===c.type)?c.type:null;
 }
 export function studentsByCaseType<T extends RepeatedStudent>(students:T[],cases:RepeatedCase[],type:CaseRankingType,filters:{grade?:string;classroom?:string;query?:string;from?:string;to?:string;threshold?:number}={}){
- const normalize=(value:string)=>value.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[\u064b-\u065f]/g,'').toLowerCase();
+ const normalize=searchKey;
  const byStudent=new Map<string,RepeatedCase[]>(),seen=new Set<string>();
  for(const c of cases){if(seen.has(c.id)||rankingCaseType(c)!==type)continue;seen.add(c.id);const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(c.occurredAt));if((filters.from&&date<filters.from)||(filters.to&&date>filters.to))continue;const records=byStudent.get(c.studentId)||[];records.push(c);byStudent.set(c.studentId,records);}
  const threshold=Math.max(1,filters.threshold||1);
  return students.filter(s=>s.active&&(!filters.grade||s.grade===filters.grade)&&(!filters.classroom||s.classroom===filters.classroom)&&normalize(s.name).includes(normalize(filters.query||''))).map(s=>{const records=[...(byStudent.get(s.id)||[])].sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt));return {...s,records,count:records.length,lastCase:records[0]?.occurredAt||'',repeatedTypes:[{type,count:records.length}]};}).filter(s=>s.count>=threshold).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'ar')||a.id.localeCompare(b.id));
 }
 export function caseRankingCsv(rows:{name:string;grade:string;classroom:string;count:number;lastCase:string}[],type:string,from='',to=''){
- const cell=(v:unknown)=>{const s=String(v??'');return '"'+(/^[=+@\-\t\r]/.test(s)?"'":'')+s.replace(/"/g,'""')+'"';};
+ const cell=(v:unknown)=>csvQuote(String(v??''));
  return '\uFEFF'+[['الترتيب','اسم الطالب','الصف','الفصل','نوع الحالة','عدد الحالات من هذا النوع','آخر حالة من هذا النوع','من تاريخ','إلى تاريخ'],...rows.map((s,i)=>[i+1,s.name,s.grade,s.classroom,type,s.count,s.lastCase,from,to])].map(r=>r.map(cell).join(',')).join('\r\n');
 }

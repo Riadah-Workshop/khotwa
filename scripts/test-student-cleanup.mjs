@@ -4,6 +4,7 @@
 //   3. The route, through the real gateway on a real database: find, preview, delete, undo, the refusals, one school never
 //      touching another, and who-added-it recorded by the import and by adding a student by hand
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -17,7 +18,7 @@ import {
 let checks = 0;
 // Two checks below break things on purpose; the route logs each failure it survives, which is noise here.
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; });
+const check = runner(() => { checks += 1; });
 
 // ---- 1. The rules ---------------------------------------------------------------------------------------------------------------------------
 

@@ -6,13 +6,13 @@ import SchoolIdentity from './school-identity';
 import {absencePatterns,sortAbsencePatterns,type AbsenceRecord} from '../lib/repeated-absence';
 import type {AttendanceRecord,AttendanceRound} from './attendance-panel';
 import {Download,Printer} from 'lucide-react';
+import {csvQuote,downloadText} from '../lib/download';
 
 type Student={id:string;name:string;grade:string;classroom:string;phone:string;active:number};
-function csvCell(value:string){return '"'+(/^[=+@\-\t\r]/.test(value)?"'":'')+value.replace(/"/g,'""')+'"';}
 function exportCsv(rows:ReturnType<typeof absencePatterns<Student>>,language:'ar'|'en'){
  const header=language==='en'?['Student','Grade','Class','Absence days','Longest consecutive school days','Pattern','Absence dates']:['اسم الطالب','الصف','الفصل','عدد أيام الغياب','أطول غياب متتابع (أيام دراسية)','نمط الغياب','تواريخ الغياب'];
  const data=rows.map(row=>{const longest=row.longest;const pattern=row.total===1?'يوم واحد':longest===row.total?'متتابع':longest>1?'متتابع ومتفرق':'متفرق';return [row.name,row.grade,row.classroom,String(row.total),String(longest),pattern,row.dates.join('، ')];});
- const url=URL.createObjectURL(new Blob(['\uFEFF'+[header,...data].map(line=>line.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='student-absence-summary.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ downloadText('student-absence-summary.csv','\uFEFF'+[header,...data].map(line=>line.map(csvQuote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 export default function AbsenceStudentReport({students,attendance,rounds,school,deputy}:{students:Student[];attendance:AttendanceRecord[];rounds:AttendanceRound[];school:string;deputy:string}){
  const {ui,language}=useLocale();

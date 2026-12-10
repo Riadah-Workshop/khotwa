@@ -1,7 +1,6 @@
 /** Password hashing shared by main-admin managed deputy and parent identities. */
+import {base64Url as b64,fromBase64Url as fromB64} from './crypto-utils.ts';
 const enc=new TextEncoder();
-const b64=(bytes:Uint8Array)=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');};
-const fromB64=(s:string)=>{try{if(!/^[A-Za-z0-9_-]+$/.test(s))return null;const v=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));return Uint8Array.from(v,c=>c.charCodeAt(0));}catch{return null;}};
 export async function verifyPassword(password:string,record:string):Promise<boolean>{
  if(password.length>1024||!record)return false;
  const parts=record.split('$');if(parts.length!==4||parts[0]!=='pbkdf2-sha256')return false;

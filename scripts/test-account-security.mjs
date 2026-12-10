@@ -8,6 +8,7 @@
 //   - asking again replaces the older link; requests are limited per e-mail and per network source; unusable accounts get no mail
 //   - a cross-site POST is refused; the first-password page applies the same rule
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import crypto from 'node:crypto';
 import {createHarness, ORIGIN, PASSWORD} from './support/school-harness.mjs';
 import {PASSWORD_SCRIPT, PASSWORD_SCRIPT_CSP_HASH, authHeaders} from '../lib/auth-pages.ts';
@@ -15,8 +16,7 @@ import {checkPassword, PASSWORD_MAX, PASSWORD_MIN} from '../lib/password-policy.
 import {RESET_LIFETIME_MS, RESET_PER_EMAIL, RESET_PER_SOURCE} from '../lib/password-reset.ts';
 
 let checks = 0;
-const ok = (value, message) => { assert.ok(value, message); checks++; };
-const eq = (actual, expected, message) => { assert.equal(actual, expected, message); checks++; };
+const {ok, eq} = assertions(() => { checks++; });
 
 // ---- the policy on its own ---------------------------------------------------------------------------------------------------
 const bad = (password, problem, context) => { const c = checkPassword(password, context); ok(!c.ok && c.problems.includes(problem), `${JSON.stringify(password)} refused as ${problem} (got ${c.problems})`); eq(c.score, 0, 'a refused password scores 0'); };

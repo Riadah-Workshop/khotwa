@@ -4,6 +4,7 @@ import {Check, Clock, FileSpreadsheet, RefreshCw, RotateCcw, Search, Trash2, Tri
 import '../ui/kx.css';
 import './student-cleanup.css';
 import {Badge, Card, Empty, Notice, TypeToConfirm} from '../ui/kx';
+import {flipId, isSelected, withIds} from '../../lib/id-selection';
 
 // Deleting students from the administrator console (docs/STUDENT-DELETE.md). The screen only says what was picked; the server finds
 // the students again, decides what may be deleted and keeps a 30-day copy so a deletion can be undone.
@@ -111,16 +112,16 @@ function SchoolCleanup({language, schools, schoolId, onSchool, legacy, onOpenCaf
   const selection = useMemo(() => (allMatching ? {filter: payload(applied), exclude: [...excluded]} : {ids: [...picked]}), [allMatching, applied, excluded, picked]);
   const selectedCount = allMatching ? Math.max(0, (found?.total ?? 0) - excluded.size) : picked.size;
   const rows = found?.rows ?? [];
-  const isOn = (id: string) => (allMatching ? !excluded.has(id) : picked.has(id));
+  const isOn = (id: string) => isSelected(id, allMatching, picked, excluded);
   function toggle(id: string) {
     setPreview(null);
-    const flip = (set: Set<string>) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; };
+    const flip = (set: Set<string>) => flipId(set, id);
     if (allMatching) setExcluded(flip); else setPicked(flip);
   }
   function togglePage() {
     setPreview(null);
     const everyOn = rows.length > 0 && rows.every((row) => isOn(row.id));
-    const apply = (set: Set<string>, wantIn: boolean) => { const next = new Set(set); for (const row of rows) { if (wantIn) next.add(row.id); else next.delete(row.id); } return next; };
+    const apply = (set: Set<string>, wantIn: boolean) => withIds(set, rows.map((row) => row.id), wantIn);
     if (allMatching) setExcluded((set) => apply(set, everyOn)); else setPicked((set) => apply(set, !everyOn));
   }
 

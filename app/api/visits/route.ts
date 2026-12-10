@@ -4,6 +4,7 @@ import {getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {registrarDisplay, registrarName} from '../../../lib/registrar-name';
 import {LIMITS, STATUS_LABELS, canMove, isDay, isStatus, newPortalToken, paragraph, parseVisit, portalPath, PROBLEM_TEXT, saudiDayEnd, saudiDayStart, visitView} from '../../../lib/visits';
+import {jsonNoSniff as json, errorResponder} from '../../../lib/api-response';
 
 // The Visitors screen of Student Affairs, for the school's own visitor portal (rules in lib/visits.ts, public side in
 // app/api/visit/route.ts). The school always comes from the signed session, never from the request.
@@ -17,8 +18,7 @@ import {LIMITS, STATUS_LABELS, canMove, isDay, isStatus, newPortalToken, paragra
 //   POST portal-enable / portal-rotate / portal-disable   the public QR link
 export const dynamic = 'force-dynamic';
 
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}});
-const fail = (message: string, status: number) => json({error: message}, status);
+const fail = errorResponder(json);
 const E = env as unknown as {DB: D1Database; KHOTWA_PUBLIC_ORIGINS?: string; KHOTWA_APP_URL?: string};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLUMNS = 'id,name,phone,reason,target,has_child,child_name,child_class,details,status,created_at,entered_at,meeting_at,left_at,notes,student_id,revision,source';

@@ -8,13 +8,13 @@ import {matchesQuery} from '../../../../lib/student-cleanup';
 import {
   FUSHATI_LIMITS, REQUEST_ID, STEPS, confirmMatches, countStep, deleteStep, filesStep, moneySql, type Kind,
 } from '../../../../lib/fushati-cleanup';
+import {jsonPrivate as json, errorResponder} from '../../../../lib/api-response';
 
 // Deleting cafeteria (Fushati) data, for the system administrator only (docs/FUSHATI-DELETE.md). Operations: overview, list, preview, delete.
 // The cafeteria's own screens refuse to delete anything that has money records; this is the one place that does, after a preview that
 // says what the money is, and a typed confirmation. Everything is decided here: the screen only says what the administrator picked.
 export const dynamic = 'force-dynamic';
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'private, no-store'}});
-const fail = (error: string, status: number) => json({error}, status);
+const fail = errorResponder(json);
 
 const id = z.string().regex(REQUEST_ID);
 const envelope = z.object({op: z.enum(['overview', 'list', 'preview', 'delete'])}).passthrough();

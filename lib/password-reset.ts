@@ -11,6 +11,7 @@
  */
 import {hashPassword} from './account-security.ts';
 import {sendHostingerSmtp} from './hostinger-smtp.ts';
+import {hex} from './crypto-utils.ts';
 import {invitationOrigin,safeHtml,tokenHash,type InviteEnv} from './deputy-invites.ts';
 import {checkPassword,firstPasswordProblem} from './password-policy.ts';
 
@@ -18,7 +19,6 @@ export const RESET_LIFETIME_MS=30*60_000;
 export const RESET_WINDOW_MS=60*60_000;
 export const RESET_PER_EMAIL=3;
 export const RESET_PER_SOURCE=20;
-const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 export type ResetMail={to:string;subject:string;html:string;text:string};
 export type ResetMailer=(env:InviteEnv,mail:ResetMail)=>Promise<void>;
 export type ResetAccount={id:string;full_name:string;email:string;school_name:string};

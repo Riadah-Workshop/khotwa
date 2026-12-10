@@ -3,13 +3,13 @@ import {getChatGPTUser, getKhotwaAccess} from '../../../chatgpt-auth';
 import {recordDevice, recordIssue} from '../../../../lib/app-diagnostics';
 import {describeAgent, MAX_REPORT_BYTES, normalizeDevice, normalizeIssue} from '../../../../lib/app-report';
 import {channelOf} from '../../../../lib/login-stamps';
+import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic = 'force-dynamic';
 
 // The website and the apps tell the server what went wrong with them ({issue}) and whether the phone allows what the
 // account needs ({device}). Any signed-in role may send it (the gateway lets it through even for the read-only manager);
 // only the system administrator can read it back (/api/admin/diagnostics). Reports are small, cleaned (lib/app-report.ts)
 // and counted, and a failed write is silent: this must never make the app worse.
-const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
 
 export async function POST(req: Request) {
   const [access, user] = await Promise.all([getKhotwaAccess(), getChatGPTUser()]);

@@ -1,8 +1,8 @@
 import {env} from 'cloudflare:workers';
 import {getKhotwaAccess} from '../../../chatgpt-auth';
 import {SCHOOL_TABLES,tableName} from '../../../../lib/school-tenancy';
+import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function GET(req:Request){
  if((await getKhotwaAccess())?.role!=='main_admin')return json({error:'Admin only'},403);
  const params=new URL(req.url).searchParams,schoolId=params.get('schoolId')||'',name=params.get('table')||'',search=(params.get('q')||'').trim(),page=Number(params.get('page')||'0');

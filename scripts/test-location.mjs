@@ -2,6 +2,7 @@
 // Pure functions: no database. The server and the agent's phone both use these, so the thresholds are pinned here.
 // Run: node --experimental-strip-types scripts/test-location.mjs
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import {
   CLOCK_SKEW_MS, DEFAULT_CENTER, DEPARTURE_MARGIN_M, LATE_REPORT_MAX_MS, MAX_USABLE_ACCURACY_M, OUTSIDE_FIXES_TO_LEAVE, STAY_MAX_MS,
   allowance, decideFix, distanceMeters, durationMinutes, eventTime, fitBounds, hasLeftSpot, isAtSpot, isLatLng, isLatitude, isLongitude,
@@ -14,8 +15,7 @@ const jeddah = {lat: 21.4858, lng: 39.1925};
 /** A point this many metres north of `from`. */
 const north = (from, metres) => ({lat: from.lat + metres / 111195, lng: from.lng});
 let checks = 0;
-const ok = (condition, message) => { assert.ok(condition, message); checks++; };
-const eq = (actual, expected, message) => { assert.equal(actual, expected, message); checks++; };
+const {ok, eq} = assertions(() => { checks++; });
 
 // ---- distances -------------------------------------------------------------------------------------------------
 ok(Math.abs(distanceMeters({lat: 0, lng: 0}, {lat: 1, lng: 0}) - 111195) < 200, 'one degree of latitude is about 111 km');

@@ -5,8 +5,8 @@ import {env} from 'cloudflare:workers';
 import {z} from 'zod';
 import {getChatGPTUser} from '../../chatgpt-auth';
 import {REPLY_PREFIX,replyTemplateSchema} from '../../../lib/reply-templates';
+import {jsonNoSniff as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 async function list(){const r=await getTenantDb().prepare('SELECT id,value FROM settings WHERE substr(id,1,?)=? ORDER BY id').bind(REPLY_PREFIX.length,REPLY_PREFIX).all<{id:string;value:string}>();return r.results.flatMap(r=>{try{const v=replyTemplateSchema.parse(JSON.parse(r.value));return REPLY_PREFIX+v.id===r.id?[v]:[];}catch{return[];}}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
 export async function GET(){if(!await getChatGPTUser())return json({error:'يرجى تسجيل الدخول'},401);try{return json({templates:await list()});}catch{return json({error:'تعذر تحميل الردود المحفوظة'},500);}}
 export async function POST(req:Request){const denied=await denyReadOnlyWrite();if(denied)return denied;if(!await getChatGPTUser())return json({error:'يرجى تسجيل الدخول'},401);try{

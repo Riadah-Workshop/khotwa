@@ -19,6 +19,8 @@ import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
 import type {SchoolRole} from './school-tenancy';
+import {escapeHtml} from './html-escape.ts';
+import {base64Url as encoded,fromBase64Url as decoded} from './crypto-utils.ts';
 
 type AuthEnv={
  DB?:D1Database;
@@ -35,8 +37,6 @@ const SESSION_SECONDS=12*60*60;
 const AUTH_AUDIT_REVISION='khotwa-shared-parents-20261122-v2';
 const encoder=new TextEncoder();
 const htmlHeaders=authHeaders;
-const encoded=(bytes:Uint8Array)=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');};
-const decoded=(value:string):Uint8Array|null=>{try{if(!/^[A-Za-z0-9_-]+$/.test(value))return null;const s=atob(value.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-value.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0));}catch{return null;}};
 async function hmacKey(secret:string){return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);}
 async function signToken(secret:string,claim:Omit<SessionClaims,'exp'>):Promise<string>{
  const payload=encoded(encoder.encode(JSON.stringify({...claim,exp:Math.floor(Date.now()/1000)+SESSION_SECONDS})));
@@ -59,7 +59,7 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
   return v;
  }catch{return null;}
 }
-const escapeHtml=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||''));
+
 function redirectTarget(value:string|null):string{
  if(!value||!value.startsWith('/')||value.startsWith('//'))return '/';
  try{const u=new URL(value,'https://local.invalid');return u.origin==='https://local.invalid'&&!['/login','/admin-login','/activate','/forgot-password','/reset-password','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login','/logout','/callback','/gateway'].includes(u.pathname)?u.pathname+u.search+u.hash:'/';}catch{return '/';}

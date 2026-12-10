@@ -12,10 +12,11 @@ import {INCIDENT_TYPE,CLASS_LATE_TYPE,CASE_TYPES,readExtra,extraRows,caseExtraEr
 import {groupFour} from '../lib/batch-late';
 import SchoolIdentity from './school-identity';
 import {SheetBack} from './ui/sheet';
+import {riyadhDateTimeLocal,riyadhDayOf} from '../lib/dates';
 type Student={id:string;name:string;grade:string;classroom:string;active:number};
 type Case={id:string;studentId:string;type:string;occurredAt:string;details:string;action:string;actor:string;extra?:string;deletedAt?:string};
-const localNow=()=>new Date(Date.now()+3*3600000).toISOString().slice(0,16);
-const day=(iso:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));
+const localNow=riyadhDateTimeLocal;
+const day=riyadhDayOf;
 export default function BatchLate({students,cases,mutate,busy,onPrint,saveError,fixedType,schoolStart}:{schoolStart?:string;fixedType?:string;students:Student[];cases:Case[];mutate:(op:string,data:any)=>Promise<any>;busy:boolean;saveError?:string;onPrint:(records:Case[])=>void}){const {ui,language}=useLocale();
  const [type,setType]=useState<string>(fixedType||CASE_TYPES[0]),[requestId,setRequestId]=useState(()=>crypto.randomUUID()),[follow,setFollow]=useState('none'),[ids,setIds]=useState<string[]>([]),[grade,setGrade]=useState(''),[classroom,setClassroom]=useState(''),[query,setQuery]=useState(''),[when,setWhen]=useState(localNow),[extra,setExtra]=useState<CaseExtra>(fixedType===CLASS_LATE_TYPE?{lateTime:localNow().slice(11,16),entryTime:localNow().slice(11,16)}:{arrivalTime:localNow().slice(11,16)}),[details,setDetails]=useState(''),[action,setAction]=useState(fixedType===CLASS_LATE_TYPE?'تسجيل التأخر والسماح للطلاب بدخول الحصة':'تسجيل التأخر والسماح للطلاب بالدخول إلى فصولهم'),[error,setError]=useState(''),[saved,setSaved]=useState<Case[]>([]),[message,setMessage]=useState(''),[review,setReview]=useState(false),[printAfter,setPrintAfter]=useState(true);
  const submitting=useRef(false),active=students.filter(s=>s.active),grades=Array.from(new Set(active.map(s=>s.grade))),classes=Array.from(new Set(active.filter(s=>!grade||s.grade===grade).map(s=>s.classroom))),visible=active.filter(s=>(!grade||s.grade===grade)&&(!classroom||s.classroom===classroom)&&s.name.includes(query)).sort((a,b)=>a.grade.localeCompare(b.grade,'ar')||a.classroom.localeCompare(b.classroom,'ar')||a.name.localeCompare(b.name,'ar'));

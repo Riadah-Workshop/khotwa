@@ -2,6 +2,7 @@ import {env} from 'cloudflare:workers';
 import {tableName} from '../school-sql';
 import {parentPhone} from '../parent-view';
 import {parentLinkedSchools} from '../parent-identities';
+import {base64Url as b64} from '../crypto-utils';
 import type {SchoolRole} from '../school-tenancy';
 import {allPermissions,grantAllows,parsePermissions,type CafeteriaGrant,type FushatiPermission} from './permissions';
 
@@ -91,7 +92,6 @@ export async function getOrCreateAccount(schoolId:string,cafeteriaId:string,stud
 export async function audit(actor:string,op:string,type:string,id:string,detail=''){
  await db().prepare('INSERT INTO fushati_audit(id,actor_id,operation,target_type,target_id,detail,created_at) VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(),actor,op,type,id,detail.slice(0,500),now()).run();
 }
-const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
 async function hmac(message:string):Promise<string>{
  const secret=env.KHOTWA_SESSION_SECRET;
  if(!secret||secret.length<32)throw new Error('Session key not configured');

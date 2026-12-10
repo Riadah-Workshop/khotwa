@@ -2,10 +2,10 @@ import {getTenantDb} from '../../../lib/school-tenancy';
 import {env} from 'cloudflare:workers';
 import {getKhotwaAccess,getChatGPTUser} from '../../chatgpt-auth';
 import {canAccessCare} from '../../../lib/care-access';
+import {equalSecret} from '../../../lib/crypto-utils';
 export const dynamic='force-dynamic';
 const TABLES=['students','cases','contacts','followups','settings','attendance','attendance_rounds','attendance_audit','absence_followups','absence_events','case_revisions','student_families','school_trips','school_trip_students','school_tasks','school_evidence','desk_closures','student_movements'] as const;
 const KEYS=['students','cases','contacts','followups','settings','attendance','attendanceRounds','attendanceAudit','absenceFollowups','absenceEvents','caseRevisions','studentFamilies','schoolTrips','schoolTripStudents','schoolTasks','schoolEvidence','deskClosures','studentMovements'];
-function equalSecret(a:string,b:string){if(a.length!==b.length)return false;let difference=0;for(let i=0;i<a.length;i++)difference|=a.charCodeAt(i)^b.charCodeAt(i);return difference===0;}
 export async function GET(req:Request){
  const privateEnv=env as unknown as {BACKUP_EXPORT_KEY?:string;BACKUP_EXPORT_EXPIRES_AT?:string};
  const supplied=req.headers.get('X-Backup-Export-Key')||'';

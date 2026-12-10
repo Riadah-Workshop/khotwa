@@ -1,9 +1,9 @@
 import {env} from 'cloudflare:workers';
 import {getKhotwaAccess} from '../../chatgpt-auth';
+import {equalSecret as equal} from '../../../lib/crypto-utils';
+import {jsonNoSniff as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
 const TABLES=['absence_events', 'absence_followups', 'attendance', 'attendance_audit', 'attendance_rounds', 'case_revisions', 'cases', 'contacts', 'followups', 'parent_grants', 'settings', 'students','student_families'];
-const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-function equal(a:string,b:string){if(a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
 export async function GET(req:Request){
  if((await getKhotwaAccess())?.role!=='main_admin')return json({error:'صلاحية مدير النظام فقط'},403);
  const e=env as unknown as {DB:D1Database;BUCKET?:R2Bucket;RECOVERY_EXPORT_KEY?:string;RECOVERY_EXPORT_EXPIRES_AT?:string};

@@ -1,10 +1,11 @@
-// Leave requests ("Istithan") from the Parent Portal: the rules, with no database and no imports (so scripts can load this file on its own).
+// Leave requests ("Istithan") from the Parent Portal: the rules, with no database, and one import (lib/plain-text.ts, which has none), so scripts can load this file on their own.
 //
 //   A parent picks a child, a date and a reason and sends the request. Student Affairs approves or declines it, and the parent gets a
 //   notification with the answer. The parent may take back a request that has not been answered yet.
 //
 // docs/LEAVE-REQUESTS.md describes the screens; drizzle/0039_leave_requests.sql the table.
 
+import {cleanPlainText} from './plain-text.ts';
 export const LEAVE_STATUSES = ['pending', 'approved', 'declined', 'cancelled'] as const;
 export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
 export type LeaveDecision = 'approved' | 'declined';
@@ -30,18 +31,8 @@ export const STATUS_LABELS: Record<LeaveStatus, {ar: string; en: string}> = {
 export const isLeaveStatus = (value: unknown): value is LeaveStatus => typeof value === 'string' && (LEAVE_STATUSES as readonly string[]).includes(value);
 export const isLeaveDecision = (value: unknown): value is LeaveDecision => value === 'approved' || value === 'declined';
 
-/** Plain text only: control characters and direction marks go, line breaks stay, runs of blank lines collapse, ends are trimmed. */
-export function cleanLeaveText(value: unknown, max: number): string {
-  if (typeof value !== 'string') return '';
-  return value
-    .replace(/\r\n?/g, '\n')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‎‏‪-‮⁦-⁩]/g, '')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, max);
-}
+/** Plain text only (see lib/plain-text.ts): control characters and direction marks go, line breaks stay, runs of blank lines collapse, ends are trimmed. */
+export const cleanLeaveText = cleanPlainText;
 
 /** The reason, cleaned, or the problem with it. */
 export function leaveReason(value: unknown): {ok: true; text: string} | {ok: false; problem: 'reason'} {

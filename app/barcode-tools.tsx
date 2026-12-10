@@ -6,8 +6,9 @@ import SchoolIdentity from './school-identity';
 import {useEffect,useRef,useState} from 'react';
 import {Camera,ScanBarcode,Square,FileText,Search,Check} from 'lucide-react';
 import {barcodeForStudent} from '../lib/attendance';
+import {riyadhToday} from '../lib/dates';
 type Student={id:string;name:string;grade:string;classroom:string;active:number};
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const today=riyadhToday;
 function Barcode({code}:{code:string}){const {ui,language}=useLocale();const ref=useRef<SVGSVGElement>(null);useEffect(()=>{let alive=true;import('jsbarcode').then(m=>{if(alive&&ref.current)m.default(ref.current,code,{format:'CODE128',width:2,height:62,displayValue:true,fontSize:15,margin:15,background:'#fff',lineColor:'#000'});});return()=>{alive=false;};},[code]);return <svg ref={ref} className="student-barcode" aria-label={ui('باركود الطالب ')+code}/>;}
 export function BarcodeScan({mutate,busy}:{mutate:(op:string,data:any)=>Promise<any>;busy:boolean}){const {ui,language}=useLocale();
  const [date,setDate]=useState(today),[code,setCode]=useState(''),[camera,setCamera]=useState(false),[starting,setStarting]=useState(false),[result,setResult]=useState(''),[error,setError]=useState('');

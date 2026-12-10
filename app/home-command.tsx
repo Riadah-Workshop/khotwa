@@ -11,6 +11,7 @@ import {
   dayLine, dayView, greeting, minutesOf, pick, riyadhClock, SEVERITY_TEXT,
   type Alert, type CaseLite, type DayTotals, type FollowLite, type Language, type RecordLite, type RoundLite, type Severity, type StudentLite, type Text,
 } from '../lib/home-insights';
+import {scaleY} from '../lib/chart-scale';
 
 const SCHOOL_START_FALLBACK = 7 * 60 + 15;
 const ltr = (text: string): string => `⁦${text}⁩`;
@@ -116,7 +117,7 @@ function Trend({days, language}: TrendProps) {
   const late = days.map((d) => (d.recorded ? Math.round((d.late / d.recorded) * 1000) / 10 : 0));
   const max = niceMax(Math.max(...absence, ...late, 1));
   const x = (i: number) => left + (days.length === 1 ? (width - left - right) / 2 : (i * (width - left - right)) / (days.length - 1));
-  const y = (v: number) => top + (1 - v / max) * (height - top - bottom);
+  const y = (v: number) => scaleY(v, max, height, top, bottom);
   const line = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   const ticks = [0, max / 2, max];
   const active = hover === null ? null : days[hover];

@@ -10,6 +10,7 @@ import {LIMITS, STUDENT_CATEGORIES} from '../../lib/notifications';
 import {parentPhone} from '../../lib/parent-view';
 import {CategoryPicker, PriorityToggle, TextFields} from './compose-fields';
 import {CATEGORY_TONE, SUGGESTED_TITLE, categoryLabel, formatWhen} from './inbox-ui';
+import {useSentActions} from './use-sent-actions';
 import type {Language} from './inbox-ui';
 
 export type ComposerStudent = {id: string; name: string; grade: string; classroom: string; phone: string; active: number};
@@ -38,7 +39,6 @@ export default function StudentComposer({students, language = 'ar'}: {students: 
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   const [history, setHistory] = useState<Sent[] | null>(null);
-  const [opened, setOpened] = useState<{id: string; body: string} | null>(null);
 
   const active = useMemo(() => students.filter((student) => student.active).sort((a, b) => a.name.localeCompare(b.name, 'ar')), [students]);
   const grades = useMemo(() => [...new Set(active.map((student) => student.grade))], [active]);
@@ -87,23 +87,7 @@ export default function StudentComposer({students, language = 'ar'}: {students: 
     }
   }
 
-  async function withdraw(id: string) {
-    setError('');
-    try {
-      await requestApi('/api/inbox', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op: 'withdraw', data: {id}})});
-      void loadHistory();
-    } catch (problem) {
-      setError(problem instanceof Error && problem.message ? problem.message : t('تعذر السحب', 'Could not withdraw'));
-    }
-  }
-
-  async function toggle(id: string) {
-    if (opened?.id === id) { setOpened(null); return; }
-    try {
-      const answer = await requestApi(`/api/inbox?id=${encodeURIComponent(id)}`);
-      setOpened({id, body: String(answer.item?.body ?? '')});
-    } catch { setOpened(null); }
-  }
+  const {opened, withdraw, toggle} = useSentActions({t, setError, reload: loadHistory});
 
   const reasonLabel = (reason: Skipped['reason']) => ({
     not_found: t('غير موجود', 'not found'), inactive: t('الطالب غير نشط', 'inactive student'), no_phone: t('لا يوجد رقم جوال صالح لولي الأمر', 'no valid parent mobile number'), duplicate: t('أُرسل الإشعار نفسه قبل لحظات', 'the same notice was just sent'),

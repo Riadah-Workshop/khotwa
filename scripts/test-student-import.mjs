@@ -6,6 +6,7 @@
 //   4. The route, through the real gateway and a real database: nothing is written by a preview, a re-run adds nothing, one school never
 //      touches another, and only Student Affairs and the administrator can import
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import {createRequire} from 'node:module';
@@ -21,7 +22,7 @@ import {PDF_LAYOUT, drawStudentsPdf, fitLines, pageSizes, rowsPerPage} from '../
 const visits = fs.existsSync('lib/visits.ts') ? await import('../lib/visits.ts') : null;
 
 let checks = 0;
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; });
+const check = runner(() => { checks += 1; });
 const fixture = (name) => new Uint8Array(fs.readFileSync(`scripts/fixtures/student-import/${name}`));
 const bytes = (text) => new TextEncoder().encode(text);
 const refused = async (promise, code, label) => {

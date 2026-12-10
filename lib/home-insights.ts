@@ -3,6 +3,7 @@
 // the page already holds, so every number is checked by scripts/test-home-insights.mjs and nothing here reads
 // the network or the clock (the caller gives the time).
 import {sortStudents} from './student-import.ts';
+import {addDays} from './dates.ts';
 
 export type Language = 'ar' | 'en';
 export type Text = {ar: string; en: string};
@@ -23,11 +24,7 @@ export function isSchoolDay(day: string): boolean {
   return weekday !== 5 && weekday !== 6;
 }
 
-export function addDays(day: string, amount: number): string {
-  const date = new Date(`${day}T12:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + amount);
-  return date.toISOString().slice(0, 10);
-}
+export {addDays};
 
 /** The day and the minutes since midnight in Riyadh (UTC+3, no daylight saving) for an instant. */
 export function riyadhClock(instant: Date): {day: string; minutes: number} {

@@ -10,6 +10,7 @@
 //
 // Rates are percentages with one decimal, and null (never 0) when nothing was recorded.
 import {sortStudents} from './student-import.ts';
+import {addDays} from './dates.ts';
 
 export type Counts = {present: number; late: number; absent: number};
 export type DayRow = Counts & {date: string};
@@ -37,11 +38,7 @@ export function isIsoDay(value: unknown): value is string {
   const parsed = new Date(`${value}T12:00:00Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
-export function addDays(day: string, amount: number): string {
-  const date = new Date(`${day}T12:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + amount);
-  return date.toISOString().slice(0, 10);
-}
+export {addDays};
 /** 0 = Sunday ... 6 = Saturday. */
 export const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 /** How many days from `from` to `to`, both included. */

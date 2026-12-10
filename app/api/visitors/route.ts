@@ -6,8 +6,8 @@ import {getChatGPTUser} from '../../chatgpt-auth';
 import {getDb} from '../../../db';
 import {students} from '../../../db/schema';
 import {eq} from 'drizzle-orm';
+import {jsonNoStore as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:any,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 async function proxy(req:Request,method:string){
  const user=await getChatGPTUser();if(!user)return json({error:'يرجى تسجيل الدخول'},401);
  if(method==='POST'){const origin=req.headers.get('origin');if(!trustedBrowserOrigin(req,env.KHOTWA_PUBLIC_ORIGINS,true))return json({error:'طلب غير مسموح'},403);if(!req.headers.get('content-type')?.includes('application/json'))return json({error:'صيغة غير صحيحة'},400);}

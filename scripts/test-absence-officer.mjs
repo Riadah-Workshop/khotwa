@@ -4,6 +4,7 @@
 //   3. The wall around the officer at the gateway, and what the officer sees and can do, through the real gateway and routes on a real database
 //   4. The 10:00 lock, today only, the moved and the added student, and one school never reading or writing another's
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import {
   CUTOFF_TEXT, NOOR_REPORT_HEADING, OFFICER_LIMITS, STATUS_TEXT, changeStatus, countStatuses, editWindow, isOfficerStatus, noorClassNumber, noorGradeCode, noorNumbers, noorReportRows, settleClass,
 } from '../lib/absence-officer.ts';
@@ -12,7 +13,7 @@ import {PASSWORD, assertOnlySchool, createHarness, officerId} from './support/sc
 
 let checks = 0;
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; }, (error) => { error.message = `${name}: ${error.message}`; throw error; });
+const check = runner(() => { checks += 1; }, {named: true});
 
 // ---- 1. The rules ---------------------------------------------------------------------------------------------------------------------
 

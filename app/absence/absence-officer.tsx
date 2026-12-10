@@ -12,21 +12,13 @@ import {requestApi} from '../../lib/client-api';
 import {TableFileError, readTableSheets, writeXlsx} from '../../lib/table-file';
 import {CUTOFF_TEXT, NOOR_REPORT_WIDTHS, STATUS_TEXT, countStatuses, noorNumbers, noorReportFileName, noorReportRows} from '../../lib/absence-officer';
 import type {OfficerClass, OfficerStatus} from '../../lib/absence-officer';
+import {downloadBlob as download} from '../../lib/download';
 
 type Language = 'ar' | 'en';
 type Day = {day: string; window: {open: boolean; closesAt: string; minutesLeft: number}; officer: string; school: string; classes: OfficerClass[]};
 const TONE: Record<string, Tone> = {absent: 'red', late: 'amber', present: 'green', unmarked: 'slate'};
 const CHOICES: {status: OfficerStatus; icon: typeof X}[] = [{status: 'absent', icon: X}, {status: 'late', icon: AlarmClock}, {status: 'present', icon: Check}];
 const classKey = (entry: {grade: string; classroom: string}) => `${entry.grade}\u0000${entry.classroom}`;
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function AbsenceOfficerScreen() {
   const [language, setLanguage] = useState<Language>('ar');

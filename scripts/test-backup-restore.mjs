@@ -5,6 +5,7 @@
 //      the refusals, and one school never touching another
 // Everything here is invented data. A real backup file may be run through the same steps by hand: KHOTWA_REAL_BACKUP=/path/file.json node scripts/test-backup-restore.mjs
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -17,7 +18,7 @@ import {
 
 let checks = 0;
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; }, (error) => { error.message = `${name}: ${error.message}`; throw error; });
+const check = runner(() => { checks += 1; }, {named: true});
 
 // ---- Invented backup ------------------------------------------------------------------------------------------------------------------
 

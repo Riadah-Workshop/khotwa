@@ -15,9 +15,9 @@ import {denyReadOnlyWrite, getChatGPTUser, getKhotwaAccess} from '../../chatgpt-
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {issueDeputyInvite} from '../../../lib/deputy-invites';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
+import {jsonPrivate as json} from '../../../lib/api-response';
 
 export const dynamic = 'force-dynamic';
-const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
 
 const email = z.string().trim().toLowerCase().email().max(200);
 const accountId = z.string().uuid();

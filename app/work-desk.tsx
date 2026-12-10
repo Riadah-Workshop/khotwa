@@ -11,10 +11,11 @@ import {requestApi} from '../lib/client-api';
 import {canBackgroundRefresh} from '../lib/refresh-activity';
 import {buildWorkDesk,DESK_LABELS,type DeskData,type DeskMessage,type DeskTask} from '../lib/work-desk';
 import {SheetBack} from './ui/sheet';
+import {formatDateTimeShort} from '../lib/dates';
 const icons={message:Mail,thanks:Heart,follow:ClipboardCheck,'case-notify':Phone,'absence-notify':Phone,'absence-follow':Clock};
 const taskColors:Record<string,[string,string]>={all:['#246b45','#eaf5ed'],message:['#8e397a','#f9eaf5'],thanks:['#a33e62','#fcebf1'],follow:['#236b86','#e7f3fa'],'case-notify':['#6b4296','#f2ebfa'],'absence-notify':['#235e8b','#edf4fc'],'absence-follow':['#304985','#edf0fb']};
 function taskStyle(key:string):CSSProperties{const [accent,soft]=taskColors[key]||taskColors.all;return {'--section-accent':accent,'--section-soft':soft} as CSSProperties;}
-const stamp=(s:string,language:'ar'|'en'='ar')=>Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat(language==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'short',timeStyle:'short'}).format(new Date(s)):'—';
+const stamp=(s:string,language:'ar'|'en'='ar')=>Number.isFinite(Date.parse(s))?formatDateTimeShort(s,language):'—';
 export default function WorkDesk({data,busy,onTask,onRefresh,mode='desk',settings={},initialCase,onProfile,readOnly=false}:{readOnly?:boolean;initialCase?:{id:string;studentId:string;type:string};onProfile?:(id:string)=>void;mode?:'desk'|'start'|'end';settings?:Record<string,string>;data:DeskData;busy:boolean;onTask:(task:DeskTask,message?:DeskMessage)=>void;onRefresh:()=>Promise<void>}){const {ui,language}=useLocale(),work=useSchoolWork();
  const [bulk,setBulk]=useState<any>(null),[closing,setClosing]=useState(false),[bulkNotice,setBulkNotice]=useState(''),[bulkError,setBulkError]=useState(''),[progress,setProgress]=useState(''),[includeScheduled,setIncludeScheduled]=useState(true),[closeOutcome,setCloseOutcome]=useState('إغلاق جماعي بعد مراجعة المهام.'),closingRef=useRef(false);
  const [messages,setMessages]=useState<DeskMessage[]>([]),[events,setEvents]=useState<any[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[updated,setUpdated]=useState(''),[refresh,setRefresh]=useState(0),[group,setGroup]=useState('all'),[query,setQuery]=useState(''),[clock,setClock]=useState(()=>new Date()),[limit,setLimit]=useState(50);

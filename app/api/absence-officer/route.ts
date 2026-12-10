@@ -18,11 +18,11 @@ import {roundStatements} from '../../../lib/attendance-round-write';
 import {syncTodayRosters} from '../../../lib/attendance-roster-sync';
 import {sortStudents} from '../../../lib/student-import';
 import {CUTOFF_TEXT, OFFICER_LIMITS, OFFICER_PROBLEMS, changeStatus, countStatuses, editWindow, isOfficerStatus, officerStatus, settleClass} from '../../../lib/absence-officer';
-import type {OfficerClass, OfficerProblem, OfficerStudent} from '../../../lib/absence-officer';
+import type {OfficerClass, OfficerStudent} from '../../../lib/absence-officer';
+import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 
 export const dynamic = 'force-dynamic';
-const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
-const refuse = (problem: OfficerProblem, status = 400) => json({error: OFFICER_PROBLEMS[problem], problem}, status);
+const refuse = problemResponder(json, OFFICER_PROBLEMS);
 
 type StudentRow = {id: string; name: string; grade: string; classroom: string};
 type RecordRow = {student_id: string; round_id: string; status: string; notes: string};

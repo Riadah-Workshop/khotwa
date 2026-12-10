@@ -1,7 +1,7 @@
 import {sendHostingerSmtp} from './hostinger-smtp.ts';
+import {hex} from './crypto-utils.ts';
 import {invitationOrigin,safeHtml,tokenHash} from './deputy-invites.ts';
 import type {InviteEnv} from './deputy-invites.ts';
-const hex=(b:Uint8Array)=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 export async function requestAgentEmailChange(db:D1Database,env:InviteEnv,accountId:string,newEmail:string){
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),hash=await tokenHash(token);
  const origin=invitationOrigin(env);

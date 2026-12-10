@@ -7,12 +7,12 @@ import {
   CLEANUP_LIMITS, LINKS, RESTORE_ORDER, chunkRows, countSql, decide, deleteSql, filterWhere, matchesQuery, planRun, readFilter, readSelection,
   readSnapshot, restoreSql, safeColumns, snapshotSql, trashExpiry, type Link, type Mode, type Selection,
 } from '../../../../lib/student-cleanup';
+import {jsonPrivate as json, errorResponder} from '../../../../lib/api-response';
 
 // Deleting students, for the system administrator only (docs/STUDENT-DELETE.md). Operations: overview, find, preview, delete, restore.
 // Everything is decided here: the screen only says what the administrator picked, and the server finds the students again every time.
 export const dynamic = 'force-dynamic';
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'private, no-store'}});
-const fail = (error: string, status: number) => json({error}, status);
+const fail = errorResponder(json);
 
 const envelope = z.object({
   op: z.enum(['overview', 'find', 'preview', 'delete', 'restore']),

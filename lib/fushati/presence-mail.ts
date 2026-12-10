@@ -4,8 +4,8 @@
 import {env} from 'cloudflare:workers';
 import {db} from './core';
 import {sendHostingerSmtp} from '../hostinger-smtp';
+import {escapeHtml} from '../html-escape';
 
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[char] || char);
 
 type MailEnv = {KHOTWA_FROM_EMAIL?: string; KHOTWA_SMTP_HOST?: string; KHOTWA_SMTP_PORT?: string; KHOTWA_SMTP_USER?: string; KHOTWA_SMTP_PASSWORD?: string; KHOTWA_SMTP_RELAY_URL?: string; KHOTWA_SMTP_RELAY_TOKEN?: string};
 

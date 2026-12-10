@@ -4,8 +4,8 @@ import {env} from 'cloudflare:workers';
 import {getTenantDb} from '../../../lib/school-tenancy';
 import {hashPassword,temporaryPassword} from '../../../lib/account-security';
 import {parentPhone} from '../../../lib/parent-view';
+import {jsonPrivate as json} from '../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 /** Only an authenticated school's agent can manage this school's grants. */
 export async function GET(req:Request){
  const access=await getKhotwaAccess();

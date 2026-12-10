@@ -8,6 +8,7 @@ import {
 } from '../../../lib/notifications';
 import type {Audience, Kind, Priority} from '../../../lib/notifications';
 import {activeAbsenceOfficerCount} from '../../../lib/absence-officer-account';
+import {jsonNoSniff as json, errorResponder} from '../../../lib/api-response';
 
 // One inbox for every signed-in role (see drizzle/0036_notifications.sql and lib/notifications.ts).
 //   GET                      the account's own notifications (newest first) and how many are unread
@@ -22,8 +23,7 @@ import {activeAbsenceOfficerCount} from '../../../lib/absence-officer-account';
 //   POST withdraw            take one back from every inbox (its sender, or the system administrator)
 export const dynamic = 'force-dynamic';
 
-const json = (body: unknown, status = 200) => Response.json(body, {status, headers: {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}});
-const fail = (message: string, status: number) => json({error: message}, status);
+const fail = errorResponder(json);
 const E = env as unknown as {DB: D1Database; KHOTWA_PUBLIC_ORIGINS?: string};
 
 type Me = {uid: string; role: string; schoolId: string; name: string};

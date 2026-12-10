@@ -1,8 +1,9 @@
-// Notifications and announcements: the rules, with no database and no imports (so scripts can load this file on its own).
+// Notifications and announcements: the rules, with no database, and one import (lib/plain-text.ts, which has none), so scripts can load this file on their own.
 //
 //   student       Student Affairs -> the parent of one student, by category, with full details inside the app
 //   announcement  the system administrator -> many accounts (everyone, or chosen roles and schools)
 
+import {cleanPlainText} from './plain-text.ts';
 export const STUDENT_CATEGORIES = ['attendance', 'late', 'exit', 'behavior', 'academic', 'health', 'meeting', 'activity', 'commend', 'general'] as const;
 export const ANNOUNCEMENT_CATEGORIES = ['announcement', 'alert', 'event', 'update', 'ad'] as const;
 export type StudentCategory = (typeof STUDENT_CATEGORIES)[number];
@@ -49,18 +50,8 @@ export const categoriesFor = (kind: Kind): readonly string[] => (kind === 'stude
 export const isCategory = (kind: Kind, value: unknown): boolean => typeof value === 'string' && categoriesFor(kind).includes(value);
 export const isAudienceRole = (value: unknown): value is AudienceRole => typeof value === 'string' && (AUDIENCE_ROLES as readonly string[]).includes(value);
 
-/** Plain text only: control characters go, line breaks stay, runs of blank lines collapse, ends are trimmed. */
-export function cleanText(value: unknown, max: number): string {
-  if (typeof value !== 'string') return '';
-  return value
-    .replace(/\r\n?/g, '\n')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‎‏‪-‮⁦-⁩]/g, '')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, max);
-}
+/** Plain text only (see lib/plain-text.ts): control characters go, line breaks stay, runs of blank lines collapse, ends are trimmed. */
+export const cleanText = cleanPlainText;
 
 export type Draft = {title: string; body: string};
 /** null when the text is acceptable, otherwise which part is wrong. */

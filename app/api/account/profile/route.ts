@@ -6,8 +6,8 @@ import {requestAgentEmailChange} from '../../../../lib/account-profile';
 import {trustedBrowserOrigin} from '../../../../lib/request-origin';
 import {checkPassword,firstPasswordProblem} from '../../../../lib/password-policy';
 import {passwordChangedMail,sendAccountMail,spendAllowance} from '../../../../lib/password-reset';
+import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic='force-dynamic';
-const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 async function agent(){const access=await getKhotwaAccess(),user=await getChatGPTUser();return access?.role==='deputy'&&user?user:null;}
 /** «a•••@school.sa»: enough to recognise the address, not enough to copy it. */
 const maskEmail=(email:string)=>{const [name,domain]=email.split('@');return name&&domain?name.slice(0,1)+'•••@'+domain:'•••';};

@@ -2,11 +2,11 @@ import {env} from 'cloudflare:workers';
 import {getKhotwaAccess} from '../../../chatgpt-auth';
 import {changeIssues, diagnosticsSnapshot, setRelease} from '../../../../lib/app-diagnostics';
 import type {IssueOp} from '../../../../lib/app-diagnostics';
+import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic = 'force-dynamic';
 
 // The Diagnostics tab of the system administrator: how the server is, what the website and the apps reported, which phones
 // cannot do what their account needs, which app versions are in use, and who signed in lately. Nobody else may read it.
-const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
 const ISSUE_OPS = new Set(['resolve-issue', 'reopen-issue', 'delete-issue', 'clear-solved']);
 
 type Bindings = {DB?: D1Database; BUCKET?: unknown; KHOTWA_FROM_EMAIL?: string; KHOTWA_SMTP_USER?: string; KHOTWA_SMTP_PASSWORD?: string; RESEND_API_KEY?: string; KHOTWA_PUBLIC_ORIGINS?: string};

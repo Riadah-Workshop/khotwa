@@ -4,6 +4,7 @@
 //   - nothing about a school reaches the public, and one school never sees another's visits
 //   - abuse: wrong or switched-off links, other sites, floods, robots, repeated requests
 import assert from 'node:assert/strict';
+import {runner} from './support/checks.mjs';
 import fs from 'node:fs';
 import {createHarness, ORIGIN} from './support/school-harness.mjs';
 import {
@@ -11,7 +12,7 @@ import {
 } from '../lib/visits.ts';
 
 let checks = 0;
-const check = (name, fn) => Promise.resolve(fn()).then(() => { checks += 1; });
+const check = runner(() => { checks += 1; });
 
 // ---- 1. The rules (no database) ------------------------------------------------------------------------------------------------
 await check('reasons, statuses and the order a visit moves in', () => {

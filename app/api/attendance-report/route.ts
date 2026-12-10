@@ -15,12 +15,12 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {saudiDay} from '../../../lib/notifications';
 import {normText, sortStudents} from '../../../lib/student-import';
 import {REPORT_LIMITS, REPORT_PROBLEMS, absenceDistribution, activeCalendar, briefOnly, checkCalendar, parseReportQuery, scopeSql} from '../../../lib/attendance-stats';
-import type {ClassRow, DayRow, ReportData, ReportProblem, StudentRow} from '../../../lib/attendance-stats';
+import type {ClassRow, DayRow, ReportData, StudentRow} from '../../../lib/attendance-stats';
+import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 
 export const dynamic = 'force-dynamic';
 const CALENDAR_KEY = 'academicCalendar';
-const json = (value: unknown, status = 200) => Response.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
-const refuse = (problem: ReportProblem, status = 400) => json({error: REPORT_PROBLEMS[problem], problem}, status);
+const refuse = problemResponder(json, REPORT_PROBLEMS);
 const staff = (role: string | undefined) => role === 'main_admin' || role === 'deputy';
 const count = (value: unknown) => Math.max(0, Math.trunc(Number(value) || 0));
 const COUNTS = "SUM(a.status = 'present') AS present, SUM(a.status = 'late') AS late, SUM(a.status = 'absent') AS absent";

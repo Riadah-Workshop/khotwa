@@ -2,10 +2,11 @@
 // The case cards (app/ui/case-list.css + caseCard in app/dashboard.tsx): colours are readable, every action of the old card is
 // still reachable, the short form on the home page does not lose any, and nothing else of the shell is touched.
 import assert from 'node:assert/strict';
+import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
 
 let checks = 0;
-const ok = (condition, message) => { checks++; assert.ok(condition, message); };
+const {ok} = assertions(() => { checks++; });
 const read = file => fs.readFileSync(file, 'utf8');
 const css = read('app/ui/case-list.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const dash = read('app/dashboard.tsx');
