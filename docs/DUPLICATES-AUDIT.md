@@ -129,7 +129,7 @@ screen uses the Riyadh date; between 00:00 and 03:00 in Riyadh the manager's das
 | ID | Recommendation | Size | What the owner decides |
 |---|---|---|---|
 | C1 | **Done in H-9:** «موافقات الرحلات والأنشطة» is the one name; the old id stays only as a saved link (`#trip-consents`), a saved favourite and search words | – | – |
-| C2 | Keep both: H-3 made them different on purpose (the search starts empty, the directory lists everyone) | none | nothing, unless the directory should start empty too |
+| C2 | Keep both: the search page is for finding a student and starting an action, the directory for managing (import, export, add, edit, archive). **Both start empty since H-10** (the owner chose that) | none | – |
 | C3 | One page «متكررو الحالات» with a switch for absence; the three libs are not compared line by line, so keep them until that is done | medium | whether the absence list may lose its own menu entry |
 | C4 | Keep «التقارير» as the home of every report and turn the other two entries into links to its sections | large | which entries to drop |
 | C5 | One «التواصل» area with tabs (parents' messages, group message, notices); the composers stay separate components | large | the tab order and names |

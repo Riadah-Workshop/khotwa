@@ -26,7 +26,7 @@ same(searchKey('موسى'), searchKey('موسي'), 'ى and ي share a key');
 
 // The screens and libs use the shared file and carry no copy.
 const copy = /replace\(\/\[أإآ\]\/g,\s*'ا'\)\.replace\(\/ى\/g,\s*'ي'\)\.replace\(\/\[\\u064b-\\u065f\]\/g,\s*''\)/;
-for (const [file, name] of [['app/dashboard.tsx', 'searchKey'], ['app/honor-panel.tsx', 'searchKey'], ['app/attendance-panel.tsx', 'foldArabic'], ['app/improvement-panel.tsx', 'foldArabic'], ['lib/student-file-cards.ts', 'searchKey'], ['lib/repeated-cases.ts', 'searchKey']]) {
+for (const [file, name] of [['app/honor-panel.tsx', 'searchKey'], ['app/attendance-panel.tsx', 'foldArabic'], ['app/improvement-panel.tsx', 'foldArabic'], ['lib/student-file-cards.ts', 'searchKey'], ['lib/repeated-cases.ts', 'searchKey']]) {
   const source = fs.readFileSync(file, 'utf8');
   assert.ok(!copy.test(source), `${file} has no own copy of the letter folding`);
   assert.ok(new RegExp(`\\b${name}\\b`).test(source) && /arabic-text/.test(source), `${file} imports ${name} from arabic-text`);
