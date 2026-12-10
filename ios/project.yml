@@ -1,0 +1,69 @@
+# Khotwa for iOS: generated into Khotwa.xcodeproj by XcodeGen (https://github.com/yonaskolb/XcodeGen).
+# No Xcode project file is kept in git; `xcodegen generate` builds it from this file (docs/IOS-APP.md).
+name: Khotwa
+options:
+  bundleIdPrefix: com.riadah
+  createIntermediateGroups: true
+  developmentLanguage: ar
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Khotwa:
+    type: application
+    platform: iOS
+    sources:
+      - path: Khotwa
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riadah.khotwa
+        PRODUCT_NAME: Khotwa
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The address of the school platform the app talks to. Only the host is kept here: "//" is a comment in build-setting files.
+        KHOTWA_HOST: khotwa-ksa.com
+    info:
+      path: Khotwa/Info.plist
+      properties:
+        CFBundleDisplayName: خطوة
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar, en]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+        KhotwaHost: $(KHOTWA_HOST)
+  KhotwaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KhotwaTests
+    dependencies:
+      - target: Khotwa
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riadah.khotwa.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Khotwa:
+    build:
+      targets:
+        Khotwa: all
+        KhotwaTests: [test]
+    test:
+      targets:
+        - KhotwaTests

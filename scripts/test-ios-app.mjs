@@ -1,0 +1,134 @@
+// The native iOS app (ios/, docs/IOS-APP.md) and the server must agree. The app itself is compiled and unit-tested by the macOS job
+// (.github/workflows/ios.yml); this test runs everywhere and guards the contract between the two sides:
+//   * every address the app calls exists on the server; every field the app reads is one the server sends;
+//   * the way the app names itself is what the server (sign-in, login stamps) recognises;
+//   * every role the server can sign in has a home in the app, and no Swift file has an unbalanced bracket.
+import assert from 'node:assert/strict';
+import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import {join} from 'node:path';
+import {assertions} from './support/checks.mjs';
+import {channelOf} from '../lib/login-stamps.ts';
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const walk = (dir) => readdirSync(new URL('../' + dir, import.meta.url)).flatMap((name) => {
+  const path = join(dir, name);
+  return statSync(new URL('../' + path, import.meta.url)).isDirectory() ? walk(path) : [path];
+});
+const swiftFiles = walk('ios').filter((path) => path.endsWith('.swift'));
+const appFiles = swiftFiles.filter((path) => path.startsWith('ios/Khotwa/'));
+assert.ok(appFiles.length >= 20, 'the app sources are in ios/Khotwa');
+const swift = appFiles.map((path) => read(path)).join('\n');
+let checks = 0;
+const {ok, deep: same} = assertions(() => { checks++; });
+
+// ---- 1. Brackets balance in every Swift file (strings, raw strings and comments left out) ----
+function bare(source) {
+  let out = '';
+  for (let i = 0; i < source.length;) {
+    const raw = /^(#*)"""/.exec(source.slice(i, i + 12));
+    if (raw) { const end = source.indexOf('"""' + raw[1], i + raw[0].length); i = end + 3 + raw[1].length; out += 'S'; continue; }
+    const rawOne = /^(#+)"/.exec(source.slice(i, i + 12));
+    if (rawOne) { const end = source.indexOf('"' + rawOne[1], i + rawOne[0].length); i = end + 1 + rawOne[1].length; out += 'S'; continue; }
+    if (source[i] === '"') {
+      let j = i + 1;
+      while (j < source.length && source[j] !== '"') {
+        if (source[j] === '\\' && source[j + 1] === '(') { let depth = 1; j += 2; while (j < source.length && depth) { if (source[j] === '(') depth++; else if (source[j] === ')') depth--; j++; } continue; }
+        j += source[j] === '\\' ? 2 : 1;
+      }
+      i = j + 1; out += 'S'; continue;
+    }
+    if (source.startsWith('//', i)) { const end = source.indexOf('\n', i); i = end < 0 ? source.length : end; continue; }
+    if (source.startsWith('/*', i)) { i = source.indexOf('*/', i) + 2; continue; }
+    out += source[i++];
+  }
+  return out;
+}
+for (const path of swiftFiles) {
+  const stack = [];
+  const pairs = {')': '(', ']': '[', '}': '{'};
+  for (const char of bare(read(path))) {
+    if ('([{'.includes(char)) stack.push(char);
+    else if (')]}'.includes(char)) assert.equal(stack.pop(), pairs[char], path + ': unbalanced ' + char);
+  }
+  same(stack.length, 0, path + ': unclosed bracket');
+}
+
+// ---- 2. Every address the app calls exists ----
+const gateway = new Set(['/api/app/session', '/api/app/session/choose', '/api/app/me', '/logout']);
+const used = [...new Set([...swift.matchAll(/"(\/(?:api\/[a-z0-9\/-]+|logout))"/g)].map((match) => match[1]))];
+ok(used.length >= 8, 'the app calls the server: ' + used.join(', '));
+for (const path of used) ok(gateway.has(path) || existsSync(new URL('../app' + path + '/route.ts', import.meta.url)), 'no such route for ' + path);
+const authSource = read('lib/standalone-auth.ts');
+for (const path of gateway) if (path.startsWith('/api/')) ok(authSource.includes("'" + path + "'"), 'the gateway handles ' + path);
+
+// ---- 3. The app names itself the way the server reads it ----
+const config = read('project.yml'.replace(/^/, 'ios/'));
+const version = /MARKETING_VERSION:\s*"?([\d.]+)"?/.exec(config)?.[1];
+ok(/^\d{1,3}(?:\.\d{1,3}){1,3}$/.test(version), 'the version is digits and dots: ' + version);
+same(channelOf(`KhotwaApp/${version} (ios)`).channel, 'ios', 'the user agent the app sends is read as the iOS app');
+same(channelOf(`KhotwaApp/${version} (ios)`).version, version);
+ok(/^(?:ios|android)\/\d{1,3}(?:\.\d{1,3}){1,3}$/.test('ios/' + version), 'the X-Khotwa-App header matches the server pattern');
+ok(swift.includes('"X-Khotwa-App"') && swift.includes('"KhotwaApp/"') && swift.includes('" (ios)"'), 'the app sends the header and the user agent');
+ok(authSource.includes("request.headers.get('x-khotwa-app')"), 'the server reads X-Khotwa-App');
+ok(/KHOTWA_HOST:\s*[a-z0-9.-]+\s*$/m.test(config), 'only the host is kept in the build settings ("//" is a comment there)');
+ok(/iOS:\s*"16\.0"/.test(config), 'the deployment target is iOS 16 (NavigationStack and friends)');
+
+// ---- 4. Every role has a home ----
+const roles = [...(/const ROLE_LIST=\[([^\]]+)\]/.exec(authSource)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+same(roles.length, 7, 'the server knows seven roles');
+const rawRoles = new Set([...swift.matchAll(/^\s*case (parent|manager|deputy|absenceOfficer|fushatiAdmin|fushatiAgent|mainAdmin|unknown)(?: = "([a-z_]+)")?/gm)].map((m) => m[2] ?? m[1]));
+for (const role of roles) ok(rawRoles.has(role), 'AppRole has ' + role);
+const router = /struct RoleRouter[\s\S]*?\n}\n/.exec(swift)?.[0] ?? '';
+for (const home of ['.parent', '.manager', '.absenceOfficer', '.deputy', '.fushatiAdmin', '.fushatiAgent', '.mainAdmin']) ok(router.includes(home), 'RoleRouter opens a screen for ' + home);
+ok(!/case \.mainAdmin[^\n]*\n\s*(ParentHome|ManagerHome|StaffHome)/.test(router), 'the system administrator has no app home');
+ok(authSource.includes("c.role!=='main_admin'"), 'the server never starts an administrator session for the app');
+
+// ---- 5. Every field the app reads is one the server sends ----
+const serverFor = {
+  Child: ['lib/parent-view.ts', 'app/api/parent/status/route.ts'],
+  ParentStatus: ['app/api/parent/status/route.ts', 'lib/parent-view.ts'],
+  AttendanceRow: ['lib/parent-view.ts'],
+  CaseRow: ['lib/parent-view.ts'],
+  LeaveRequest: ['lib/leave-requests.ts'],
+  LeaveList: ['app/api/parent/leave/route.ts'],
+  ManagerOverview: ['app/api/manager/overview/route.ts'],
+  NamedValue: ['app/api/manager/overview/route.ts'],
+  MonthValue: ['app/api/manager/overview/route.ts'],
+  RollDay: ['app/api/absence-officer/route.ts'],
+  RollWindow: ['app/api/absence-officer/route.ts'],
+  RollCounts: ['lib/absence-officer.ts'],
+  RollClass: ['lib/absence-officer.ts'],
+  RollStudent: ['lib/absence-officer.ts'],
+  RollWrite: ['app/api/absence-officer/route.ts'],
+  StaffStudent: ['db/schema.ts'],
+  StaffAttendance: ['db/schema.ts'],
+  StaffCase: ['db/schema.ts'],
+  StaffData: ['app/api/data/route.ts'],
+  Account: ['lib/standalone-auth.ts'],
+  ChoiceAccount: ['lib/standalone-auth.ts'],
+  SessionAnswer: ['lib/standalone-auth.ts'],
+};
+const models = read('ios/Khotwa/Core/Models.swift');
+for (const [name, files] of Object.entries(serverFor)) {
+  const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
+  ok(body, 'model ' + name + ' exists');
+  const source = files.map(read).join('\n');
+  const fields = [...body.matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]);
+  ok(fields.length > 0, name + ' has fields');
+  for (const field of fields) ok(new RegExp('\\b' + field + '\\b').test(source), `${name}.${field} is not in ${files.join(' or ')}`);
+}
+
+// ---- 6. What the app sends is what the routes read ----
+const leave = read('app/api/parent/leave/route.ts');
+for (const field of ['op', 'schoolId', 'studentId', 'date', 'reason', 'id']) ok(new RegExp('body\\.' + field + '\\b').test(leave), 'the leave route reads body.' + field);
+const officer = read('app/api/absence-officer/route.ts');
+for (const text of ["z.literal('set')", "z.literal('settle')", 'studentId', 'status', 'grade', 'classroom']) ok(officer.includes(text), 'the officer route reads ' + text);
+for (const text of ['identifier', 'password']) ok(authSource.includes('body.' + text), 'the app sign-in reads ' + text);
+ok(authSource.includes('body.index'), 'the account choice reads index');
+ok(swift.includes('"Origin"'), 'writes carry the Origin header the routes check');
+
+// ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
+ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');
+ok(/ios\/\*\*/.test(read('.github/workflows/ios.yml')), 'the iOS workflow runs on ios/ changes');
+
+console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

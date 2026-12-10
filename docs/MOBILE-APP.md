@@ -1,5 +1,8 @@
 # Khotwa mobile apps (Android and iOS)
 
+> **A native iPhone app now exists** (`ios/`, SwiftUI, its own design, one screen set per role): see `docs/IOS-APP.md`. This page describes the older
+> Capacitor shell that frames the website.
+
 The apps are a thin native shell (`mobile/`, built with Capacitor) around the live website. Everyone signs in the same way as on the web, and every role sees the same screens. What the shell adds is what a website cannot do on its own:
 
 | Feature | Who | What the shell does |

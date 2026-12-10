@@ -1,0 +1,247 @@
+import Foundation
+
+// What the server sends, field for field (docs/IOS-APP.md lists the routes). Everything that may be missing on an older server is optional.
+
+/// The seven kinds of account. The app opens a different home for each (RoleRouter).
+enum AppRole: String {
+    case parent
+    case manager
+    case deputy
+    case absenceOfficer = "absence_officer"
+    case fushatiAdmin = "fushati_admin"
+    case fushatiAgent = "fushati_agent"
+    case mainAdmin = "main_admin"
+    case unknown
+}
+
+struct Account: Codable, Equatable {
+    let role: String
+    let name: String
+    let school: String
+    let phoneTail: String
+
+    var kind: AppRole { AppRole(rawValue: role) ?? .unknown }
+}
+
+/// One entry of the "which account?" list.
+struct ChoiceAccount: Codable, Equatable, Identifiable {
+    let index: Int
+    let role: String
+    let label: String
+    let labelEn: String
+    let school: String
+    let name: String
+    let phoneTail: String
+
+    var id: Int { index }
+    var kind: AppRole { AppRole(rawValue: role) ?? .unknown }
+}
+
+/// POST /api/app/session, POST /api/app/session/choose and GET /api/app/me all answer in this shape.
+struct SessionAnswer: Codable, Equatable {
+    let status: String
+    let account: Account?
+    let accounts: [ChoiceAccount]?
+    let role: String?
+}
+
+// MARK: Parent
+
+struct AttendanceRow: Codable, Equatable {
+    let id: String?
+    let date: String
+    let status: String
+}
+
+struct CaseRow: Codable, Equatable {
+    let id: String?
+    let type: String
+    let date: String?
+    let followStatus: String?
+    let arrivalTime: String?
+    let exitTime: String?
+}
+
+struct Child: Codable, Equatable {
+    let id: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let attendance: [AttendanceRow]
+    let cases: [CaseRow]
+    let attendanceCounts: [String: Int]
+    let caseCounts: [String: Int]
+    let schoolId: String?
+    let schoolName: String?
+    let key: String?
+
+    /// Two schools can have the same student number: the server's key tells them apart.
+    var listID: String { key ?? ((schoolId ?? "") + ":" + id) }
+
+    func status(on day: String) -> String? {
+        attendance.first(where: { $0.date.hasPrefix(day) })?.status
+    }
+}
+
+struct ParentStatus: Codable, Equatable {
+    let students: [Child]
+    let schoolCount: Int?
+    let updatedAt: String?
+}
+
+struct LeaveRequest: Codable, Equatable, Identifiable {
+    let id: String
+    let schoolId: String?
+    let schoolName: String?
+    let studentId: String?
+    let studentName: String
+    let grade: String?
+    let classroom: String?
+    let date: String
+    let reason: String
+    let status: String
+    let createdAt: String?
+    let decidedAt: String?
+    let note: String?
+}
+
+struct LeaveList: Codable, Equatable {
+    let today: String?
+    let daysAhead: Int?
+    let requests: [LeaveRequest]
+}
+
+struct LeaveCreate: Encodable {
+    let op = "create"
+    let schoolId: String
+    let studentId: String
+    let date: String
+    let reason: String
+}
+
+struct LeaveCancel: Encodable {
+    let op = "cancel"
+    let id: String
+}
+
+struct Done: Codable, Equatable {
+    let ok: Bool?
+}
+
+// MARK: School manager
+
+struct NamedValue: Codable, Equatable {
+    let name: String
+    let value: Int
+}
+
+struct MonthValue: Codable, Equatable {
+    let month: String
+    let value: Int
+}
+
+struct ManagerOverview: Codable, Equatable {
+    let schoolName: String
+    let schoolCode: String?
+    let from: String
+    let to: String
+    let students: Int
+    let openFollowups: Int
+    let grades: [NamedValue]
+    let attendance: [NamedValue]
+    let categories: [NamedValue]
+    let trend: [MonthValue]
+}
+
+// MARK: Absence officer
+
+struct RollStudent: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let status: String
+}
+
+struct RollClass: Codable, Equatable, Identifiable {
+    let grade: String
+    let classroom: String
+    let revision: Int?
+    let students: [RollStudent]
+
+    var id: String { grade + "|" + classroom }
+    var marked: Int { students.filter { $0.status != "unmarked" }.count }
+}
+
+struct RollWindow: Codable, Equatable {
+    let open: Bool
+    let closesAt: String?
+    let minutesLeft: Int?
+}
+
+struct RollCounts: Codable, Equatable {
+    let absent: Int
+    let present: Int
+    let late: Int
+    let unmarked: Int
+}
+
+struct RollDay: Codable, Equatable {
+    let day: String
+    let window: RollWindow
+    let officer: String?
+    let school: String?
+    let classes: [RollClass]
+    let counts: RollCounts
+}
+
+struct RollSet: Encodable {
+    let op = "set"
+    let studentId: String
+    let status: String
+}
+
+struct RollSettle: Encodable {
+    let op = "settle"
+    let grade: String
+    let classroom: String
+}
+
+/// The answer to a write: the class as it is now.
+struct RollWrite: Codable, Equatable {
+    let ok: Bool?
+    let revision: Int?
+    let students: [RollStudent]
+}
+
+// MARK: Student Affairs (read-only in the app)
+
+struct StaffStudent: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let guardian: String?
+    let phone: String?
+    let active: Int?
+}
+
+struct StaffAttendance: Codable, Equatable {
+    let studentId: String
+    let date: String
+    let status: String
+}
+
+struct StaffCase: Codable, Equatable {
+    let id: String
+    let studentId: String
+    let type: String
+    let occurredAt: String?
+    let followStatus: String?
+    let details: String?
+    let deletedAt: String?
+}
+
+struct StaffData: Codable, Equatable {
+    let students: [StaffStudent]
+    let attendance: [StaffAttendance]
+    let cases: [StaffCase]
+}

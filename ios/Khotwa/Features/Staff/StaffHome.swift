@@ -1,0 +1,292 @@
+import SwiftUI
+
+/// The Student Affairs Agent's app: «اليوم» (today's attendance), «الطلاب» (find a student), the account.
+struct StaffHome: View {
+    @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var lang: LanguageStore
+    let account: Account
+    @StateObject private var store = StaffStore()
+
+    var body: some View {
+        TabView {
+            TodayScreen(store: store, account: account)
+                .tabItem { Label(lang.t("اليوم", "Today"), systemImage: "sun.max.fill") }
+            StudentsScreen(store: store)
+                .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
+            AccountView(
+                account: account,
+                note: lang.t(
+                    "التطبيق للمتابعة السريعة. تسجيل الحالات والحصر والتواصل مع أولياء الأمور من موقع خطوة.",
+                    "The app is for quick follow-up. Recording cases, attendance rounds and parent contact are on the Khotwa website."
+                )
+            )
+            .tabItem { Label(lang.t("حسابي", "Account"), systemImage: "person.crop.circle") }
+        }
+        .task {
+            store.attach(session: session, lang: lang)
+            await store.load()
+        }
+    }
+}
+
+struct TodayScreen: View {
+    @EnvironmentObject private var lang: LanguageStore
+    @ObservedObject var store: StaffStore
+    let account: Account
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let message = store.loadError, store.data == nil {
+                        LoadFailure(message: message) { Task { await store.load() } }
+                    } else if store.data == nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                    } else {
+                        content
+                    }
+                }
+                .padding(18)
+            }
+            .background(Brand.page.ignoresSafeArea())
+            .navigationTitle(lang.t("اليوم", "Today"))
+            .refreshable { await store.load() }
+            .navigationDestination(for: String.self) { id in
+                StudentDetailView(store: store, studentID: id)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let marks = store.todayMarks()
+        let absent = marks.filter { $0.status == "absent" }
+        let late = marks.filter { $0.status == "late" }
+
+        Text(DateText.long(DateText.today(), lang.language) + (account.school.isEmpty ? "" : " • " + account.school))
+            .font(.subheadline)
+            .foregroundColor(.secondary)
+
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            StatTile(value: "\(absent.count)", label: lang.t("غائبون اليوم", "Absent today"), tone: .red, icon: "xmark.circle.fill")
+            StatTile(value: "\(late.count)", label: lang.t("متأخرون اليوم", "Late today"), tone: .amber, icon: "clock.fill")
+            StatTile(value: "\(StaffFigures.count(marks, "present"))", label: lang.t("حاضرون", "Present"), tone: .green, icon: "checkmark.circle.fill")
+            StatTile(value: "\(store.activeStudents.count)", label: lang.t("طلاب المدرسة", "Students"), tone: .teal, icon: "person.3.fill")
+        }
+
+        if marks.isEmpty {
+            EmptyState(
+                icon: "tray",
+                title: lang.t("لم يبدأ الحصر اليوم", "No roll has been recorded today"),
+                message: lang.t("ستظهر الأسماء هنا بعد تسجيل الحضور.", "Names appear here once attendance is recorded.")
+            )
+        } else {
+            list(title: lang.t("الغائبون", "Absent"), rows: absent, tone: .red)
+            list(title: lang.t("المتأخرون", "Late"), rows: late, tone: .amber)
+        }
+    }
+
+    @ViewBuilder
+    private func list(title: String, rows: [StaffAttendance], tone: Tone) -> some View {
+        if !rows.isEmpty {
+            SectionHeader(title: title, detail: "\(rows.count)")
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, mark in
+                    if let student = store.student(mark.studentId) {
+                        NavigationLink(value: student.id) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(student.name).font(.subheadline.weight(.semibold))
+                                    Text(student.grade + " • " + student.classroom).font(.footnote).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: lang.language.isArabic ? "chevron.left" : "chevron.right").foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if index < rows.count - 1 { Divider() }
+                    }
+                }
+            }
+            .card()
+        }
+    }
+}
+
+struct StudentsScreen: View {
+    @EnvironmentObject private var lang: LanguageStore
+    @ObservedObject var store: StaffStore
+    @State private var query = ""
+
+    private let limit = 100
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let message = store.loadError, store.data == nil {
+                    LoadFailure(message: message) { Task { await store.load() } }
+                } else if store.data == nil {
+                    ProgressView()
+                } else {
+                    results
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Brand.page.ignoresSafeArea())
+            .navigationTitle(lang.t("الطلاب", "Students"))
+            .searchable(text: $query, prompt: lang.t("اسم الطالب أو الصف أو الفصل", "Student name, grade or class"))
+            .navigationDestination(for: String.self) { id in
+                StudentDetailView(store: store, studentID: id)
+            }
+        }
+    }
+
+    private var results: some View {
+        let found = store.search(query)
+        return List {
+            Section {
+                ForEach(found.prefix(limit)) { student in
+                    NavigationLink(value: student.id) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(student.name).font(.body)
+                            Text(student.grade + " • " + student.classroom).font(.footnote).foregroundColor(.secondary)
+                        }
+                    }
+                }
+            } footer: {
+                if found.count > limit {
+                    Text(lang.t("يظهر أول \(limit) طالب. اكتب أكثر لتضييق البحث.", "Showing the first \(limit). Type more to narrow down."))
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .overlay {
+            if found.isEmpty {
+                EmptyState(icon: "magnifyingglass", title: lang.t("لا توجد نتائج", "No results"))
+            }
+        }
+    }
+}
+
+struct StudentDetailView: View {
+    @EnvironmentObject private var lang: LanguageStore
+    @ObservedObject var store: StaffStore
+    let studentID: String
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let student = store.student(studentID) {
+                    header(student)
+                    attendance(student)
+                    cases(student)
+                } else {
+                    EmptyState(icon: "person.crop.circle.badge.questionmark", title: lang.t("الطالب غير موجود", "Student not found"))
+                }
+            }
+            .padding(18)
+        }
+        .background(Brand.page.ignoresSafeArea())
+        .navigationTitle(store.student(studentID)?.name ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func header(_ student: StaffStudent) -> some View {
+        let today = store.attendanceByStudent[student.id]?.first(where: { $0.date.hasPrefix(DateText.today()) })?.status
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(student.name).font(.title3.weight(.bold))
+            Text(student.grade + " • " + student.classroom).foregroundColor(.secondary)
+            HStack {
+                Text(lang.t("اليوم", "Today")).font(.subheadline).foregroundColor(.secondary)
+                Spacer()
+                if let status = today {
+                    Pill(text: AttendanceStyle.label(status, lang), tone: AttendanceStyle.tone(status), icon: AttendanceStyle.icon(status))
+                } else {
+                    Pill(text: lang.t("لم يُسجَّل بعد", "Not recorded yet"), tone: .slate, icon: "circle.dashed")
+                }
+            }
+            if let guardian = student.guardian, !guardian.isEmpty {
+                Label(guardian, systemImage: "person.fill").font(.subheadline)
+            }
+            let dial = StaffFigures.dialable(student.phone)
+            if !dial.isEmpty, let url = URL(string: "tel:" + dial) {
+                Link(destination: url) {
+                    Label(lang.t("اتصال بولي الأمر", "Call the guardian"), systemImage: "phone.fill")
+                }
+                .buttonStyle(SoftButtonStyle(tone: .green))
+            }
+        }
+        .card()
+    }
+
+    private func attendance(_ student: StaffStudent) -> some View {
+        let rows = store.attendanceByStudent[student.id] ?? []
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: lang.t("الحضور", "Attendance"))
+            HStack(spacing: 8) {
+                tile("present", lang.t("حضور", "Present"), rows)
+                tile("late", lang.t("تأخر", "Late"), rows)
+                tile("absent", lang.t("غياب", "Absent"), rows)
+            }
+            if !rows.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.prefix(14).enumerated()), id: \.offset) { index, row in
+                        HStack {
+                            Text(DateText.long(row.date, lang.language)).font(.subheadline)
+                            Spacer()
+                            Pill(text: AttendanceStyle.label(row.status, lang), tone: AttendanceStyle.tone(row.status))
+                        }
+                        .padding(.vertical, 9)
+                        if index < min(rows.count, 14) - 1 { Divider() }
+                    }
+                }
+                .card()
+            }
+        }
+    }
+
+    private func tile(_ status: String, _ title: String, _ rows: [StaffAttendance]) -> some View {
+        VStack(spacing: 2) {
+            Text("\(StaffFigures.count(rows, status))").font(.title3.weight(.bold)).foregroundColor(AttendanceStyle.tone(status).ink).monospacedDigit()
+            Text(title).font(.caption).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(AttendanceStyle.tone(status).soft)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func cases(_ student: StaffStudent) -> some View {
+        let rows = store.casesByStudent[student.id] ?? []
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: lang.t("الحالات", "Cases"), detail: "\(rows.count)")
+            if rows.isEmpty {
+                EmptyState(icon: "checkmark.seal", title: lang.t("لا توجد حالات", "No cases"))
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.prefix(20).enumerated()), id: \.offset) { index, row in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(row.type).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                if let pill = FollowStyle.pill(row.followStatus, lang) { Pill(text: pill.0, tone: pill.1) }
+                            }
+                            if let date = row.occurredAt, !date.isEmpty {
+                                Text(DateText.medium(date, lang.language)).font(.footnote).foregroundColor(.secondary)
+                            }
+                            if let details = row.details, !details.isEmpty {
+                                Text(details).font(.footnote).foregroundColor(.secondary).lineLimit(3)
+                            }
+                        }
+                        .padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if index < min(rows.count, 20) - 1 { Divider() }
+                    }
+                }
+                .card()
+            }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+name: iOS app
+
+# Builds and tests the native iOS app in ios/ (SwiftUI). The Xcode project is not kept in git: XcodeGen builds it from ios/project.yml,
+# so there is nothing to merge-conflict and this job proves the whole thing compiles on a clean machine. Runs only when the app changes
+# (or by hand), never for website-only changes. Signing and the App Store are the owner's Apple account (docs/IOS-APP.md).
+on:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: iOS app (build and unit tests)
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Choose an iPhone simulator
+        id: simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          runtimes = json.load(sys.stdin)['devices']
+          found = [d['udid'] for name, devices in sorted(runtimes.items(), reverse=True) if 'iOS' in name for d in devices if d['name'].startswith('iPhone') and d.get('isAvailable', True)]
+          print(found[0] if found else '')
+          ")
+          echo "Simulator: $UDID"
+          test -n "$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and run the unit tests
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test \
+            -project Khotwa.xcodeproj \
+            -scheme Khotwa \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
+            -resultBundlePath build/Tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: unre|Test Suite|Executed|\*\* (BUILD|TEST)" || true
+          # The grep above only trims the console; the exit code that matters is xcodebuild's own.
+          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+
+      - name: Show the errors
+        if: failure()
+        working-directory: ios
+        run: |
+          echo "---- errors ----"
+          grep -E "error:|failed|XCTAssert" build/xcodebuild.log | sort -u | head -80 || true
+          echo "---- last lines ----"
+          tail -40 build/xcodebuild.log
