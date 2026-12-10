@@ -66,7 +66,7 @@ Swift code calls exists, that every field it decodes is one the server sends, th
 
 ```
 ios/project.yml                  XcodeGen spec: targets, iOS 16, version, the website host (KHOTWA_HOST)
-ios/Khotwa/                      the app
+ios/Khotwa/                      the app (PrivacyInfo.xcprivacy: the privacy declaration Apple requires)
   KhotwaApp.swift                entry point
   Core/                          AppConfig, APIClient (cookies, Origin, errors), SessionStore (the gateway state), Models, Theme, Language, DateText
   Features/Gateway/              sign-in, account list, "administrator is on the website", RoleRouter
@@ -80,27 +80,62 @@ The Xcode project itself is **not** in git: `xcodegen generate` builds `Khotwa.x
 
 ## Building
 
-On a Mac with Xcode 16 and XcodeGen (`brew install xcodegen`):
+On a Mac with Xcode 26 and XcodeGen (`brew install xcodegen`):
 
 ```
 cd ios && xcodegen generate && open Khotwa.xcodeproj
 ```
 
-Run on a simulator or an iPhone. To point the app at another site (a staging copy), change `KHOTWA_HOST` in `ios/project.yml`.
+Run on a simulator or an iPhone (Xcode 26 is what App Store Connect accepts). To point the app at another site (a staging copy), change `KHOTWA_HOST` in `ios/project.yml`.
 
 GitHub (`.github/workflows/ios.yml`, macOS runner) generates the project, builds the app and runs the unit tests on a simulator for every change under `ios/`.
 This is what proves the Swift compiles; no Swift compiler exists on the machine that wrote it.
 
-## What the owner has to do (an Apple account is needed)
+## Sending a build to TestFlight (no Mac needed)
 
-1. **Apple Developer Program** membership (paid, yearly) and an App Store Connect record. Choose the bundle id **before the first release**: it is permanent. The default
-   is `com.riadah.khotwa` (`PRODUCT_BUNDLE_IDENTIFIER` in `ios/project.yml`; keep it the same as `KHOTWA_APP_ID` of the Android shell if both should match).
-2. In Xcode set the signing team (or add `DEVELOPMENT_TEAM` to `project.yml`), then Product > Archive > Distribute to **TestFlight** for the first testers.
-3. App Store review needs: a privacy policy address, the data-use answers (name, mobile number, school records of children, linked to the person; no tracking),
-   and **a demo account per role** in the review notes (the reviewers cannot sign in otherwise). This app is a native app with its own screens, which is what Apple's
-   guideline 4.2 (minimum functionality) asks for, unlike a framed website.
-4. Raise `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.yml` for every upload, and set the same version in Diagnostics > Releases so the website's
-   "update available" notice matches (the app announces its version in `X-Khotwa-App` and the user agent).
+GitHub's macOS machine builds the app with **Xcode 26** (App Store Connect has only taken builds from Xcode 26 / the iOS 26 SDK since 28 April 2026), signs it with
+Apple's *cloud signing* and uploads it. The workflow is `.github/workflows/ios-testflight.yml`; it runs **only by hand** and **only from `main`**, never for a pull
+request or a push. The pull-request build (`ios.yml`) uses the same Xcode 26, so a change that breaks the App Store build is caught before it is merged.
+
+**One-time setup (needs the Apple Developer Program, about $99 a year):**
+
+1. **Register the bundle id.** developer.apple.com > Account > Certificates, Identifiers & Profiles > Identifiers > + > App IDs > App. Explicit bundle id
+   `com.riadah.khotwa` (`PRODUCT_BUNDLE_IDENTIFIER` in `ios/project.yml`; it cannot change after the first release), no capabilities needed.
+2. **Create the app record.** appstoreconnect.apple.com > Apps > + > New App: iOS, primary language Arabic, a name, that bundle id, any SKU.
+3. **Create an API key.** App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys > +. Access: **App Manager** (if a run reports
+   «Cloud signing permission error», make the key **Admin**). Download the `.p8` file (Apple shows it once). Note the **Key ID** and the **Issuer ID** at the top of that page.
+   Your **Team ID** is under developer.apple.com > Account > Membership details (10 letters and digits).
+4. **Add four repository secrets** (GitHub > the repository > Settings > Secrets and variables > Actions > New repository secret):
+
+   | Secret | Value |
+   |---|---|
+   | `APP_STORE_CONNECT_KEY_ID` | the Key ID |
+   | `APP_STORE_CONNECT_ISSUER_ID` | the Issuer ID |
+   | `APP_STORE_CONNECT_KEY` | the whole text of the `.p8` file (from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`; the same text in base64 also works) |
+   | `APPLE_TEAM_ID` | the Team ID |
+
+**Every build:** GitHub > Actions > **iOS TestFlight** > Run workflow > branch `main`. The build number is the run number (or type one; Apple refuses a number it has
+already seen for the same version). About 15 to 25 minutes later the build is at Apple, which processes it for 10 to 30 minutes and emails you. Then App Store Connect >
+your app > TestFlight: add testers under **Internal Testing** (people added under Users and Access, no review) or **External Testing** (by e-mail or a public link; the
+first build goes through Beta App Review, usually about a day; fill in Test Information with **a demo account**, because the app needs a sign-in).
+To raise the version people see, change `MARKETING_VERSION` in `ios/project.yml` in a pull request.
+
+**If a run fails**, the last step lists the errors:
+
+| Message | Meaning |
+|---|---|
+| `Cloud signing permission error` | the key's role is too low: make it **Admin** |
+| `No profiles for 'com.riadah.khotwa' were found` | the bundle id of step 1 is missing, or the key cannot create profiles |
+| App not found / `Invalid Pre-Release Train` | the app record of step 2 is missing, or the bundle id differs |
+| `bundle version must be higher` | give a higher build number when you run it |
+| `Missing repository secrets` | step 4 |
+
+**About the key.** It is stored as a GitHub secret, written to a temporary file only inside that run, removed at its end (even on failure), never printed and never saved as an
+artifact; no other workflow can read it, and a pull request cannot start this one. To cut access, revoke the key in App Store Connect (Users and Access > Integrations).
+
+**App Store review (later, not needed for TestFlight)** also needs a privacy-policy address, the data-use answers (name, e-mail, mobile number and the school's records,
+linked to the person, no tracking; they match `ios/Khotwa/PrivacyInfo.xcprivacy`), iPad screenshots (the app also runs on iPad) and a demo account per role. This app has its own screens,
+which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a framed website.
 
 ## Not in this version
 
