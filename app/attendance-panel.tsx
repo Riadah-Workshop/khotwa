@@ -21,6 +21,7 @@ import {useAsk} from './ui/ask';
 import {InfoNote} from './ui/info-note';
 import {formatDateTime,riyadhToday} from '../lib/dates';
 import {foldArabic} from '../lib/arabic-text';
+import {csvQuote,downloadText} from '../lib/download';
 export type AttendanceRecord={id:string;roundId:string;studentId:string;date:string;name:string;grade:string;classroom:string;status:'present'|'late'|'absent'|'unmarked';notes:string;actor:string;actorId:string;updatedAt:string};
 export type AttendanceRound={id:string;date:string;grade:string;classroom:string;revision:number;completed:number;total:number;actor:string;actorId:string;savedAt:string;commitToken:string};
 export type AttendanceAudit={id:string;roundId:string;revision:number;actor:string;actorId:string;savedAt:string;summary:string};
@@ -31,7 +32,7 @@ const stamp=formatDateTime;
 const keyFor=(date:string,grade:string,classroom:string)=>JSON.stringify([date,grade,classroom]);
 const normal=foldArabic;
 const gradeOrder:Record<string,number>={'الأول':1,'الثاني':2,'الثالث':3,'الرابع':4,'الخامس':5,'السادس':6};
-function downloadCsv(rows:AttendanceRecord[],events:AbsenceEvent[]=[],language:'ar'|'en'='ar'){const cell=(v:string)=>'"'+(/^[=+@\-\t\r]/.test(v)?"'":'')+v.replace(/"/g,'""')+'"';const out=[['التاريخ','اسم الطالب','الصف','الفصل','الحالة','الملاحظات','مدخل البيانات','وقت الاعتماد','إشعار ولي الأمر'],...rows.map(r=>[r.date,r.name,r.grade,r.classroom,attendanceLabel(r.status),r.notes,r.actor,stamp(r.updatedAt,language),r.status==='absent'?notificationLabel(attendanceNotification(r,events).status):'—'])].map(r=>r.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+out],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='sijillati-attendance-'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function downloadCsv(rows:AttendanceRecord[],events:AbsenceEvent[]=[],language:'ar'|'en'='ar'){const out=[['التاريخ','اسم الطالب','الصف','الفصل','الحالة','الملاحظات','مدخل البيانات','وقت الاعتماد','إشعار ولي الأمر'],...rows.map(r=>[r.date,r.name,r.grade,r.classroom,attendanceLabel(r.status),r.notes,r.actor,stamp(r.updatedAt,language),r.status==='absent'?notificationLabel(attendanceNotification(r,events).status):'—'])].map(r=>r.map(csvQuote).join(',')).join('\r\n');downloadText('sijillati-attendance-'+today()+'.csv','\uFEFF'+out,'text/csv;charset=utf-8');}
 export default function AttendancePanel({data,mutate,busy,onProfile,onDirtyChange,reportOnly=false,initialReportStatus="",initialAttendanceId,initialFollowStudentId}:{initialAttendanceId?:string;initialFollowStudentId?:string;reportOnly?:boolean;initialReportStatus?:string;data:AttendanceData;mutate:(op:string,payload:any)=>Promise<any>;busy:boolean;onProfile:(id:string)=>void;onDirtyChange:(dirty:boolean)=>void}){const {ui,language}=useLocale();const {ask,node:askNode}=useAsk();
  const [notificationFilter,setNotificationFilter]=useState(initialAttendanceId?'pending':''),[contactEdit,setContactEdit]=useState<{record:AttendanceRecord;url:string;message:string}|null>(null);
  const [pendingChange,setPendingChange]=useState<{action:()=>void}|null>(null),[decision,setDecision]=useState<{title:string;message:string;label:string;action:()=>void|Promise<unknown>}|null>(null);

@@ -11,6 +11,7 @@ import {
 import {drawStudentsPdf, type PdfLike} from '../lib/student-export-pdf';
 import './student-transfer.css';
 import {riyadhToday} from '../lib/dates';
+import {downloadBlob as download} from '../lib/download';
 
 type StudentRow = {id: string; name: string; grade: string; classroom: string; guardian: string; phone: string; notes: string; active: number};
 type PreviewRow = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; changes?: Field[]; shown?: {name: string; grade: string; classroom: string}};
@@ -30,12 +31,6 @@ const ERROR_TEXT: Record<string, string> = {
   no_sheet: 'لا توجد ورقة ظاهرة تحتوي بيانات في هذا الملف.',
 };
 
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
 const today = riyadhToday;
 
 async function pdfFont(): Promise<string> {

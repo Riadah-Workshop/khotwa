@@ -1,5 +1,6 @@
 import {blocksHonor} from './honor-candidates';
 import {searchKey} from './arabic-text';
+import {csvQuote} from './download';
 export type RepeatedCase={id:string;studentId:string;type:string;occurredAt:string;deletedAt?:string;extra?:string;details?:string;action?:string};
 export type RepeatedStudent={id:string;name:string;grade:string;classroom:string;active:number;phone?:string;notes?:string};
 export function repetitionCategory(c:RepeatedCase){
@@ -47,6 +48,6 @@ export function studentsByCaseType<T extends RepeatedStudent>(students:T[],cases
  return students.filter(s=>s.active&&(!filters.grade||s.grade===filters.grade)&&(!filters.classroom||s.classroom===filters.classroom)&&normalize(s.name).includes(normalize(filters.query||''))).map(s=>{const records=[...(byStudent.get(s.id)||[])].sort((a,b)=>b.occurredAt.localeCompare(a.occurredAt));return {...s,records,count:records.length,lastCase:records[0]?.occurredAt||'',repeatedTypes:[{type,count:records.length}]};}).filter(s=>s.count>=threshold).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'ar')||a.id.localeCompare(b.id));
 }
 export function caseRankingCsv(rows:{name:string;grade:string;classroom:string;count:number;lastCase:string}[],type:string,from='',to=''){
- const cell=(v:unknown)=>{const s=String(v??'');return '"'+(/^[=+@\-\t\r]/.test(s)?"'":'')+s.replace(/"/g,'""')+'"';};
+ const cell=(v:unknown)=>csvQuote(String(v??''));
  return '\uFEFF'+[['الترتيب','اسم الطالب','الصف','الفصل','نوع الحالة','عدد الحالات من هذا النوع','آخر حالة من هذا النوع','من تاريخ','إلى تاريخ'],...rows.map((s,i)=>[i+1,s.name,s.grade,s.classroom,type,s.count,s.lastCase,from,to])].map(r=>r.map(cell).join(',')).join('\r\n');
 }

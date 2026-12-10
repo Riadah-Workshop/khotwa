@@ -9,6 +9,7 @@ import InboxPanel from '../inbox/inbox-panel';
 import {useInboxCount} from '../inbox/use-inbox-count';
 import {attendanceName, attendanceTone, buildReportCsv, formatMoney, monthLabel, rankedBars, reportFileName, sumValues, trendColumns} from './manager-logic';
 import type {ManagerReport, Slice} from './manager-logic';
+import {downloadText} from '../../lib/download';
 
 type Section = 'overview' | 'trends' | 'cafeteria';
 type CafeteriaSummary = {name: string; purchases: number; sales_minor: number};
@@ -97,12 +98,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
 
   function downloadCsv() {
     if (!data) return;
-    const url = URL.createObjectURL(new Blob([buildReportCsv(data, en)], {type: 'text/csv;charset=utf-8'}));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = reportFileName(data);
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadText(reportFileName(data), buildReportCsv(data, en), 'text/csv;charset=utf-8');
   }
 
   const attendanceTotal = data ? sumValues(data.attendance) : 0;

@@ -18,6 +18,7 @@ import {BandsChart, ChartDefs, GroupedBars, RankBars, StatusBar, TrendChart, Wee
 import type {Series} from './attendance-report-charts';
 import {DIRECTION_TEXT, REPORT_LIMITS, classKey, ltr, compareClasses, compareTotals, currentTerm, formatRange, previousOptions, rankBy, reportFileName, reportSheets, resolvePeriod, sortStudentRows, summarizeReport, totalsOf} from '../lib/attendance-stats';
 import type {Calendar, Delta, Period, PeriodKind, PeriodOptions, ReportData, ReportMode, StudentRow} from '../lib/attendance-stats';
+import {downloadBlob as download} from '../lib/download';
 
 type Language = 'ar' | 'en';
 type Setup = {today: string; calendar: Calendar; custom: boolean; stale: boolean; grades: Array<{grade: string; classes: string[]}>};
@@ -38,14 +39,6 @@ function useJson<T>(url: string | null, fallback: string) {
     return () => { live = false; };
   }, [url, fallback]);
   return {data: state.data, error: state.url === url ? state.error : '', loading: !!url && state.url !== url};
-}
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url; anchor.download = name; anchor.rel = 'noopener';
-  document.body.appendChild(anchor); anchor.click(); document.body.removeChild(anchor);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const optionsOf = (pick: Pick): PeriodOptions => ({offset: pick.offset, term: pick.term, from: pick.from, to: pick.to});
