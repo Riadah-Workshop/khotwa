@@ -1,0 +1,160 @@
+name: iOS TestFlight
+
+# Builds the iOS app with Xcode 26 on GitHub's macOS machine, signs it with Apple's cloud signing and uploads it to TestFlight, so no Mac is needed.
+# Run by hand only: GitHub > Actions > "iOS TestFlight" > Run workflow (branch main). It never runs on a pull request or a push, and the Apple
+# key is only read here. Setup (one time) is in docs/IOS-APP.md: the four repository secrets named below, the App Store Connect app record and the bundle id.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Build number (digits). Empty = the number of this run. Apple rejects a number it has seen for the same version.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Build with Xcode 26 and upload to TestFlight
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the Apple settings are in place
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          INPUT_BUILD: ${{ inputs.build_number }}
+        run: |
+          missing=""
+          [ -n "$KEY_ID" ] || missing="$missing APP_STORE_CONNECT_KEY_ID"
+          [ -n "$ISSUER_ID" ] || missing="$missing APP_STORE_CONNECT_ISSUER_ID"
+          [ -n "$KEY" ] || missing="$missing APP_STORE_CONNECT_KEY"
+          [ -n "$TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (Settings > Secrets and variables > Actions). See docs/IOS-APP.md."
+            exit 1
+          fi
+          if ! printf '%s' "$TEAM_ID" | grep -Eq '^[A-Z0-9]{10}$'; then
+            echo "::error::APPLE_TEAM_ID must be the 10-character Team ID (developer.apple.com > Account > Membership details)."
+            exit 1
+          fi
+          if [ -n "$INPUT_BUILD" ] && ! printf '%s' "$INPUT_BUILD" | grep -Eq '^[0-9]{1,6}$'; then
+            echo "::error::The build number must be digits only."
+            exit 1
+          fi
+
+      - name: Use the newest Xcode 26 on the runner
+        run: |
+          XCODE=$(python3 - <<'PY'
+          import glob, re
+          paths = glob.glob('/Applications/Xcode_26*.app')
+          key = lambda p: [int(x) for x in re.findall(r'\d+', p.split('Xcode_')[1])]
+          print(sorted(paths, key=key)[-1] if paths else '')
+          PY
+          )
+          test -n "$XCODE" || { echo "::error::No Xcode 26 is installed on this runner"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install XcodeGen and generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Store the App Store Connect key for this run
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          umask 077
+          KEY_FILE="$RUNNER_TEMP/AuthKey.p8"
+          # The secret may be the .p8 text itself or that text in base64.
+          if printf '%s' "$KEY" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$KEY" > "$KEY_FILE"
+          else
+            printf '%s' "$KEY" | base64 --decode > "$KEY_FILE" 2>/dev/null || true
+          fi
+          if ! grep -q "BEGIN PRIVATE KEY" "$KEY_FILE"; then
+            echo "::error::APP_STORE_CONNECT_KEY is not a .p8 key (paste the whole file, from the BEGIN line to the END line)."
+            exit 1
+          fi
+          echo "KEY_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+
+      - name: Archive, sign with Apple cloud signing and upload
+        working-directory: ios
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          INPUT_BUILD: ${{ inputs.build_number }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          BUILD="${INPUT_BUILD:-$GITHUB_RUN_NUMBER}"
+          echo "Build number: $BUILD"
+
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_FILE" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+
+          export_and_upload() {
+            xcodebuild -exportArchive -archivePath "$1" -exportOptionsPlist build/ExportOptions.plist -exportPath build/export "${AUTH[@]}" 2>&1 | tee "build/$2.log" | tail -n 25
+          }
+
+          # First try: an archive with signing off, signed only at the export by Apple's cloud signing (needs no registered iPhone).
+          if xcodebuild archive -project Khotwa.xcodeproj -scheme Khotwa -configuration Release -destination 'generic/platform=iOS' \
+              -archivePath build/Unsigned.xcarchive CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD" 2>&1 | tee build/archive-unsigned.log | tail -n 15 \
+             && export_and_upload build/Unsigned.xcarchive export-unsigned; then
+            echo "Uploaded to TestFlight (cloud signing at export)."
+            exit 0
+          fi
+
+          # Second try: let Xcode sign the archive itself with the team's automatic signing.
+          echo "::warning::The first way did not work; trying automatic signing at the archive step."
+          if xcodebuild archive -project Khotwa.xcodeproj -scheme Khotwa -configuration Release -destination 'generic/platform=iOS' \
+              -archivePath build/Signed.xcarchive DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD" "${AUTH[@]}" 2>&1 | tee build/archive-signed.log | tail -n 15 \
+             && export_and_upload build/Signed.xcarchive export-signed; then
+            echo "Uploaded to TestFlight (automatic signing at archive)."
+            exit 0
+          fi
+
+          echo "::error::Neither way worked. The errors are listed in the next step."
+          exit 1
+
+      - name: Show the errors
+        if: failure()
+        working-directory: ios
+        run: |
+          for log in build/archive-unsigned.log build/export-unsigned.log build/archive-signed.log build/export-signed.log; do
+            [ -f "$log" ] || continue
+            echo "---- $log ----"
+            grep -E "error:|ERROR|Cloud signing|No profiles|No signing certificate|Unsupported SDK|90[0-9]{3}" "$log" | sort -u | head -30 || true
+          done
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

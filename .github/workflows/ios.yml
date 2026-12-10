@@ -32,6 +32,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Use the newest Xcode 26 on the runner
+        # App Store Connect only takes builds made with Xcode 26 (iOS 26 SDK); the pull-request check uses the same compiler.
+        run: |
+          XCODE=$(python3 - <<'PY'
+          import glob, re
+          paths = glob.glob('/Applications/Xcode_26*.app')
+          key = lambda p: [int(x) for x in re.findall(r'\d+', p.split('Xcode_')[1])]
+          print(sorted(paths, key=key)[-1] if paths else '')
+          PY
+          )
+          test -n "$XCODE" || { echo "::error::No Xcode 26 is installed on this runner"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -66,6 +80,13 @@ jobs:
             2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: unre|Test Suite|Executed|\*\* (BUILD|TEST)" || true
           # The grep above only trims the console; the exit code that matters is xcodebuild's own.
           grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+
+      - name: Check the privacy declaration is inside the app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -name Khotwa.app -path "*Build/Products/*" | head -1)
+          echo "App bundle: $APP"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          plutil -lint "$APP/PrivacyInfo.xcprivacy"
 
       - name: Show the errors
         if: failure()

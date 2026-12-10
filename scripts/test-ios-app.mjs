@@ -131,4 +131,31 @@ ok(swift.includes('"Origin"'), 'writes carry the Origin header the routes check'
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');
 ok(/ios\/\*\*/.test(read('.github/workflows/ios.yml')), 'the iOS workflow runs on ios/ changes');
 
+// ---- 8. TestFlight: the privacy declaration Apple asks for, and the upload workflow ----
+const privacy = read('ios/Khotwa/PrivacyInfo.xcprivacy');
+ok(privacy.includes('<key>NSPrivacyTracking</key>\n\t<false/>'), 'the app declares that it does not track');
+// Every "required reason" API family the Swift code uses must be declared (App Store Connect warns, then refuses, otherwise).
+const requiredReason = {
+  NSPrivacyAccessedAPICategoryUserDefaults: /\bUserDefaults\b|@AppStorage|NSUbiquitousKeyValueStore/,
+  NSPrivacyAccessedAPICategoryFileTimestamp: /creationDate|modificationDate|fileModificationDate|contentModificationDateKey|creationDateKey|\.st_mtim|\.st_ctim|\.st_birthtim/,
+  NSPrivacyAccessedAPICategorySystemBootTime: /systemUptime|mach_absolute_time|ProcessInfo\.processInfo\.systemUptime/,
+  NSPrivacyAccessedAPICategoryDiskSpace: /volumeAvailableCapacity|systemFreeSize|volumeTotalCapacity|NSFileSystemFreeSize/,
+  NSPrivacyAccessedAPICategoryActiveKeyboards: /activeInputModes/,
+};
+for (const [category, pattern] of Object.entries(requiredReason)) {
+  if (pattern.test(swift)) ok(privacy.includes(category), 'PrivacyInfo.xcprivacy must declare ' + category);
+  else checks++;
+}
+ok(privacy.includes('CA92.1'), 'UserDefaults is declared with its reason (the app reads only what it wrote)');
+const testflight = read('.github/workflows/ios-testflight.yml');
+ok(/^on:\n  workflow_dispatch:/m.test(testflight) && !/pull_request|push:|schedule:/.test(testflight.split('\njobs:')[0].replace(/#[^\n]*/g, '')), 'the TestFlight upload runs by hand only');
+ok(testflight.includes("github.ref == 'refs/heads/main'"), 'the upload only runs from main');
+for (const name of ['APP_STORE_CONNECT_KEY_ID', 'APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_KEY', 'APPLE_TEAM_ID']) ok(testflight.includes('secrets.' + name), 'the workflow reads secret ' + name);
+const expressionLines = testflight.split('\n').filter((line) => /\$\{\{\s*(secrets|inputs)\./.test(line) && !line.trim().startsWith('#'));
+ok(expressionLines.length >= 5 && expressionLines.every((line) => /^\s+[A-Z_]+: \$\{\{ (secrets|inputs)\.[A-Za-z_]+ \}\}$/.test(line)), 'secrets and inputs reach scripts through env lines only, never inside script text');
+ok(/Xcode_26/.test(testflight) && /Xcode_26/.test(read('.github/workflows/ios.yml')), 'both iOS workflows use Xcode 26 (App Store Connect minimum since April 2026)');
+ok(!/upload-artifact/.test(testflight), 'the key is never stored as an artifact');
+ok(testflight.includes('rm -f "$RUNNER_TEMP/AuthKey.p8"') && /if: always\(\)/.test(testflight), 'the key file is removed even when the run fails');
+ok(read('ios/project.yml').includes('ITSAppUsesNonExemptEncryption: false'), 'the export-compliance answer is in the app (no question at upload)');
+
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);
