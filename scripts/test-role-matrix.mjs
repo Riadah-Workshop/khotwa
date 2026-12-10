@@ -46,7 +46,7 @@ for (const route of ['backup', 'compatibility', 'data', 'evidence-file', 'initia
   POLICY[`/api/${route}`] = STAFF; // school data: the Student Affairs Agent and the administrator only
 }
 // Legacy external services are wired to the default school only.
-for (const route of ['visitors', 'messages', 'desk-close']) POLICY[`/api/${route}`] = ['admin', 'deputyDefault'];
+for (const route of ['visitors', 'messages']) POLICY[`/api/${route}`] = ['admin', 'deputyDefault'];
 POLICY['/api/admin'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/records'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/students'] = ['admin', 'adminInSchool'];

@@ -55,7 +55,7 @@ for (const table of tables) for (const json of [jsonPrivate, jsonNoStore]) for (
 
 // --- every route uses the helper it used before -----------------------------------------------------------------------------
 const routes = {
-  jsonPrivate: ['absence-officer', 'absence-officers', 'account/profile', 'admin', 'admin/diagnostics', 'admin/fushati', 'admin/records', 'admin/restore', 'admin/students', 'app/report', 'attendance-report', 'compatibility', 'desk-close', 'evidence-file', 'leave', 'manager/overview', 'parent/leave', 'parents', 'platform-papers', 'school-work', 'student-care', 'student-care/import', 'student-movements', 'trip-cleanup'],
+  jsonPrivate: ['absence-officer', 'absence-officers', 'account/profile', 'admin', 'admin/diagnostics', 'admin/fushati', 'admin/records', 'admin/restore', 'admin/students', 'app/report', 'attendance-report', 'compatibility', 'evidence-file', 'leave', 'manager/overview', 'parent/leave', 'parents', 'platform-papers', 'school-work', 'student-care', 'student-care/import', 'student-movements', 'trip-cleanup'],
   jsonNoStore: ['app/version', 'data', 'messages', 'siblings', 'visitors'],
   jsonNoSniff: ['inbox', 'recovery-export', 'reply-templates', 'student-import', 'visit', 'visits'],
 };
@@ -69,7 +69,7 @@ for (const [helper, list] of Object.entries(routes)) for (const route of list) {
   ok(!/^\s*const json\s*=/m.test(source), `${file} defines its own json`);
   eq(/const fail = errorResponder\(json\);/.test(source), withFail.includes(route), `${file}: fail`);
 }
-eq(Object.values(routes).flat().length, 35, 'the routes that had their own json');
+eq(Object.values(routes).flat().length, 34, 'the routes that had their own json');
 for (const route of ['leave', 'parent/leave', 'absence-officer', 'attendance-report']) {
   ok(/const refuse = problemResponder\(json, [A-Z_]+\);/.test(readFileSync(`app/api/${route}/route.ts`, 'utf8')), `${route}: refuse`);
 }
