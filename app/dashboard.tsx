@@ -52,6 +52,7 @@ import {SchoolProfileProvider} from './school-profile-context';
 import {SCHOOL_STAGES,SCHOOL_STAGE_LABEL,SCHOOL_CITY_MAX,normalizeStage,schoolProfileFrom,type SchoolProfile} from '../lib/school-profile';
 import {ActionMenu} from './ui/action-menu';
 import {UserMenu} from './ui/user-menu';
+import {formatDateTime,riyadhDateTimeLocal,riyadhDayOf} from '../lib/dates';
 // Each infrequently used workspace is a separate browser chunk, preserving its props.
 function deferPanel<P extends object>(load: () => Promise<{default: ComponentType<P>}>) {
   const Component = lazy(load);
@@ -106,10 +107,10 @@ type Contact={id:string;caseId:string;studentId:string;status:string;message:str
 type Follow={id:string;caseId:string;status:string;outcome:string;actor:string;createdAt:string};
 type CaseRevision={id:string;caseId:string;revision:number;operation:string;snapshot:string;actor:string;createdAt:string};
 type Data={caseRevisions:CaseRevision[];absenceFollowups:AbsenceFollow[];absenceEvents:AbsenceEvent[];attendance:AttendanceRecord[];attendanceRounds:AttendanceRound[];attendanceAudit:AttendanceAudit[];students:Student[];cases:Case[];contacts:Contact[];followups:Follow[];settings:Record<string,string>;user:{name:string;email:string}};
-const day=(iso:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(iso));
+const day=riyadhDayOf;
 const today=()=>day(new Date().toISOString());
-const stamp=(s:string,language:'ar'|'en'='ar')=>new Intl.DateTimeFormat(language==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'}).format(new Date(s));
-const datetimeLocal=()=>new Date(Date.now()+3*3600000).toISOString().slice(0,16);
+const stamp=formatDateTime;
+const datetimeLocal=riyadhDateTimeLocal;
 const normalize=(s:string)=>s.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[\u064b-\u065f]/g,'').toLowerCase();
 const blankStudent={name:'',grade:'',classroom:'',guardian:'',phone:'',notes:''};
 const blankCase=()=>({studentId:'',type:TYPES[0],occurredAt:datetimeLocal(),details:'',action:'تسجيل التأخر والسماح للطالب بالدخول إلى الفصل',extra:{arrivalTime:datetimeLocal().slice(11,16)} as CaseExtra,followStatus:'none'});

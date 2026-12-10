@@ -4,11 +4,12 @@ import {Award,Download,Share2,X} from 'lucide-react';
 import {useLocale} from './locale';
 import {medalCandidates,type MedalStudent,type MedalAttendance,type MedalRound} from '../lib/student-medal';
 import {createMedalImage} from '../lib/medal-image';
+import {riyadhDay,riyadhToday} from '../lib/dates';
 type Data={students:MedalStudent[];attendance:MedalAttendance[];attendanceRounds:MedalRound[];cases:{studentId:string;type:string;occurredAt:string;deletedAt?:string}[];settings:Record<string,string>};
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const today=riyadhToday;
 export default function StudentMedals({data}:{data:Data}){
  const {ui,language}=useLocale(),end=today();
- const dates=[...data.attendance.map(r=>r.date),...data.attendanceRounds.map(r=>r.date),...data.cases.filter(c=>!c.deletedAt).map(c=>{const d=new Date(c.occurredAt);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):end;})].filter(d=>d<=end).sort();const from=dates[0]||end,to=end;
+ const dates=[...data.attendance.map(r=>r.date),...data.attendanceRounds.map(r=>r.date),...data.cases.filter(c=>!c.deletedAt).map(c=>{const d=new Date(c.occurredAt);return Number.isFinite(d.getTime())?riyadhDay(d):end;})].filter(d=>d<=end).sort();const from=dates[0]||end,to=end;
  const [query,setQuery]=useState(''),[selected,setSelected]=useState<MedalStudent|null>(null),[file,setFile]=useState<File|null>(null),[url,setUrl]=useState(''),[error,setError]=useState('');
  const dialog=useRef<HTMLDialogElement>(null);
  const rows=useMemo(()=>medalCandidates(data.students,data.attendance,data.attendanceRounds,data.cases,from,to),[data,from,to]);

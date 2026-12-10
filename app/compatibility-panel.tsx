@@ -5,7 +5,8 @@ import {requestApi} from '../lib/client-api';
 import {checks,statuses,result,type Run} from '../lib/compatibility';
 import './compatibility.css';
 import {useAsk} from './ui/ask';
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'}).format(new Date());
+import {riyadhToday} from '../lib/dates';
+const today=riyadhToday;
 const fresh=():Run=>({id:crypto.randomUUID(),device:'',ios:'',safari:'',date:today(),tester:'',context:'Safari',notes:'',technical:'',official:'',items:checks.map(()=>({status:'لم يُختبر',notes:'',evidence:''}))});
 export default function CompatibilityPanel({readOnly}:{readOnly:boolean}){
  const {ask,node:askNode}=useAsk();

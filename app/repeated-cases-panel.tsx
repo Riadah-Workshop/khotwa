@@ -6,8 +6,9 @@ import {CASE_RANKINGS,studentsByCaseType,caseRankingCsv,type CaseRankingType,typ
 import RepeatedNotification from './repeated-notification';
 import SchoolIdentity from './school-identity';
 import {ChoiceMenu} from './ui/choice-menu';
+import {riyadhToday} from '../lib/dates';
 const stamp=(s:string,language:'ar'|'en')=>new Intl.DateTimeFormat(language==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'medium'}).format(new Date(s));
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const today=riyadhToday;
 type Data={students:RepeatedStudent[];cases:RepeatedCase[];settings:Record<string,string>};
 export default function RepeatedCasesPanel({data,onProfile}:{data:Data;onProfile:(id:string)=>void}){const {ui,language}=useLocale();
  const [type,setType]=useState<CaseRankingType>('الاستئذان'),[grade,setGrade]=useState(''),[classroom,setClassroom]=useState(''),[query,setQuery]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[threshold,setThreshold]=useState(1),[notifyId,setNotifyId]=useState<string|null>(null);

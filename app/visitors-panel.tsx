@@ -8,12 +8,13 @@ import QRCode from 'qrcode';
 import SchoolIdentity from './school-identity';
 import VisitorGuidance from './visitor-guidance';
 import {SheetBack} from './ui/sheet';
+import {formatDateTimeShort,riyadhDayOf} from '../lib/dates';
 export type Visit={id:string;name:string;phone:string;reason:string;target:string;hasChild:number;childName:string;childClass:string;status:string;createdAt:string;enteredAt:string;meetingAt:string;leftAt:string;notes:string;studentId:string;revision:number;source:string;details?:string};
 type Student={id:string;name:string;grade:string;classroom:string;active:number};
 const LABELS:Record<string,string>={waiting:'بانتظار الدخول',inside:'داخل المدرسة',met:'تمت المقابلة',left:'غادر المدرسة',cancelled:'أُلغي الطلب'};
 const REASONS=['سؤال عن طالب','تسجيل طالب','استئذان طالب','خلل في منصة مدرستي أو نور','استدعاء إدارة المدرسة','متابعة مستوى الطالب','مقابلة معلم','أخرى'];
-const day=(s=new Date().toISOString())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(s));
-const stamp=(s:string,language:'ar'|'en'='ar')=>s?new Intl.DateTimeFormat(language==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'short',timeStyle:'short'}).format(new Date(s)):'—';
+const day=riyadhDayOf;
+const stamp=(s:string,language:'ar'|'en'='ar')=>s?formatDateTimeShort(s,language):'—';
 function download(name:string,text:string,type='application/json'){const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);}
 export {useVisitorCount} from './notification-counts';
 export default function VisitorsPanel({students,settings,onPrepare}:{students:Student[];settings:Record<string,string>;onPrepare:(v:Visit,s:Student)=>void}){const {ui,language}=useLocale();

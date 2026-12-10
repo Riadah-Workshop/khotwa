@@ -3,10 +3,11 @@ import {useEffect,useState} from 'react';
 import {requestApi} from '../lib/client-api';
 import type {Paper} from '../lib/platform-papers';
 import {useAsk} from './ui/ask';
+import {riyadhToday} from '../lib/dates';
 type Student={id:string;name:string;grade:string;classroom:string;active:number};
 export default function PaperRound({students,rows,readOnly,disabled,onSaved}:{students:Student[];rows:Paper[];readOnly:boolean;disabled:boolean;onSaved:(row:Paper)=>void}){
  const {ask,node:askNode}=useAsk();
- const [date,setDate]=useState(()=>rows.map(r=>r.deliveredAt).sort().at(-1)||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'}).format(new Date()));
+ const [date,setDate]=useState(()=>rows.map(r=>r.deliveredAt).sort().at(-1)||riyadhToday());
  const [grade,setGrade]=useState(''),[classroom,setClassroom]=useState(''),[query,setQuery]=useState(''),[changes,setChanges]=useState<Record<string,Paper|any>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  const count=Object.keys(changes).length;
  useEffect(()=>{if(!count)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[count]);

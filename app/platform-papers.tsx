@@ -5,7 +5,8 @@ import {requestApi} from '../lib/client-api';
 import {PAPER_STATUSES,filterPapers,type Paper} from '../lib/platform-papers';
 import PaperRound from './paper-round';
 import SchoolIdentity from './school-identity';
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'}).format(new Date());
+import {riyadhToday} from '../lib/dates';
+const today=riyadhToday;
 const blank=()=>({studentId:'',deliveredAt:today(),status:'سُلّمت',signed:0,returned:0,notes:''});
 export default function PlatformPapers({students,readOnly,school}:{students:{id:string;name:string;grade:string;classroom:string;active:number}[];readOnly:boolean;school:string}){
  const [rows,setRows]=useState<Paper[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState<any>(null),[pick,setPick]=useState(''),[printing,setPrinting]=useState(false);

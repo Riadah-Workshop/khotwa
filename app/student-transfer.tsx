@@ -10,6 +10,7 @@ import {
 } from '../lib/student-import';
 import {drawStudentsPdf, type PdfLike} from '../lib/student-export-pdf';
 import './student-transfer.css';
+import {riyadhToday} from '../lib/dates';
 
 type StudentRow = {id: string; name: string; grade: string; classroom: string; guardian: string; phone: string; notes: string; active: number};
 type PreviewRow = {row: number; status: Status; problems: Problem[]; warnings: Warning[]; changes?: Field[]; shown?: {name: string; grade: string; classroom: string}};
@@ -35,7 +36,7 @@ function download(blob: Blob, name: string) {
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
-const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+const today = riyadhToday;
 
 async function pdfFont(): Promise<string> {
   const response = await fetch('/fonts/arabic.ttf');

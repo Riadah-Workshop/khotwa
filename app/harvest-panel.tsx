@@ -10,8 +10,9 @@ import {requestApi} from '../lib/client-api';
 import SchoolIdentity from './school-identity';
 import {useSchoolWork} from './use-school-work';
 import {ChoiceMenu} from './ui/choice-menu';
+import {formatDateTimeShort} from '../lib/dates';
 const colors=['#319b88','#8c69bc','#498ec6','#638ac2','#d57891','#5c9d59','#235e8b'];
-const stamp=(s:string,language:'ar'|'en'='ar')=>new Intl.DateTimeFormat(language==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'short',timeStyle:'short'}).format(new Date(s));
+const stamp=formatDateTimeShort;
 type Data=HarvestData&ImprovementData&{settings:Record<string,string>};
 function HarvestRing({counts}:{counts:Record<HarvestKind,number>}){const {ui,language}=useLocale();const total=Object.values(counts).reduce((a,b)=>a+b,0);let offset=0;return <div className="harvest-chart"><div className="harvest-ring"><svg viewBox="0 0 180 180" role="img" aria-label={ui('توزيع السجلات الموثقة: ')+HARVEST_KINDS.map(k=>HARVEST_LABELS[k]+' '+counts[k]).join('، ')}><circle cx="90" cy="90" r="68" fill="none" stroke="#eaf0ef" strokeWidth="18"/>{HARVEST_KINDS.map((k,i)=>{const part=total?100*counts[k]/total:0,start=offset;offset+=part;return part?<circle key={k} cx="90" cy="90" r="68" fill="none" stroke={colors[i]} strokeWidth="18" pathLength="100" strokeDasharray={`${part} ${100-part}`} strokeDashoffset={-start} transform="rotate(-90 90 90)"/>:null})}</svg><div><b>{total}</b><small><UiText text={"سجل إجراء"}/></small></div></div><div className="harvest-legend">{HARVEST_KINDS.map((k,i)=><p key={k}><i style={{background:colors[i]}}/>{ui(HARVEST_LABELS[k])}<b>{counts[k]}</b></p>)}</div></div>}
 export default function HarvestPanel({data,onProfile,onImprovement,onActivity}:{data:Data;onActivity?:(id:string)=>void;onProfile:(id:string)=>void;onImprovement:()=>void}){const {ui,language}=useLocale(),activityWork=useSchoolWork();

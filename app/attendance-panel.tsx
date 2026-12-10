@@ -19,13 +19,14 @@ import {Check,CalendarDays,ChartColumn,Search,Download,FileText,RefreshCw,Phone,
 import {SheetBack} from './ui/sheet';
 import {useAsk} from './ui/ask';
 import {InfoNote} from './ui/info-note';
+import {formatDateTime,riyadhToday} from '../lib/dates';
 export type AttendanceRecord={id:string;roundId:string;studentId:string;date:string;name:string;grade:string;classroom:string;status:'present'|'late'|'absent'|'unmarked';notes:string;actor:string;actorId:string;updatedAt:string};
 export type AttendanceRound={id:string;date:string;grade:string;classroom:string;revision:number;completed:number;total:number;actor:string;actorId:string;savedAt:string;commitToken:string};
 export type AttendanceAudit={id:string;roundId:string;revision:number;actor:string;actorId:string;savedAt:string;summary:string};
 type Student={id:string;name:string;grade:string;classroom:string;phone:string;active:number};
 export type AttendanceData={absenceFollowups:AbsenceFollow[];absenceEvents:AbsenceEvent[];students:Student[];attendance:AttendanceRecord[];attendanceRounds:AttendanceRound[];attendanceAudit:AttendanceAudit[];settings:Record<string,string>};
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const stamp=(s:string,language:'ar'|'en'='ar')=>new Intl.DateTimeFormat(language==='en'?'en-GB':'ar-SA',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'}).format(new Date(s));
+const today=riyadhToday;
+const stamp=formatDateTime;
 const keyFor=(date:string,grade:string,classroom:string)=>JSON.stringify([date,grade,classroom]);
 const normal=(s:string)=>s.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[\u064b-\u065f]/g,'');
 const gradeOrder:Record<string,number>={'الأول':1,'الثاني':2,'الثالث':3,'الرابع':4,'الخامس':5,'السادس':6};
