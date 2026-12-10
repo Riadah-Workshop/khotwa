@@ -68,7 +68,7 @@ export default function ChangeLogPanel({lang, active}: Props) {
     setLoading(true); setError('');
     try {
       const r = await fetch('/api/admin/change-log?' + params(more && next ? {cursor: next} : {}), {cache: 'no-store'});
-      const v = await r.json();
+      const v = (await r.json()) as Partial<Page> & {error?: string};
       if (!r.ok) throw new Error(v.error || 'Could not load the change log');
       if (mine !== serial.current) return;
       const page = v as Page;
@@ -99,7 +99,7 @@ export default function ChangeLogPanel({lang, active}: Props) {
       let cursor = '', pages = 0;
       do {
         const r = await fetch('/api/admin/change-log?' + params({limit: '500', ...(cursor ? {cursor} : {})}), {cache: 'no-store'});
-        const v = await r.json();
+        const v = (await r.json()) as Partial<Page> & {error?: string};
         if (!r.ok) throw new Error(v.error || 'Export failed');
         for (const row of (v as Page).rows) {
           lines.push([when(row.at), row.actorName, CHANGE_ROLE_LABEL[row.actorRole]?.[en ? 1 : 0] || row.actorRole, row.actorEmail, row.actorPhone, row.schoolName, changeLabel(row.action, lang), row.action,
@@ -108,7 +108,7 @@ export default function ChangeLogPanel({lang, active}: Props) {
         cursor = (v as Page).next || '';
         pages++;
       } while (cursor && pages < 20);
-      downloadText(`khotwa-change-log-${riyadhToday()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+      downloadText(`khotwa-change-log-${riyadhToday()}.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv;charset=utf-8');
       if (cursor) setError(t('تم تصدير أحدث 10 آلاف تغيير فقط. ضيّق الفترة لتصدير الباقي.', 'Only the latest 10,000 changes were exported. Narrow the period to export the rest.'));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

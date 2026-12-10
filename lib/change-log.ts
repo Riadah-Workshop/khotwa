@@ -153,15 +153,15 @@ export function captureChange(request: Request): ChangeCapture | null {
   const length = declared === null ? 0 : Number(declared);
   if (!(request.headers.get('content-type') || '').includes('application/json') || !(length >= 0 && length <= CHANGE_BODY_LIMIT)) return {body: Promise.resolve(null)};
   try {
-    return {body: readLimited(request.clone()).catch(() => null)};
+    return {body: readLimited(request.clone().body).catch(() => null)};
   } catch {
     return {body: Promise.resolve(null)};
   }
 }
 
 /** The text of a body up to CHANGE_BODY_LIMIT bytes; null when it is longer (the rest is not read) or empty. */
-async function readLimited(copy: Request): Promise<string | null> {
-  const reader = copy.body?.getReader();
+async function readLimited(stream: ReadableStream<Uint8Array> | null): Promise<string | null> {
+  const reader = stream?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
   let size = 0;
