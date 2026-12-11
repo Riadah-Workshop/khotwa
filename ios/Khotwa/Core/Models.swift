@@ -370,6 +370,14 @@ struct StaffMovementSaved: Codable, Equatable {
     let row: StaffMovement
 }
 
+/// The answer of `POST /api/data {op:"case-batch"}`: the records written and who was left out (students already recorded for the day).
+struct StaffBatchSaved: Codable, Equatable {
+    let ok: Bool?
+    let records: [StaffCase]?
+    let skipped: Int?
+    let skippedNames: [String]?
+}
+
 // MARK: Attendance and absence reports (GET /api/attendance-report; the figures are worked out on the phone from these counts)
 
 /// A word in both languages, as lib/attendance-stats.ts sends it.
