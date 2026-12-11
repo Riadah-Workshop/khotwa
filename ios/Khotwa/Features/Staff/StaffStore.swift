@@ -14,6 +14,8 @@ final class StaffStore: RemoteStore {
     private(set) var allCases: [StaffCase] = []
     /// A case is being saved, or a follow-up or notice is being recorded: buttons wait.
     @Published var saving = false
+    /// Goes up every time fresh data arrives, so a screen that keeps a draft can tell when to look at the data again.
+    @Published private(set) var dataVersion = 0
 
     func load() async {
         loading = true
@@ -34,6 +36,78 @@ final class StaffStore: RemoteStore {
         contactsByCase = contacts.mapValues { $0.sorted { ($0.createdAt ?? "") > ($1.createdAt ?? "") } }
         studentsByID = Dictionary(value.students.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         allCases = value.cases.filter { !$0.isDeleted }.sorted { ($0.occurredAt ?? "") > ($1.occurredAt ?? "") }
+        dataVersion += 1
+    }
+
+    // MARK: Attendance
+
+    var deputyName: String { data?.settings?["deputy"] ?? "" }
+
+    func attendanceRecord(_ rowID: String) -> StaffAttendance? {
+        data?.attendance.first(where: { $0.rowID == rowID })
+    }
+
+    func noticeStatus(_ record: StaffAttendance) -> String {
+        AttendanceLogic.notice(for: record, events: data?.absenceEvents ?? []).status
+    }
+
+    /// Approves a class's round (or saves a change to an approved one). The server refuses a stale revision with a message; the data is reloaded either way so the screen shows what is really saved.
+    func saveRound(_ body: RoundPayload) async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "attendance", data: body)
+        let answer = await run(asAction: true, { try await api.post(RoundSaved.self, "/api/data", body: request) })
+        await reload()
+        return answer != nil
+    }
+
+    /// «Update the class lists»: today's rounds follow the students' current classes (the website's roster sync).
+    func syncRoster() async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "attendance-roster-sync", data: NoPayload())
+        let answer = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: request) })
+        await reload()
+        return answer != nil
+    }
+
+    /// An absent student who came late: the same round is corrected, quoting the revision it has now.
+    func markLate(_ record: StaffAttendance) async -> Bool {
+        guard !saving else { return false }
+        guard let roundID = record.roundId, let round = data?.attendanceRounds?.first(where: { $0.id == roundID }) else {
+            actionError = lang.t("الحصر غير موجود. حدّث القائمة ثم حاول مجددًا.", "The round was not found. Refresh the list and try again.")
+            return false
+        }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "attendance-late", data: LatePayload(roundId: roundID, studentId: record.studentId, revision: round.revision))
+        let answer = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: request) })
+        await reload()
+        return answer != nil
+    }
+
+    /// A student's barcode card: marks that student present (or late, if the round had them absent) and nobody else.
+    func scan(date: String, code: String) async -> ScanAnswer? {
+        guard !saving else { return nil }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "attendance-scan", data: ScanPayload(date: date, code: code.trimmed))
+        let answer = await run(asAction: true, { try await api.post(ScanAnswer.self, "/api/data", body: request) })
+        await reload()
+        return answer
+    }
+
+    /// Writes down that the parent was told about an absence: `opened` when WhatsApp is opened, `sent` once the person confirms.
+    func absenceNotice(_ record: StaffAttendance, status: String, message: String) async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "attendance-notification", data: AbsenceNoticePayload(attendanceId: record.rowID, status: status, message: message.trimmed))
+        let answer = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: request) })
+        await reload()
+        return answer != nil
     }
 
     // MARK: Cases

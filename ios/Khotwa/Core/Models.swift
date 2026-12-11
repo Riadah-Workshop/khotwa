@@ -224,10 +224,45 @@ struct StaffStudent: Codable, Equatable, Identifiable {
     let active: Int?
 }
 
-struct StaffAttendance: Codable, Equatable {
+struct StaffAttendance: Codable, Equatable, Identifiable {
     let studentId: String
     let date: String
     let status: String
+    // The rest of the row: present on every row the server sends, optional so older shapes still decode.
+    let id: String?
+    let roundId: String?
+    let name: String?
+    let grade: String?
+    let classroom: String?
+    let notes: String?
+    let actor: String?
+    let updatedAt: String?
+
+    /// The server's own id of a day's mark is «date:studentId».
+    var rowID: String { id ?? (date + ":" + studentId) }
+}
+
+/// One class's attendance for one day (a «round»); `revision` is what a save must quote, `completed` is 1 once everybody is marked.
+struct StaffRound: Codable, Equatable, Identifiable {
+    let id: String
+    let date: String
+    let grade: String
+    let classroom: String
+    let revision: Int
+    let completed: Int?
+    let total: Int?
+    let actor: String?
+    let savedAt: String?
+}
+
+/// Absence notices and follow-up steps (the website keeps «who was told, and when» here).
+struct StaffAbsenceEvent: Codable, Equatable, Identifiable {
+    let id: String
+    let studentId: String
+    let kind: String
+    let notes: String
+    let actor: String?
+    let createdAt: String?
 }
 
 struct StaffCase: Codable, Equatable, Identifiable {
@@ -274,6 +309,8 @@ struct StaffData: Codable, Equatable {
     let cases: [StaffCase]
     let contacts: [StaffContact]?
     let followups: [StaffFollowup]?
+    let attendanceRounds: [StaffRound]?
+    let absenceEvents: [StaffAbsenceEvent]?
     /// The school's settings by key («school», «schoolStartTime», …).
     let settings: [String: String]?
 }
