@@ -138,6 +138,20 @@ final class AbsenceReportTests: XCTestCase {
         store.rebuildReport()
         XCTAssertEqual(store.reportRows.count, 3)
         // For checking the real file with a spreadsheet program (see the pull request); harmless otherwise.
-        print("KHOTWA-XLSX-BASE64 " + (try Data(contentsOf: file)).base64EncodedString())
+        print("Test Suite KHOTWA-XLSX-BASE64 " + (try Data(contentsOf: file)).base64EncodedString())
+    }
+
+    func testStudentFilesFromOtherProgramsAreRead() throws {
+        let key = NoorReport.key(name: "سارة أحمد الحربي", grade: "الصف الرابع", classroom: "أ")
+        let fromPython = try XCTUnwrap(Data(base64Encoded: Fixtures.noorXlsxOpenpyxl))
+        guard case .found(let first) = NoorReport.read(fromPython, ext: "xlsx") else { return XCTFail("the openpyxl file was not read") }
+        XCTAssertEqual(first.rows, 3)
+        XCTAssertEqual(first.map[key], "1000000001")
+        XCTAssertEqual(first.map[NoorReport.key(name: "خالد عمر العتيبي", grade: "الرابع", classroom: "ب")], "1000000002")
+        XCTAssertEqual(first.map[NoorReport.key(name: "نورة سعد", grade: "الصف الأول", classroom: "أ")], "1000000003")
+        let fromOffice = try XCTUnwrap(Data(base64Encoded: Fixtures.noorXlsxLibreOffice))
+        guard case .found(let second) = NoorReport.read(fromOffice, ext: "xlsx") else { return XCTFail("the LibreOffice file was not read") }
+        XCTAssertEqual(second.rows, 2)
+        XCTAssertEqual(second.map[key], "1000000001")
     }
 }
