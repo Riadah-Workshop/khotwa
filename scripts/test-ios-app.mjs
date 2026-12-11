@@ -126,8 +126,19 @@ const serverFor = {
   InboxList: ['app/api/inbox/route.ts'],
   InboxFull: ['app/api/inbox/route.ts'],
   InboxDetail: ['app/api/inbox/route.ts'],
+  StaffCafe: ['app/api/fushati/route.ts'],
+  StaffMenuItem: ['app/api/fushati/route.ts'],
+  StaffTransfer: ['app/api/fushati/route.ts'],
+  StaffPurchase: ['app/api/fushati/route.ts'],
+  StaffBootstrap: ['app/api/fushati/route.ts'],
+  LookupStudent: ['app/api/fushati/route.ts'],
+  CardLookup: ['app/api/fushati/route.ts'],
+  PurchaseDone: ['app/api/fushati/route.ts'],
+  BalanceRow: ['app/api/fushati/route.ts'],
+  BalanceList: ['app/api/fushati/route.ts'],
+  MenuCreated: ['app/api/fushati/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -164,6 +175,28 @@ ok(inboxRoute.includes('data.ids') && swift.includes('let ids: [String]'), 'mark
 const passwordRoute = read('app/api/parent/password/route.ts');
 for (const field of ['oldPassword', 'newPassword']) ok(passwordRoute.includes('v.' + field) && swift.includes('let ' + field + ':'), 'the password route reads ' + field);
 ok(authSource.includes("path==='/api/inbox'") || authSource.includes("path==='/api/inbox')"), 'every signed-in role may open the inbox (the app shows it to parents)');
+
+// ---- 6c. The cafeteria staff app: every operation, field and permission it uses is one the server has ----
+const permissionsSource = read('lib/fushati/permissions.ts');
+const staffSwift = walk('ios/Khotwa/Features/CafeStaff').map((path) => read(path)).join('\n') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift');
+for (const op of ['purchase', 'create-menu', 'edit-menu', 'delete-menu', 'stock-adjust', 'review-transfer', 'change-password']) ok(cafeRoute.includes("op==='" + op + "'") && staffSwift.includes('"' + op + '"'), 'the staff operation ' + op + ' exists on both sides');
+for (const query of ['bootstrap', 'lookup', 'balances', 'export']) ok(cafeRoute.includes("op==='" + query + "'") && staffSwift.includes('"' + query + '"'), 'the staff read ' + query + ' exists on both sides');
+const purchaseLine = cafeRoute.split('\n').find((line) => line.includes("op==='purchase'")) ?? '';
+const purchaseSchema = cafeRoute.slice(cafeRoute.indexOf("if(op==='purchase')"), cafeRoute.indexOf("if(op==='purchase')") + 600);
+for (const field of ['requestId', 'token', 'cafeteriaId', 'items', 'quantity']) ok(purchaseSchema.includes(field) && staffSwift.includes('let ' + field + ':'), 'the sale field ' + field + ' is read by the route and sent by the app');
+ok(purchaseLine !== '' && /requestId:id/.test(purchaseSchema) && staffSwift.includes('UUID()'), 'every sale attempt carries a fresh request id the route can de-duplicate');
+const schemaAfter = (op) => cafeRoute.slice(cafeRoute.indexOf("if(op==='" + op + "')"), cafeRoute.indexOf("if(op==='" + op + "')") + 700);
+const sentFields = { 'stock-adjust': ['menuId', 'delta', 'tracked', 'threshold', 'reason'], 'review-transfer': ['id', 'status', 'note'], 'create-menu': ['cafeteriaId', 'name', 'category', 'price', 'barcode'], 'edit-menu': ['id', 'name', 'category', 'price', 'active', 'available'], 'delete-menu': ['id'], 'change-password': ['oldPassword', 'newPassword'] };
+for (const [op, fields] of Object.entries(sentFields)) for (const field of fields) ok(new RegExp('\\b' + field + '\\b').test(schemaAfter(op)) && staffSwift.includes('let ' + field + ':'), `the ${op} field ${field} is read by the route and sent by the app`);
+const usedPermissions = [...new Set([...staffSwift.matchAll(/can\("([a-z_]+)"\)/g)].map((match) => match[1]))];
+ok(usedPermissions.length >= 8, 'the staff app checks the permissions the server grants');
+for (const permission of usedPermissions) ok(permissionsSource.includes("'" + permission + "'"), 'the permission ' + permission + ' exists on the server');
+for (const reason of ['opening', 'receipt', 'correction']) ok(cafeRoute.includes("'" + reason + "'") && staffSwift.includes('"' + reason + '"'), 'the stock reason ' + reason + ' exists on both sides');
+ok(read('ios/project.yml').includes('NSCameraUsageDescription'), 'the camera permission text is declared (the card scanner needs it)');
+ok(staffSwift.includes('AVCaptureMetadataOutput') && !/NSPrivacyAccessedAPICategory/.test(staffSwift), 'the scanner uses the camera API only (no required-reason API)');
+const categoryTs = read('lib/fushati/categories.ts');
+for (const entry of [...staffSwift.matchAll(/FushatiCategoryEntry\(ar: "([^"]+)"/g)].map((match) => match[1])) ok(categoryTs.includes("'" + entry + "'"), 'the product category ' + entry + ' exists on the server');
+ok(read('ios/Khotwa/Features/Gateway/RootView.swift').includes('CafeStaffHome(account: account)'), 'the cafeteria roles open the staff app');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');
