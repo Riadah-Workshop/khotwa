@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «المزيد»: the Student Affairs agent's other work (leave requests, notices to parents, his inbox, and the rest as it arrives) and the account.
+/// «المزيد»: the Student Affairs agent's other work (leave requests, reports, admissions, group registration, notices to parents, his inbox, and the rest as it arrives) and the account.
 struct StaffMoreScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     let account: Account
@@ -30,6 +30,11 @@ struct StaffMoreScreen: View {
                         MovementsScreen(store: movements, staff: staff, school: account.school, responsible: staff.deputyName.isEmpty ? account.name : staff.deputyName)
                     } label: {
                         row(lang.t("القبول والنقل", "Admissions and transfers"), icon: "person.crop.circle.badge.plus", tone: .green, badge: 0)
+                    }
+                    NavigationLink {
+                        BatchCasesScreen(staff: staff)
+                    } label: {
+                        row(lang.t("التسجيل الجماعي", "Group case entry"), icon: "person.3.fill", tone: .amber, badge: 0)
                     }
                     NavigationLink {
                         NoticesScreen(staff: staff, store: notices)
