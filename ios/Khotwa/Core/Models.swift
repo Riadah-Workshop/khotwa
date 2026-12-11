@@ -370,6 +370,101 @@ struct StaffMovementSaved: Codable, Equatable {
     let row: StaffMovement
 }
 
+// MARK: Attendance and absence reports (GET /api/attendance-report; the figures are worked out on the phone from these counts)
+
+/// A word in both languages, as lib/attendance-stats.ts sends it.
+struct ReportText: Codable, Equatable {
+    let ar: String
+    let en: String
+}
+
+struct ReportDay: Codable, Equatable {
+    let date: String
+    let present: Int
+    let late: Int
+    let absent: Int
+}
+
+struct ReportClass: Codable, Equatable {
+    let grade: String
+    let classroom: String
+    let students: Int
+    let present: Int
+    let late: Int
+    let absent: Int
+}
+
+struct ReportStudent: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let present: Int
+    let late: Int
+    let absent: Int
+}
+
+struct ReportBand: Codable, Equatable {
+    let id: String
+    let label: ReportText
+    let count: Int
+}
+
+struct ReportRange: Codable, Equatable {
+    let from: String
+    let to: String
+}
+
+/// One report: counts by day and by class, how many students have how many absences, and (a detailed report only) one row per student.
+struct ReportData: Codable, Equatable {
+    let range: ReportRange
+    let mode: String
+    let days: [ReportDay]
+    let classes: [ReportClass]
+    let bands: [ReportBand]
+    let students: [ReportStudent]?
+}
+
+struct ReportTerm: Codable, Equatable {
+    let from: String
+    let to: String
+}
+
+struct ReportCalendar: Codable, Equatable {
+    let year: ReportTerm
+    let terms: [ReportTerm]
+}
+
+struct ReportGradeClasses: Codable, Equatable {
+    let grade: String
+    let classes: [String]
+}
+
+struct ReportLimits: Codable, Equatable {
+    let maxDays: Int
+}
+
+/// Today, the school calendar (saved or approximate), and the grades with their classes.
+struct ReportSetup: Codable, Equatable {
+    let today: String
+    let calendar: ReportCalendar
+    let custom: Bool
+    let stale: Bool
+    let grades: [ReportGradeClasses]
+    let limits: ReportLimits
+}
+
+struct ReportPerson: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let grade: String
+    let classroom: String
+}
+
+struct ReportPeople: Codable, Equatable {
+    let students: [ReportPerson]
+}
+
 /// A notice Student Affairs sent to a parent, as the sent list shows it.
 struct StaffSentNotice: Codable, Equatable, Identifiable {
     let id: String
