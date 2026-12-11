@@ -136,7 +136,15 @@ struct BatchCasesScreen: View {
     private var studentsSection: some View {
         Section(header: Text(lang.t("الطلاب", "Students"))) {
             NavigationLink {
-                BatchStudentPicker(staff: staff, type: draft.type, day: draft.day, picked: $draft.studentIds)
+                StudentMultiPicker(
+                    staff: staff,
+                    limit: BatchCases.studentsMax,
+                    already: BatchCases.alreadyLate(staff.allCases, type: draft.type, day: draft.day),
+                    alreadyNote: lang.t("مسجل بالتأخر اليوم المحدد", "Lateness already recorded on this date"),
+                    selectLabel: lang.t("تحديد الطلاب المعروضين غير المسجلين", "Select displayed students not yet recorded"),
+                    footer: lang.t("يمكن تحديد حتى 200 طالب في العملية الواحدة.", "Select up to 200 students per operation."),
+                    picked: $draft.studentIds
+                )
             } label: {
                 studentsRow
             }

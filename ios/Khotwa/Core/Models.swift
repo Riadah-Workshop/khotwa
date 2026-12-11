@@ -378,6 +378,59 @@ struct StaffBatchSaved: Codable, Equatable {
     let skippedNames: [String]?
 }
 
+// MARK: Trip and activity consents (GET /api/school-work)
+
+/// A trip or activity the school asked the parents to agree to.
+struct StaffTrip: Codable, Equatable, Identifiable {
+    let id: String
+    let kind: String?
+    let title: String
+    let destination: String?
+    let eventDate: String
+    let meetingTime: String
+    let departureTime: String?
+    let returnTime: String
+    let supervisor: String
+    let details: String?
+    /// «open» or «closed».
+    let status: String?
+    let executionStatus: String?
+    let revision: Int?
+    let createdAt: String?
+    let actor: String?
+}
+
+/// One student's place on a trip and what his parent answered.
+struct StaffTripStudent: Codable, Equatable, Identifiable {
+    let id: String
+    let tripId: String
+    let studentId: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let phone: String?
+    /// «pending», «approved» or «declined».
+    let response: String?
+    /// How the answer came: «paper», «whatsapp» or «other».
+    let source: String?
+    let notes: String?
+    let recordedAt: String?
+    let actor: String?
+    let revision: Int?
+}
+
+/// The trips and their participants; the same address also sends tasks and evidence, which the app does not read.
+struct StaffTripData: Codable, Equatable {
+    let trips: [StaffTrip]
+    let participants: [StaffTripStudent]
+}
+
+/// The answer of `POST /api/school-work {op:"trip-create"}`.
+struct StaffTripSaved: Codable, Equatable {
+    let ok: Bool?
+    let id: String?
+}
+
 // MARK: Attendance and absence reports (GET /api/attendance-report; the figures are worked out on the phone from these counts)
 
 /// A word in both languages, as lib/attendance-stats.ts sends it.
