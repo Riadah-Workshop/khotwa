@@ -116,6 +116,9 @@ const serverFor = {
   StaffLeaveList: ['app/api/leave/route.ts'],
   StaffLeavePending: ['app/api/leave/route.ts'],
   StaffLeaveDecided: ['app/api/leave/route.ts'],
+  StaffMovement: ['lib/student-movements.ts'],
+  StaffMovementList: ['app/api/student-movements/route.ts'],
+  StaffMovementSaved: ['app/api/student-movements/route.ts'],
   StaffSentNotice: ['app/api/inbox/route.ts'],
   StaffSentList: ['app/api/inbox/route.ts'],
   StaffNoticeSkipped: ['app/api/inbox/route.ts'],
@@ -443,6 +446,41 @@ for (const [arabic, english] of pairsIn(groupScreenSwift)) {
   same(english, site, 'the English for «' + arabic + '» is the website\'s');
 }
 ok(groupMatched >= 25, 'most of the group message wording has the website\'s own English (' + groupMatched + ' found)');
+
+// ---- 6j. Student Affairs admissions and transfers: the kinds, statuses, checklist, limits, rules and wording are the website's ----
+const movementLib = read('lib/student-movements.ts');
+const movementRoute = read('app/api/student-movements/route.ts');
+const movementPanel = read('app/student-movements.tsx');
+const movementRules = read('ios/Khotwa/Features/Staff/Movements.swift');
+const movementStore = read('ios/Khotwa/Features/Staff/MovementsStore.swift');
+const movementScreens = ['MovementsScreen', 'MovementFormSheet'].map((name) => read('ios/Khotwa/Features/Staff/' + name + '.swift')).join('\n');
+for (const [site, app] of [['MOVEMENT_KINDS', 'kinds'], ['MOVEMENT_STATUSES', 'statuses'], ['MOVEMENT_CHECKS', 'checks']]) same([...(new RegExp('static let ' + app + ' = \\[([^\\]]*)\\]').exec(movementRules)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1]), stringsOf(new RegExp(site + '=\\[([^\\]]*)\\]').exec(movementLib)?.[1] ?? ''), 'the movement ' + app + ' are the website\'s, in its order');
+same([...(/struct StaffMovement\b[^{]*\{([\s\S]*?)\n\}/m.exec(models)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]).sort(), [...(/movementInput=z\.object\(\{(.*?)\}\)\.superRefine/s.exec(movementLib)?.[1] ?? '').matchAll(/(?:^|,)(\w+):(?:z\.|schoolDateSchema)/g)].map((match) => match[1]).sort(), 'a request has the keys the route parses');
+for (const [site, app] of [['name:z.string().trim().min(2).max(150)', 'static let nameMin = 2'], ['name:z.string().trim().min(2).max(150)', 'static let nameMax = 150'], ['grade:z.string().trim().max(50)', 'static let gradeMax = 50'], ['classroom:z.string().trim().max(50)', 'draft.classroom.trimmed.count > gradeMax'], ['school:z.string().trim().max(200)', 'static let schoolMax = 200'], ['responsible:z.string().trim().max(150)', 'static let responsibleMax = 150'], ['notes:z.string().trim().max(3000)', 'static let notesMax = 3000']]) ok(movementLib.includes(site) && movementRules.includes(app), 'the movement limit «' + site + '» is on both sides');
+ok(movementLib.includes("v.kind!=='admission'&&!v.school") && movementLib.includes("'حدد المدرسة الأخرى'") && movementRules.includes('draft.kind != "admission" && draft.school.trimmed.isEmpty') && movementRules.includes('"حدد المدرسة الأخرى"'), 'a transfer must name the other school, on both sides');
+ok(movementLib.includes("v.kind==='outgoing'&&!v.studentId") && movementLib.includes("'اختر الطالب من دليل خطوة'") && movementRules.includes('draft.kind == "outgoing" && draft.studentId.isEmpty') && movementRules.includes('"اختر الطالب من دليل خطوة"'), 'a transfer out needs a directory student, on both sides');
+ok(movementLib.includes("v.status==='completed'&&MOVEMENT_CHECKS.some(k=>!v.checks.includes(k))") && movementLib.includes("'أكمل قائمة التحقق قبل إغلاق الطلب'") && movementRules.includes('draft.status == "completed" && checks.contains(where: { !draft.checks.contains($0) })') && movementRules.includes('"أكمل قائمة التحقق قبل إغلاق الطلب"'), 'a completed request needs all four steps, on both sides');
+ok(movementRoute.includes('راجع اسم الطالب والمدرسة والتاريخ وقائمة التحقق.'), 'the route\'s general refusal exists');
+ok(movementRules.includes('"راجع اسم الطالب والمدرسة والتاريخ وقائمة التحقق."') && movementRules.includes('"راجع التاريخ"') && /schoolDateSchema=z\.string\(\)\.refine\(schoolDate,'راجع التاريخ'\)/.test(read('lib/school-work.ts')), 'the refusals the app shows first are the server\'s');
+ok(read('lib/school-work.ts').includes("value>='2020-01-01'&&value<='2100-12-31'") && /static let firstDay = "2020-01-01"/.test(movementRules) && /static let lastDay = "2100-12-31"/.test(movementRules), 'a request date is a real day between 2020 and 2100, on both sides');
+ok(movementRoute.includes("msg.startsWith('تغير')?409:400") && movementStore.includes('hasPrefix("تغير")'), 'a conflicting update (409) is recognised by its message, and the list is loaded again');
+ok(movementPanel.includes("setRows(old=>[row,...old.filter(r=>r.id!==row.id)])") && movementStore.includes('[value.row] + (rows ?? []).filter { $0.id != value.row.id }'), 'a saved request goes first and replaces its old row, on both sides');
+ok(movementPanel.includes("{id:crypto.randomUUID(),revision:0,studentId:'',name:'',grade:'',classroom:'',kind:k,date:riyadhSchoolToday(),school:'',responsible,status:'new',checks:[],notes:''}") && /revision: 0, studentId: "", name: "", grade: "", classroom: "", kind: kind, date: today, school: "", responsible: responsible, status: "new", checks: \[\], notes: ""/.test(movementRules), 'a new request starts the way the website starts it');
+ok(movementPanel.includes('.slice(0,40)') && /static let matchesMax = 40/.test(movementRules) && movementPanel.includes("(s.name+' '+s.grade+' '+s.classroom).includes(pick.trim())"), 'the students offered for linking are the first 40 whose name, grade and class hold the words');
+ok(movementPanel.includes("[r.name,r.grade,r.classroom,r.school].join(' ').includes(query.trim())") && movementRules.includes('[row.name, row.grade, row.classroom, row.school].joined(separator: " ")'), 'the list is searched in name, grade, class and school, on both sides');
+ok(movementPanel.includes('{r.checks.length}/4') && movementScreens.includes('String(row.checks.count) + "/4 "'), 'a request shows how many of the four steps are done, on both sides');
+ok(movementPanel.includes('{!draft.studentId&&<div className="form-grid">') && movementScreens.includes('if draft.studentId.isEmpty { nameSection }'), 'the name, grade and class fields are shown only for a student who is not linked, on both sides');
+ok(movementPanel.includes("draft.kind!=='admission'&&<label>") && movementScreens.includes('if draft.kind != "admission" {'), 'the other school is asked for transfers only, on both sides');
+ok(/"\/api\/student-movements"/.test(movementStore) && !/op: "(delete|remove)/.test(movementStore), 'the app reads and saves requests; it never deletes one');
+ok(read('ios/Khotwa/Features/Staff/StaffHome.swift').includes('MovementsStore()'), 'the app offers admissions and transfers in the Student Affairs home');
+const movementWords = new Map([...movementPanel.matchAll(/\bt\('((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\)/g)].map((match) => [match[1].replace(/\\'/g, "'"), match[2].replace(/\\'/g, "'")]));
+let movementMatched = 0;
+for (const [arabic, english] of pairsIn(movementRules + '\n' + movementScreens + '\n' + movementStore)) {
+  if (!movementWords.has(arabic)) continue;
+  movementMatched++;
+  same(english, movementWords.get(arabic), 'the English for «' + arabic + '» is the website\'s');
+}
+ok(movementMatched >= 28, 'most of the admissions wording has the website\'s own English (' + movementMatched + ' found)');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

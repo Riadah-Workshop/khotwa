@@ -9,11 +9,12 @@ struct StaffHome: View {
     @StateObject private var leave = LeaveReviewStore()
     @StateObject private var notices = NoticeStore()
     @StateObject private var inbox = InboxStore()
+    @StateObject private var movements = MovementsStore()
 
     private var accountNote: String {
         lang.t(
-            "تسجيل الحالات والحصر ومتابعة الغياب المتكرر والاستئذان وإشعار أولياء الأمور من التطبيق. رسائل أولياء الأمور والزيارات والتقارير ما زالت من موقع خطوة.",
-            "Record cases and attendance, follow up repeated absence, answer leave requests and notify parents from the app. Messages from parents, visitors and reports are still on the Khotwa website."
+            "تسجيل الحالات والحصر ومتابعة الغياب المتكرر والاستئذان وإشعار أولياء الأمور من التطبيق. القبول والنقل ضمن «المزيد». رسائل أولياء الأمور والزيارات والتقارير ما زالت من موقع خطوة.",
+            "Record cases and attendance, follow up repeated absence, answer leave requests and notify parents from the app, and track admissions and transfers under More. Messages from parents, visitors and reports are still on the Khotwa website."
         )
     }
 
@@ -27,7 +28,7 @@ struct StaffHome: View {
                 .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
             StudentsScreen(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
-            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox)
+            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements)
                 .tabItem { Label(lang.t("المزيد", "More"), systemImage: "ellipsis.circle") }
                 .badge(leave.pending + inbox.unread)
         }
@@ -36,6 +37,7 @@ struct StaffHome: View {
             leave.attach(session: session, lang: lang)
             notices.attach(session: session, lang: lang)
             inbox.attach(session: session, lang: lang)
+            movements.attach(session: session, lang: lang)
             await store.load()
             await leave.loadCount()
             await inbox.refreshCount()

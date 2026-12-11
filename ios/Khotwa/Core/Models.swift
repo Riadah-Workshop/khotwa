@@ -344,6 +344,31 @@ struct StaffLeaveDecided: Codable, Equatable {
     let notified: Bool?
 }
 
+/// «القبول والنقل»: one request (new admission, transfer in, transfer out) as the website stores it.
+struct StaffMovement: Codable, Equatable, Identifiable {
+    let id: String
+    let revision: Int
+    let studentId: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let kind: String
+    let date: String
+    let school: String
+    let responsible: String
+    let status: String
+    let checks: [String]
+    let notes: String
+}
+
+struct StaffMovementList: Codable, Equatable {
+    let rows: [StaffMovement]
+}
+
+struct StaffMovementSaved: Codable, Equatable {
+    let row: StaffMovement
+}
+
 /// A notice Student Affairs sent to a parent, as the sent list shows it.
 struct StaffSentNotice: Codable, Equatable, Identifiable {
     let id: String
