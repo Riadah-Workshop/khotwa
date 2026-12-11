@@ -4,6 +4,8 @@ import SwiftUI
 struct InboxScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: InboxStore
+    /// Something for the leading edge of the bar (the staff app's cafeteria and account menu); nothing in the other apps.
+    var leading: AnyView? = nil
     @State private var unreadOnly = false
 
     var body: some View {
@@ -43,6 +45,9 @@ struct InboxScreen: View {
             .background(Brand.page.ignoresSafeArea())
             .navigationTitle(lang.t("الرسائل", "Messages"))
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    if let leading = leading { leading }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task { await store.markAllRead() }

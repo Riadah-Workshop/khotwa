@@ -15,7 +15,7 @@ which account opens, and the app opens that account's home:
 | **School manager** | **School**: attendance rate, absences, students, open follow-ups, attendance bars, cases by type, students by grade, cases by month; period 7 / 30 / 90 days. **Account** | Reports, exports, printing |
 | **Absence officer** | **Today's roll**: today's classes with progress, each student marked present / late / absent, "finish class" (the rest are present), the 10:00 cut-off shown and enforced by the server. **Account** | Anything else (the officer's role is only this) |
 | **Student Affairs Agent** | **Today**: absent and late today, school figures. **Students**: find a student, attendance, cases, call the guardian. **Account** | Recording cases, attendance rounds, contacts, messages, imports, reports (read-only in the app) |
-| **Cafeteria manager / staff** | **Account** with a note that the Fushati tools are on the website for now | Till, reports, stock (planned) |
+| **Cafeteria administrator / agent** | What the server lets the person do in the chosen cafeteria decides the tabs. **Sell** (`pos`): scan the student's QR card with the camera (or paste the code), see the student, the balance, what is left of today's limit and today's attendance, pick the products the parent allows, confirm; a sale to an absent student is refused, a retry cannot sell twice. **Transfers** (`transfers_review`): the parents' bank transfers with the receipt picture or PDF, approve (adds the credit) or reject with a note. **Menu** (`menu_propose` / `menu_manage` / `inventory_*`): add a product (an agent who may only propose sends it without a price, waiting for approval), edit, price, switch off or remove, scan its barcode, count stock. **Sales** (`sales_view` / `balances_view` / `reports`): today and this month, every student's balance and limit, the month's CSV to share. **Messages** and **Account** (cafeteria switcher, language, password; a temporary password must be replaced before anything else opens) | Cafeterias, staff, subscription, presence and the stock receiving/transfer desk (website) |
 | **System administrator** | A screen that sends them to the website. **The app never starts an administrator session** | The whole console |
 
 If one set of details opens several accounts, the app shows a list of them (name, role, school) and the person picks one, like the website's `/gateway`.
@@ -47,7 +47,7 @@ Safety rules (tested in `scripts/test-app-session.mjs`):
 * Sign-ins and sign-in failures never reach the change log (they leave the gateway before it).
 
 The routes the app reads and writes are the website's own, unchanged: `GET /api/parent/status`, `GET|POST /api/parent/leave`,
-`GET|POST /api/fushati` (a parent's wallet: `bootstrap`, `menu`, `history`, `qr`, `set-daily-limit`, `settings`, `rotate-card`), `GET|POST /api/fushati/receipts` (the transfer picture), `GET|POST /api/inbox`, `POST /api/parent/password`,
+`GET|POST /api/fushati` (a parent's wallet: `bootstrap`, `menu`, `history`, `qr`, `set-daily-limit`, `settings`, `rotate-card`; cafeteria staff: `bootstrap`, `lookup`, `balances`, `export`, `purchase`, `create-menu`, `edit-menu`, `delete-menu`, `stock-adjust`, `review-transfer`, `change-password`), `GET|POST /api/fushati/receipts` (the transfer picture), `GET|POST /api/inbox`, `POST /api/parent/password`,
 `GET /api/manager/overview?from&to`, `GET|POST /api/absence-officer`, `GET /api/data` (Student Affairs). `scripts/test-ios-app.mjs` checks that every address the
 Swift code calls exists, that every field it decodes is one the server sends, that every role has a home, and that the way the app names itself
 (`KhotwaApp/<version> (ios)`, `X-Khotwa-App: ios/<version>`) is what the server reads.
@@ -143,7 +143,7 @@ which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a f
 ## Not in this version
 
 * Push notifications (needs APNs keys from the Apple account and a sender on the server), Face ID unlock, offline cache.
-* Cafeteria (Fushati) staff tools; Student Affairs writing (cases, rounds, contacts); manager reports and exports. (The parent's app is complete.)
+* Cafeteria staff: the stock receiving and transfer desk (`/api/fushati/inventory`) and the detailed reports; cafeteria administration stays on the website. Student Affairs writing (cases, rounds, contacts); manager reports and exports. (The parent's app is complete; the cafeteria till, transfers, menu and sales are in.)
 * The Student Affairs screens read the website's whole `/api/data` bundle (the same one the website loads), which is large for a big school; a lighter endpoint is the natural next step.
 * Android (same API; a Kotlin/Compose app or a shared plan can follow).
 * The app has not been run on a device by its author: it compiles and passes its tests on GitHub's macOS runner, and the first TestFlight build is the real check of layout and Arabic wording.
