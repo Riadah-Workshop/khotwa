@@ -111,6 +111,11 @@ const serverFor = {
   StaffRound: ['db/schema.ts'],
   StaffAbsenceEvent: ['db/schema.ts'],
   StaffAbsenceFollow: ['db/schema.ts'],
+  StaffLeave: ['lib/leave-requests.ts'],
+  StaffLeaveCounts: ['app/api/leave/route.ts'],
+  StaffLeaveList: ['app/api/leave/route.ts'],
+  StaffLeavePending: ['app/api/leave/route.ts'],
+  StaffLeaveDecided: ['app/api/leave/route.ts'],
   StaffData: ['app/api/data/route.ts'],
   Account: ['lib/standalone-auth.ts'],
   ChoiceAccount: ['lib/standalone-auth.ts'],
@@ -332,6 +337,32 @@ for (const [arabic, english] of pairsIn(followScreen)) {
 }
 ok(matched >= 25, 'most of the follow-up screen wording has the website\'s own English (' + matched + ' found)');
 ok(!/op: "absence-delete"|"absence-reopen"/.test(storeSwift), 'the app only updates a follow-up; the server opens them');
+
+// ---- 6h. Student Affairs leave requests: the statuses, the answer and its wording are the website's ----
+const leaveLib = read('lib/leave-requests.ts');
+const leaveRoute = read('app/api/leave/route.ts');
+const leavePanel = read('app/leave-requests-panel.tsx');
+const leaveStoreSwift = read('ios/Khotwa/Features/Staff/LeaveReviewStore.swift');
+const leaveScreenSwift = read('ios/Khotwa/Features/Staff/LeaveReviewScreen.swift');
+same([...(/LEAVE_STATUSES = \[([^\]]*)\]/.exec(leaveLib)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]).concat(['all']), [...(/static let statuses = \[([^\]]*)\]/.exec(leaveStoreSwift)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1]), 'the leave statuses (and «all») are the website\'s, in its order');
+for (const [status, ar, en] of [...leaveLib.matchAll(/(\w+): \{ar: '([^']+)', en: '([^']+)'\}/g)].map((match) => [match[1], match[2], match[3]])) ok(leaveScreenSwift.includes('case "' + status + '": return lang.t("' + ar + '", "' + en + '")'), 'the leave status «' + status + '» has the website\'s Arabic and English');
+for (const [status, tone] of [['pending', 'amber'], ['approved', 'green'], ['declined', 'red']]) ok(new RegExp(status + ": '" + tone + "'").test(leavePanel) && leaveScreenSwift.includes('case "' + status + '": return .' + tone), 'the leave status «' + status + '» is shown in ' + tone + ', as on the website');
+ok(/cancelled: 'slate'/.test(leavePanel) && leaveScreenSwift.includes('default: return .slate'), 'a cancelled request is slate, as on the website');
+ok(/note: \{max: 300\}/.test(leaveLib) && /static let noteLimit = 300/.test(leaveStoreSwift), 'the note to the parent is at most 300 characters, on both sides');
+ok(leaveRoute.includes("body.op !== 'decide'") && leaveRoute.includes('isLeaveDecision(body.decision)') && leaveRoute.includes('body.id') && leaveRoute.includes('body.note') && /op: "decide"/.test(leaveStoreSwift), 'the answer is {op: decide, id, decision, note} at the top level, on both sides');
+same([...(/struct LeaveDecisionBody\b[^{]*\{([\s\S]*?)\n\}/m.exec(leaveStoreSwift)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]), ['op', 'id', 'decision', 'note'], 'the answer body has the keys the route reads');
+ok(leaveLib.includes("value === 'approved' || value === 'declined'") && /decision == "approved" \|\| decision == "declined"/.test(leaveStoreSwift), 'the decisions are approved and declined, on both sides');
+ok(leaveRoute.includes("url.searchParams.get('status')") && leaveRoute.includes("url.searchParams.get('count') === '1'") && leaveStoreSwift.includes('name: "status"') && leaveStoreSwift.includes('name: "count", value: "1"'), 'the list and the count are asked the way the route reads them');
+ok(leaveRoute.includes("role === 'main_admin' || role === 'deputy'") && read('ios/Khotwa/Features/Staff/StaffHome.swift').includes('StaffMoreScreen('), 'only the Student Affairs agent (and administrator) can reach the leave route, and the app offers it in that home only');
+ok(/"\/api\/leave"/.test(leaveStoreSwift) && !/op: "(cancel|create|delete)/.test(leaveStoreSwift), 'the staff app only reads and answers leave requests');
+const leaveWords = new Map([...leavePanel.matchAll(/\bt\('((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\)/g)].map((match) => [match[1].replace(/\\'/g, "'"), match[2].replace(/\\'/g, "'")]));
+let leaveMatched = 0;
+for (const [arabic, english] of pairsIn(leaveScreenSwift + '\n' + leaveStoreSwift)) {
+  if (!leaveWords.has(arabic)) continue;
+  leaveMatched++;
+  same(english, leaveWords.get(arabic), 'the English for «' + arabic + '» is the website\'s');
+}
+ok(leaveMatched >= 14, 'most of the leave wording has the website\'s own English (' + leaveMatched + ' found)');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

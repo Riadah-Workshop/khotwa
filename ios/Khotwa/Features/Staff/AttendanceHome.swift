@@ -42,16 +42,8 @@ struct AttendanceHome: View {
     }
 
     private var choices: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Part.allCases) { value in
-                    Button(label(value)) { part = value }
-                        .buttonStyle(PartButtonStyle(selected: part == value))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
+        let items: [ChipItem<Part>] = Part.allCases.map { ChipItem(id: $0, label: label($0)) }
+        return ChipBar(items: items, selection: $part)
     }
 
     @ViewBuilder
@@ -62,21 +54,5 @@ struct AttendanceHome: View {
         case .scan: ScanScreen(store: store)
         case .follow: FollowCentreScreen(store: store)
         }
-    }
-}
-
-/// One of the choices above the attendance screens: filled when chosen.
-private struct PartButtonStyle: ButtonStyle {
-    let selected: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(selected ? Color.white : Color.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(selected ? Brand.solid : Brand.card)
-            .clipShape(Capsule())
-            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
