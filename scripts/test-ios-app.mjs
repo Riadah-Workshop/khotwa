@@ -116,6 +116,10 @@ const serverFor = {
   StaffLeaveList: ['app/api/leave/route.ts'],
   StaffLeavePending: ['app/api/leave/route.ts'],
   StaffLeaveDecided: ['app/api/leave/route.ts'],
+  StaffSentNotice: ['app/api/inbox/route.ts'],
+  StaffSentList: ['app/api/inbox/route.ts'],
+  StaffNoticeSkipped: ['app/api/inbox/route.ts'],
+  StaffNoticeSent: ['app/api/inbox/route.ts'],
   StaffData: ['app/api/data/route.ts'],
   Account: ['lib/standalone-auth.ts'],
   ChoiceAccount: ['lib/standalone-auth.ts'],
@@ -363,6 +367,82 @@ for (const [arabic, english] of pairsIn(leaveScreenSwift + '\n' + leaveStoreSwif
   same(english, leaveWords.get(arabic), 'the English for «' + arabic + '» is the website\'s');
 }
 ok(leaveMatched >= 14, 'most of the leave wording has the website\'s own English (' + leaveMatched + ' found)');
+
+// ---- 6i. Student Affairs notices to parents and the group message: the kinds, titles, limits, bodies, number rules and wording are the website's ----
+const noticesLib = read('lib/notifications.ts');
+const inboxUi = read('app/inbox/inbox-ui.ts');
+const composer = read('app/inbox/student-composer.tsx');
+const composeFields = read('app/inbox/compose-fields.tsx');
+const sentActions = read('app/inbox/use-sent-actions.ts');
+const parentView = read('lib/parent-view.ts');
+const noticeKindsSwift = read('ios/Khotwa/Features/Staff/NoticeKinds.swift');
+const draftSwift = read('ios/Khotwa/Features/Staff/NoticeDraft.swift');
+const noticeStoreSwift = read('ios/Khotwa/Features/Staff/NoticeStore.swift');
+const noticeScreens = ['NoticesScreen', 'NoticeComposeView', 'SentNoticesView'].map((name) => read('ios/Khotwa/Features/Staff/' + name + '.swift')).join('\n');
+const groupLib = read('lib/group-message.ts');
+const groupPanel = read('app/group-message.tsx');
+const groupSwift = read('ios/Khotwa/Features/Staff/GroupMessage.swift');
+const groupScreenSwift = read('ios/Khotwa/Features/Staff/GroupMessageScreen.swift');
+const stringsOf = (text) => [...text.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+same([...(/static let categories = \[([^\]]*)\]/.exec(noticeKindsSwift)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1]), stringsOf(/STUDENT_CATEGORIES = \[([^\]]*)\]/.exec(noticesLib)?.[1] ?? ''), 'the notice kinds are the website\'s, in its order');
+const labelRows = [...noticesLib.matchAll(/^\s+(\w+): \{ar: '([^']+)', en: '([^']+)'\},?$/gm)].map((match) => [match[1], match[2], match[3]]);
+const kindIds = stringsOf(/STUDENT_CATEGORIES = \[([^\]]*)\]/.exec(noticesLib)?.[1] ?? '');
+for (const [id, arabic, english] of labelRows.filter(([id]) => kindIds.includes(id))) ok(noticeKindsSwift.includes('"' + id + '": ("' + arabic + '", "' + english + '")'), 'the notice kind «' + id + '» has the website\'s Arabic and English name');
+for (const [id, arabic, english] of [...inboxUi.matchAll(/^\s+(\w+): \{ar: '([^']+)', en: '([^']+)'\},?$/gm)].map((match) => [match[1], match[2], match[3]]).filter(([id]) => kindIds.includes(id))) ok(noticeKindsSwift.includes('"' + id + '": ("' + arabic + '", "' + english + '")'), 'the suggested title of «' + id + '» is the website\'s, in both languages');
+const toneRows = Object.fromEntries([...(/CATEGORY_TONE[^=]*=\s*\{([^}]*)\}/.exec(inboxUi)?.[1] ?? '').matchAll(/(\w+): '(\w+)'/g)].map((match) => [match[1], match[2]]));
+for (const id of kindIds) {
+  const tone = toneRows[id];
+  const swiftTone = id === 'general' ? /default: return \.slate/.test(noticeKindsSwift) : new RegExp('case [^\\n]*"' + id + '"[^\\n]*: return \\.' + tone + '\\b').test(noticeKindsSwift);
+  ok(tone && swiftTone, 'the notice kind «' + id + '» has the website\'s colour (' + tone + ')');
+}
+ok(/LIMITS = \{title: \{min: 3, max: 120\}, body: \{min: 3, max: 4000\}, students: 150,/.test(noticesLib) && /static let titleMin = 3/.test(noticeKindsSwift) && /static let titleMax = 120/.test(noticeKindsSwift) && /static let bodyMin = 3/.test(noticeKindsSwift) && /static let bodyMax = 4000/.test(noticeKindsSwift) && /static let studentsMax = 150/.test(noticeKindsSwift), 'the title, text and student limits are the website\'s');
+ok(/title\.trim\(\)\.length >= LIMITS\.title\.min/.test(composer) && /body\.trim\(\)\.length >= LIMITS\.body\.min/.test(composer) && /title\.trimmed\.count >= titleMin/.test(noticeKindsSwift) && /body\.trimmed\.count >= bodyMin/.test(noticeKindsSwift), 'a notice is ready with a title and a text of three letters or more, on both sides');
+ok(composer.includes("useState<string>('general')") && /category = "general"/.test(draftSwift) && composer.includes('SUGGESTED_TITLE.general[language]') && draftSwift.includes('suggestedTitle("general"'), 'the form opens on «general» with its suggested title, on both sides');
+ok(composer.includes('if (titleSuggested || !title.trim())') && draftSwift.includes('if titleSuggested || title.trimmed.isEmpty'), 'the suggested title follows the kind until he writes his own, on both sides');
+ok(composer.includes("if ((answer.sent ?? 0) > 0) { setPicked([]); setBody(''); setPriority('normal'); }") && /picked = \[\]\s+body = ""\s+important = false/.test(draftSwift) && /return value\.sent > 0/.test(noticeStoreSwift), 'the people, the text and the flag are cleared only when someone was reached, on both sides');
+ok(composer.includes('if (event && picked.length > 1) return;') && /picked\.count > 1/.test(noticeScreens) && composer.includes('{picked.length > 1') && /confirming = true/.test(noticeScreens), 'sending to more than one parent asks first, on both sides');
+const sendKeys = [...(/data: \{(studentIds[^}]*)\}/.exec(composer)?.[1] ?? '').matchAll(/(\w+)/g)].map((match) => match[1]).filter((word) => word !== 'picked');
+same([...(/struct SendNoticePayload\b[^{]*\{([\s\S]*?)\n\}/m.exec(noticeKindsSwift)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]), sendKeys, 'the notice body has the keys the composer sends');
+for (const field of ['studentIds', 'category', 'priority', 'title', 'body']) ok(inboxRoute.includes('data.' + field) || inboxRoute.includes("data.studentIds") || new RegExp('\\b' + field + '\\b').test(inboxRoute), 'the inbox route reads ' + field);
+ok(composer.includes("op: 'send-student'") && noticeStoreSwift.includes('op: "send-student"') && inboxRoute.includes("case 'send-student'"), 'sending a notice is «send-student» on both sides');
+ok(sentActions.includes("op: 'withdraw', data: {id}") && noticeStoreSwift.includes('op: "withdraw"') && /struct WithdrawPayload[^{]*\{\s*let id: String/.test(noticeKindsSwift) && inboxRoute.includes("case 'withdraw'"), 'withdrawing is «withdraw» with an id, on both sides');
+ok(composer.includes("'/api/inbox?sent=student'") && noticeStoreSwift.includes('name: "sent", value: "student"') && sentActions.includes('/api/inbox?id=') && noticeStoreSwift.includes('name: "id", value: id'), 'the sent list and one notice are asked the way the website asks');
+same([...(/struct StaffNoticeSent\b[^{]*\{([\s\S]*?)\n\}/m.exec(models)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]).filter((name) => name !== 'ok'), ['sent', 'withoutAccount', 'skipped'], 'the answer to a send has the website\'s three figures');
+for (const reason of ['not_found', 'inactive', 'no_phone', 'duplicate']) ok(composer.includes(reason + ':') && noticeKindsSwift.includes('case "' + reason + '"') && inboxRoute.includes("reason: '" + reason + "'"), 'the skipped reason «' + reason + '» exists on the website, the route and the app');
+const reasonWords = Object.fromEntries([...(/reasonLabel[^]*?\)\[reason\]/.exec(composer)?.[0] ?? '').matchAll(/(\w+): t\('((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'\)/g)].map((match) => [match[1], [match[2], match[3]]]));
+for (const [reason, [arabic, english]] of Object.entries(reasonWords)) ok(noticeKindsSwift.includes('case "' + reason + '": return arabic ? "' + arabic + '" : "' + english + '"'), 'the reason «' + reason + '» is worded as on the website, in both languages');
+ok(Object.keys(reasonWords).length === 4, 'all four skipped reasons were compared');
+ok(parentView.includes("replace(/^00966|^966/,'0')") && parentView.includes('/^05\\d{8}$/') && noticeKindsSwift.includes('hasPrefix("00966")') && noticeKindsSwift.includes('hasPrefix("966")') && noticeKindsSwift.includes('text.count == 10, text.hasPrefix("05")'), 'the parent number rule is the website\'s (05 and eight digits; +966, 00966 and 966 accepted)');
+ok(parentView.includes("'٠١٢٣٤٥٦٧٨٩'") && parentView.includes("'۰۱۲۳۴۵۶۷۸۹'") && noticeKindsSwift.includes('"٠١٢٣٤٥٦٧٨٩"') && noticeKindsSwift.includes('"۰۱۲۳۴۵۶۷۸۹"'), 'Arabic and Persian digits are read in the parent number, on both sides');
+ok(composer.includes('.filter((student) => student.active).sort((a, b) => a.name.localeCompare(b.name, \'ar\'))') && /\(student\.active \?\? 1\) == 0/.test(noticeKindsSwift) && /arabicLess\(\$0\.name, \$1\.name\)/.test(noticeKindsSwift), 'only active students, sorted by name, on both sides');
+ok(composer.includes('visible.slice(0, 400)') && /static let shownMax = 400/.test(noticeKindsSwift), 'the list shows the first 400, on both sides');
+ok(inboxRoute.includes("if (!isStaff(me)) return fail('وكيل شؤون الطلاب فقط', 403);") && read('ios/Khotwa/Features/Staff/StaffHome.swift').includes('NoticeStore()'), 'only Student Affairs can send a notice, and the app offers it in that home only');
+const noticeWords = new Map([...(composer + '\n' + composeFields).matchAll(/\bt\('((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\)/g)].map((match) => [match[1].replace(/\\'/g, "'"), match[2].replace(/\\'/g, "'")]));
+let noticeMatched = 0;
+for (const [arabic, english] of pairsIn(noticeScreens + '\n' + noticeStoreSwift)) {
+  if (!noticeWords.has(arabic)) continue;
+  noticeMatched++;
+  same(english, noticeWords.get(arabic), 'the English for «' + arabic + '» is the website\'s');
+}
+ok(noticeMatched >= 20, 'most of the notice wording has the website\'s own English (' + noticeMatched + ' found)');
+// The group message.
+const groupRule = [["/^0(?!0)/.test(raw.replace(/[\\s()+.\\-]/g,''))", 'cleaned.hasPrefix("0") && !cleaned.hasPrefix("00")'], ['!/^05\\d{8}$/.test(raw.replace(/\\D/g,\'\'))', '!isMobile(digitsOnly)'], ["phone.startsWith('966')&&!/^9665\\d{8}$/.test(phone)", 'phone.hasPrefix("966") && !isInternationalMobile(phone)'], ["format==='local'&&/^9665\\d{8}$/.test(phone)?'0'+phone.slice(3):'+'+phone", 'format == "local" && isInternationalMobile(entry.phone)'], ["!s.phone?.trim()", 'number.trimmed.isEmpty']];
+for (const [site, app] of groupRule) ok(groupLib.includes(site) && groupSwift.includes(app), 'the group message number rule «' + site + '» is on both sides');
+ok(groupLib.includes('s.active&&chosen.has(s.id)') && groupSwift.includes('($0.active ?? 1) != 0 && picked.contains($0.id)'), 'only chosen active students count, on both sides');
+ok(groupLib.includes('n+r.students.length-1') && groupSwift.includes('$0 + $1.students.count - 1'), 'a number shared by siblings counts once, on both sides');
+ok(groupPanel.includes('maxLength={5000}') && /static let messageMax = 5000/.test(groupSwift), 'the shared text is at most 5000 characters, on both sides');
+same([...(/static let separators = \[([^\]]*)\]/.exec(groupSwift)?.[1] ?? '').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]), ['\\n', ', ', '; '], 'the number separators are the website\'s');
+ok(groupPanel.includes('<option value={\'\\n\'}>') && groupPanel.includes('<option value=", ">') && groupPanel.includes('<option value="; ">'), 'the website offers a line break, a comma and a semicolon');
+ok(groupPanel.includes("useState<'local'|'international'>('local')") && /@State private var format = "local"/.test(groupScreenSwift) && /@State private var separator = "\\n"/.test(groupScreenSwift), 'the group message opens with the local format and one number per line, on both sides');
+ok(!/\/api\//.test(groupScreenSwift + groupSwift), 'the group message sends nothing: it only copies');
+let groupMatched = 0;
+for (const [arabic, english] of pairsIn(groupScreenSwift)) {
+  const site = translationOf.get(arabic);
+  if (site === undefined) continue;
+  groupMatched++;
+  same(english, site, 'the English for «' + arabic + '» is the website\'s');
+}
+ok(groupMatched >= 25, 'most of the group message wording has the website\'s own English (' + groupMatched + ' found)');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

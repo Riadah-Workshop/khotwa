@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// «المزيد»: the Student Affairs agent's other work (leave requests, and the rest as it arrives) and the account.
+/// «المزيد»: the Student Affairs agent's other work (leave requests, notices to parents, his inbox, and the rest as it arrives) and the account.
 struct StaffMoreScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     let account: Account
     let note: String
+    @ObservedObject var staff: StaffStore
     @ObservedObject var leave: LeaveReviewStore
+    @ObservedObject var notices: NoticeStore
+    @ObservedObject var inbox: InboxStore
 
     var body: some View {
         NavigationStack {
@@ -15,6 +18,21 @@ struct StaffMoreScreen: View {
                         LeaveReviewScreen(store: leave)
                     } label: {
                         row(lang.t("طلبات الاستئذان", "Leave requests"), icon: "door.left.hand.open", tone: .amber, badge: leave.pending)
+                    }
+                    NavigationLink {
+                        NoticesScreen(staff: staff, store: notices)
+                    } label: {
+                        row(lang.t("إشعار لأولياء الأمور", "Notify parents"), icon: "bell.badge.fill", tone: .teal, badge: 0)
+                    }
+                    NavigationLink {
+                        GroupMessageScreen(staff: staff)
+                    } label: {
+                        row(lang.t("رسالة جماعية", "Group message"), icon: "text.bubble.fill", tone: .violet, badge: 0)
+                    }
+                    NavigationLink {
+                        InboxScreen(store: inbox, embedded: true)
+                    } label: {
+                        row(lang.t("الرسائل", "Messages"), icon: "tray.fill", tone: .blue, badge: inbox.unread)
                     }
                 } header: {
                     Text(lang.t("الخدمات", "Services"))

@@ -344,6 +344,43 @@ struct StaffLeaveDecided: Codable, Equatable {
     let notified: Bool?
 }
 
+/// A notice Student Affairs sent to a parent, as the sent list shows it.
+struct StaffSentNotice: Codable, Equatable, Identifiable {
+    let id: String
+    let category: String
+    let priority: String
+    let title: String
+    let preview: String
+    let studentId: String
+    let studentName: String
+    let senderName: String?
+    let createdAt: String
+    let withdrawn: Bool
+    let read: Bool
+    let parentHasAccount: Bool
+}
+
+struct StaffSentList: Codable, Equatable {
+    let items: [StaffSentNotice]
+}
+
+/// A student a notice could not be sent to, and why (not_found, inactive, no_phone, duplicate).
+struct StaffNoticeSkipped: Codable, Equatable, Identifiable {
+    let studentId: String
+    let name: String?
+    let reason: String
+
+    var id: String { studentId }
+}
+
+/// The answer to «send to the parents»: how many went, how many parents have no app account yet, and who was skipped.
+struct StaffNoticeSent: Codable, Equatable {
+    let ok: Bool?
+    let sent: Int
+    let withoutAccount: Int
+    let skipped: [StaffNoticeSkipped]
+}
+
 /// «متابعة الغياب»: one row per student whose absences reached the limit (the website creates it when a round is approved).
 struct StaffAbsenceFollow: Codable, Equatable, Identifiable {
     let studentId: String
