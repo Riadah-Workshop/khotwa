@@ -118,6 +118,14 @@ enum Fixtures {
        {"id":"l2","studentId":"s2","studentName":"منى خالد","grade":"الأول","classroom":"أ","phone":"","date":"2026-12-10","reason":"سفر","status":"approved","createdAt":"2026-12-09T05:00:00.000Z","decidedAt":"2026-12-10T06:00:00.000Z","decidedBy":"وكيل","note":"بالسلامة"}]}
     """#
 
+    // Admission and transfer requests as GET /api/student-movements answers (lib/student-movements.ts): in progress, new, completed.
+    static let staffMovements = #"""
+    {"rows":[
+      {"id":"6f1f8c0e-0000-4000-8000-000000000001","revision":2,"studentId":"s1","name":"سارة أحمد","grade":"الصف الأول","classroom":"أ","kind":"outgoing","date":"2026-12-08","school":"مدرسة النور","responsible":"وكيل","status":"progress","checks":["documents","official"],"notes":"ينتظر ملف الطالب"},
+      {"id":"6f1f8c0e-0000-4000-8000-000000000002","revision":1,"studentId":"","name":"عمر خالد","grade":"الصف الثاني","classroom":"","kind":"admission","date":"2026-12-10","school":"","responsible":"وكيل","status":"new","checks":[],"notes":""},
+      {"id":"6f1f8c0e-0000-4000-8000-000000000003","revision":3,"studentId":"","name":"ليلى علي","grade":"الصف الثالث","classroom":"ب","kind":"incoming","date":"2026-11-30","school":"مدرسة الأمل","responsible":"وكيل","status":"completed","checks":["documents","official","file","family"],"notes":""}]}
+    """#
+
     // What Student Affairs sent, as GET /api/inbox?sent=student answers (app/api/inbox/route.ts): one read, one unread without an app account, one withdrawn.
     static let staffSentNotices = #"""
     {"items":[

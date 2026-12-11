@@ -9,6 +9,7 @@ struct StaffMoreScreen: View {
     @ObservedObject var leave: LeaveReviewStore
     @ObservedObject var notices: NoticeStore
     @ObservedObject var inbox: InboxStore
+    @ObservedObject var movements: MovementsStore
 
     var body: some View {
         NavigationStack {
@@ -18,6 +19,11 @@ struct StaffMoreScreen: View {
                         LeaveReviewScreen(store: leave)
                     } label: {
                         row(lang.t("طلبات الاستئذان", "Leave requests"), icon: "door.left.hand.open", tone: .amber, badge: leave.pending)
+                    }
+                    NavigationLink {
+                        MovementsScreen(store: movements, staff: staff, school: account.school, responsible: staff.deputyName.isEmpty ? account.name : staff.deputyName)
+                    } label: {
+                        row(lang.t("القبول والنقل", "Admissions and transfers"), icon: "person.crop.circle.badge.plus", tone: .green, badge: 0)
                     }
                     NavigationLink {
                         NoticesScreen(staff: staff, store: notices)
@@ -48,6 +54,9 @@ struct StaffMoreScreen: View {
             .listStyle(.insetGrouped)
             .navigationTitle(lang.t("المزيد", "More"))
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: String.self) { id in
+                StudentDetailView(store: staff, studentID: id, recorder: account.name)
+            }
         }
     }
 
