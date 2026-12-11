@@ -6,10 +6,22 @@ struct InboxScreen: View {
     @ObservedObject var store: InboxStore
     /// Something for the leading edge of the bar (the staff app's cafeteria and account menu); nothing in the other apps.
     var leading: AnyView? = nil
+    /// Shown inside another screen's navigation (the staff app's «More»): no navigation stack of its own.
+    var embedded = false
     @State private var unreadOnly = false
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded {
+                content
+            } else {
+                NavigationStack { content }
+            }
+        }
+        .task { if store.list == nil { await store.load() } }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let message = store.loadError, store.list == nil {
@@ -67,8 +79,6 @@ struct InboxScreen: View {
             } message: {
                 Text(store.actionError ?? "")
             }
-        }
-        .task { if store.list == nil { await store.load() } }
     }
 
     private var shown: [InboxItem] { unreadOnly ? store.items.filter { !$0.read } : store.items }

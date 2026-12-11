@@ -118,6 +118,14 @@ enum Fixtures {
        {"id":"l2","studentId":"s2","studentName":"منى خالد","grade":"الأول","classroom":"أ","phone":"","date":"2026-12-10","reason":"سفر","status":"approved","createdAt":"2026-12-09T05:00:00.000Z","decidedAt":"2026-12-10T06:00:00.000Z","decidedBy":"وكيل","note":"بالسلامة"}]}
     """#
 
+    // What Student Affairs sent, as GET /api/inbox?sent=student answers (app/api/inbox/route.ts): one read, one unread without an app account, one withdrawn.
+    static let staffSentNotices = #"""
+    {"items":[
+      {"id":"n1","category":"late","priority":"normal","title":"إشعار تأخر","preview":"تأخر الطالب اليوم","studentId":"s1","studentName":"سارة أحمد","senderName":"وكيل","createdAt":"2026-12-10T06:00:00.000Z","withdrawn":false,"read":true,"parentHasAccount":true},
+      {"id":"n2","category":"general","priority":"important","title":"إشعار من المدرسة","preview":"اجتماع","studentId":"s3","studentName":"خالد علي","senderName":"وكيل","createdAt":"2026-12-09T06:00:00.000Z","withdrawn":false,"read":false,"parentHasAccount":false},
+      {"id":"n3","category":"commend","priority":"normal","title":"شكر وتقدير","preview":"أحسنت","studentId":"s1","studentName":"سارة أحمد","senderName":"وكيل","createdAt":"2026-12-08T06:00:00.000Z","withdrawn":true,"read":false,"parentHasAccount":true}]}
+    """#
+
     // The cafeteria and the inbox, copied from app/api/fushati/route.ts (parentBootstrap, menu, history) and app/api/inbox/route.ts.
     static let cafeBootstrap = #"""
     {"students":[{"schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول",

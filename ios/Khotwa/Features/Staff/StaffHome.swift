@@ -7,11 +7,13 @@ struct StaffHome: View {
     let account: Account
     @StateObject private var store = StaffStore()
     @StateObject private var leave = LeaveReviewStore()
+    @StateObject private var notices = NoticeStore()
+    @StateObject private var inbox = InboxStore()
 
     private var accountNote: String {
         lang.t(
-            "تسجيل الحالات والحصر ومتابعة الغياب المتكرر والاستئذان وإشعار أولياء الأمور من التطبيق. الرسائل والزيارات والتقارير ما زالت من موقع خطوة.",
-            "Record cases and attendance, follow up repeated absence, answer leave requests and notify parents from the app. Messages, visitors and reports are still on the Khotwa website."
+            "تسجيل الحالات والحصر ومتابعة الغياب المتكرر والاستئذان وإشعار أولياء الأمور من التطبيق. رسائل أولياء الأمور والزيارات والتقارير ما زالت من موقع خطوة.",
+            "Record cases and attendance, follow up repeated absence, answer leave requests and notify parents from the app. Messages from parents, visitors and reports are still on the Khotwa website."
         )
     }
 
@@ -25,15 +27,18 @@ struct StaffHome: View {
                 .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
             StudentsScreen(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
-            StaffMoreScreen(account: account, note: accountNote, leave: leave)
+            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox)
                 .tabItem { Label(lang.t("المزيد", "More"), systemImage: "ellipsis.circle") }
-                .badge(leave.pending)
+                .badge(leave.pending + inbox.unread)
         }
         .task {
             store.attach(session: session, lang: lang)
             leave.attach(session: session, lang: lang)
+            notices.attach(session: session, lang: lang)
+            inbox.attach(session: session, lang: lang)
             await store.load()
             await leave.loadCount()
+            await inbox.refreshCount()
         }
     }
 }
