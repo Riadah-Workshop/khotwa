@@ -222,6 +222,7 @@ struct StaffStudent: Codable, Equatable, Identifiable {
     let guardian: String?
     let phone: String?
     let active: Int?
+    let notes: String?
 }
 
 struct StaffAttendance: Codable, Equatable, Identifiable {

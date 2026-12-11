@@ -482,6 +482,39 @@ for (const [arabic, english] of pairsIn(movementRules + '\n' + movementScreens +
 }
 ok(movementMatched >= 28, 'most of the admissions wording has the website\'s own English (' + movementMatched + ' found)');
 
+// ---- 6k. Student Affairs student directory: add, edit, archive and restore a student; the fields, limits, rules and wording are the website's ----
+const dashboardSite = read('app/dashboard.tsx');
+const directoryRules = read('ios/Khotwa/Features/Staff/StudentDirectory.swift');
+const directoryForm = read('ios/Khotwa/Features/Staff/StudentFormSheet.swift');
+const directoryStore = read('ios/Khotwa/Features/Staff/StaffStore.swift');
+const directoryScreens = read('ios/Khotwa/Features/Staff/StaffHome.swift');
+const schemaLine = /const studentSchema=z\.object\(\{(.*?)\}\);/.exec(dataRoute)?.[1] ?? '';
+const payloadKeys = (name) => [...(new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(directoryRules)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]).sort();
+same(payloadKeys('StudentPayload'), [...schemaLine.matchAll(/(?:^|,)(\w+):/g)].map((match) => match[1]).sort(), 'a student is sent with the keys the route parses');
+same(payloadKeys('ArchivePayload'), ['active', 'id'], 'archiving sends the student and the new state');
+ok(dataRoute.includes('else if(body.op===\'archive\'){const v=z.object({id,active:z.boolean()}).parse(body.data)') && directoryStore.includes('OpBody(op: "archive", data: ArchivePayload(id: studentID, active: !archived))'), 'archiving sends active: false, restoring active: true, as the website does');
+ok(dataRoute.includes("else if(body.op==='student'){") && directoryStore.includes('OpBody(op: "student", data: draft.payload)'), 'a student is saved through the same operation as on the website');
+for (const [site, app] of [['name:str.min(2).max(150)', 'static let nameMin = 2'], ['name:str.min(2).max(150)', 'static let nameMax = 150'], ['grade:str.min(1).max(50)', 'static let gradeMax = 50'], ['classroom:str.min(1).max(50)', 'static let classMax = 50'], ['guardian:str.max(150)', 'static let guardianMax = 150'], ['phone:z.string().max(30)', 'static let phoneMax = 30'], ['const str=z.string().trim().max(3000)', 'static let notesMax = 3000']]) ok(dataRoute.includes(site) && directoryRules.includes(app), 'the student limit «' + site + '» is on both sides');
+ok(schemaLine.includes('.regex(/^[+\\d\\s()-]*$/)') && directoryRules.includes('"+()-".contains(character)') && directoryRules.includes('character.isASCII && character.isNumber'), 'the guardian number takes digits, + ( ) - and spaces only, on both sides');
+ok(directoryRules.includes('GroupMessage.westernDigits(draft.phone)') && directoryRules.includes('GroupMessage.westernDigits(phone).trimmed'), 'Arabic digits are turned into Latin ones before they are checked and sent');
+for (const attribute of ['minLength={2} maxLength={150}', 'maxLength={50} placeholder={ui("مثال: السادس")}', 'maxLength={50} placeholder={ui("مثال: أ")}', 'maxLength={150} value={editing.guardian}', 'maxLength={30} placeholder="05xxxxxxxx"', 'maxLength={3000} value={editing.notes}']) ok(dashboardSite.includes(attribute), 'the website\'s student form has «' + attribute + '»');
+ok(directoryForm.includes('prefix(StudentDirectory.notesMax)') && directoryForm.includes('.keyboardType(.phonePad)') && directoryForm.includes('"05xxxxxxxx"'), 'the app\'s form limits the notes and shows the number pad and the website\'s example number');
+ok(dashboardSite.includes("if(editing.id)await mutate('attendance-roster-sync',{})") && directoryStore.includes('if draft.id != nil {') && directoryStore.includes('OpBody(op: "attendance-roster-sync", data: NoPayload())'), 'after a student is changed (not added) the class lists are updated, as on the website');
+ok(dashboardSite.includes("mutate('archive',{id:s.id,active:!s.active})") && directoryScreens.includes('store.setArchived(studentID, archived: !archived)'), 'archive and restore flip the student\'s current state, as the website does');
+for (const question of ['أرشفة الطالب مع الاحتفاظ بكل سجلاته؟', 'استعادة الطالب إلى القائمة النشطة؟']) ok(dashboardSite.includes(question) && directoryScreens.includes('"' + question + '"'), 'the question «' + question + '» is asked before archiving or restoring, on both sides');
+ok(dashboardSite.includes('{!s.active&&<span className="tag">') && directoryScreens.includes('let archived: Bool = (student.active ?? 1) == 0') && directoryScreens.includes('if archived { Pill('), 'an archived student is marked in the list, on both sides');
+ok(dashboardSite.includes('{s.active&&<button className="ghost" onClick={()=>newCase(s.id)}>') && directoryScreens.includes('if (student.active ?? 1) != 0 {'), 'a case can be recorded for an active student only, on both sides');
+ok(directoryStore.includes('includeArchived ? (data?.students ?? []) : activeStudents'), 'archived students are listed only when asked for');
+ok(!/op: "(delete|remove)/.test(directoryStore), 'the app archives a student; it never deletes one');
+const directoryWords = new Map([...dashboardSite.matchAll(/\bui\('((?:[^'\\]|\\.)*)'\)|\bui\("((?:[^"\\]|\\.)*)"\)|field\('((?:[^'\\]|\\.)*)'/g)].map((match) => [(match[1] ?? match[2] ?? match[3]).replace(/\\'/g, "'"), translationOf.get((match[1] ?? match[2] ?? match[3]).replace(/\\'/g, "'"))]).filter((pair) => pair[1] !== undefined));
+let directoryMatched = 0;
+for (const [arabic, english] of pairsIn(directoryRules + '\n' + directoryForm + '\n' + directoryScreens)) {
+  if (!directoryWords.has(arabic)) continue;
+  directoryMatched++;
+  same(english, directoryWords.get(arabic), 'the English for «' + arabic + '» is the website\'s');
+}
+ok(directoryMatched >= 14, 'most of the student directory wording has the website\'s own English (' + directoryMatched + ' found)');
+
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');
 ok(/ios\/\*\*/.test(read('.github/workflows/ios.yml')), 'the iOS workflow runs on ios/ changes');

@@ -127,6 +127,37 @@ final class StaffStore: RemoteStore {
         data?.absenceFollowups?.first(where: { $0.studentId == studentID })
     }
 
+    // MARK: Student directory
+
+    /// Adds a student, or saves the changes of one (a draft with an id). After a change the class lists of the attendance rounds are brought up to date,
+    /// as the website does. If that second step fails the answer is false and the form stays open: saving again repeats it (the student is already saved).
+    func saveStudent(_ draft: StudentDraft) async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "student", data: draft.payload)
+        let answer = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: request) })
+        guard answer != nil else { return false }
+        var synced = true
+        if draft.id != nil {
+            let sync = OpBody(op: "attendance-roster-sync", data: NoPayload())
+            synced = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: sync) }) != nil
+        }
+        await reload()
+        return synced
+    }
+
+    /// Archives a student (keeping every record) or brings him back to the active list.
+    func setArchived(_ studentID: String, archived: Bool) async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let request = OpBody(op: "archive", data: ArchivePayload(id: studentID, active: !archived))
+        let answer = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: request) })
+        await reload()
+        return answer != nil
+    }
+
     // MARK: Cases
 
     var schoolName: String { data?.settings?["school"] ?? "" }
@@ -190,10 +221,10 @@ final class StaffStore: RemoteStore {
         (data?.students ?? []).filter { ($0.active ?? 1) != 0 }
     }
 
-    /// Students for the finder: every word typed must be in the name, the grade or the class.
-    func search(_ text: String) -> [StaffStudent] {
+    /// Students for the finder: every word typed must be in the name, the grade or the class. Archived students only when asked for.
+    func search(_ text: String, includeArchived: Bool = false) -> [StaffStudent] {
         let words = text.trimmed.split(separator: " ").map(String.init)
-        let all = activeStudents
+        let all = includeArchived ? (data?.students ?? []) : activeStudents
         guard !words.isEmpty else { return all }
         return all.filter { student in
             let haystack = student.name + " " + student.grade + " " + student.classroom
