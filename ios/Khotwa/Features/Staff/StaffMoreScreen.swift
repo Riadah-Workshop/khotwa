@@ -10,6 +10,7 @@ struct StaffMoreScreen: View {
     @ObservedObject var notices: NoticeStore
     @ObservedObject var inbox: InboxStore
     @ObservedObject var movements: MovementsStore
+    @ObservedObject var reports: ReportStore
 
     var body: some View {
         NavigationStack {
@@ -19,6 +20,11 @@ struct StaffMoreScreen: View {
                         LeaveReviewScreen(store: leave)
                     } label: {
                         row(lang.t("طلبات الاستئذان", "Leave requests"), icon: "door.left.hand.open", tone: .amber, badge: leave.pending)
+                    }
+                    NavigationLink {
+                        AttendanceReportScreen(store: reports, school: account.school)
+                    } label: {
+                        row(lang.t("تقارير الحضور والغياب", "Attendance and absence reports"), icon: "chart.bar.xaxis", tone: .blue, badge: 0)
                     }
                     NavigationLink {
                         MovementsScreen(store: movements, staff: staff, school: account.school, responsible: staff.deputyName.isEmpty ? account.name : staff.deputyName)
