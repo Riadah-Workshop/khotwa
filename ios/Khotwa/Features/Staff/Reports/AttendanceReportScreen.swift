@@ -15,6 +15,7 @@ struct AttendanceReportScreen: View {
     @State private var filter = ""
     @State private var showAll = false
     @State private var choosing = false
+    @StateObject private var compare = ReportCompareState()
 
     private let studentRows = 60
 
@@ -39,7 +40,7 @@ struct AttendanceReportScreen: View {
                     controls(setup)
                     status
                     tabBar
-                    results
+                    content(setup)
                 } else if store.loading {
                     ProgressView().frame(maxWidth: .infinity).padding(40)
                 } else if let message = store.loadError {
@@ -54,6 +55,8 @@ struct AttendanceReportScreen: View {
         .toolbar { shareItem }
         .task { if store.setup == nil { await store.loadSetup() } }
         .task(id: requestKey) { await refresh() }
+        .onChange(of: lang.language) { _ in store.rebuildExports() }
+        .onChange(of: store.setup?.calendar) { _ in keepTermInRange() }
         .sheet(isPresented: $choosing) {
             ReportScopeSheet(store: store, scope: $scope, mode: mode)
         }
@@ -67,6 +70,12 @@ struct AttendanceReportScreen: View {
         await store.loadReport(ReportLogic.reportQuery(period: found, mode: mode, scope: scope, setup: setup))
     }
 
+    /// A saved calendar can have fewer terms than the one that was chosen from.
+    private func keepTermInRange() {
+        guard let setup = store.setup, pick.term > setup.calendar.terms.count else { return }
+        pick.term = ReportLogic.currentTerm(setup.calendar, today: setup.today)
+    }
+
     // MARK: Share
 
     private var summary: ReportSummary? {
@@ -77,114 +86,41 @@ struct AttendanceReportScreen: View {
     private var shareItem: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             if let found = period, let data = store.report, let figures = summary, figures.totals.recorded > 0 {
-                let scopeName: String = ReportLogic.scopeText(scope, mode: mode, arabic: lang.language.isArabic)
-                ShareLink(item: ReportShare.text(school: school, period: found, scope: scopeName, brief: mode == "brief", summary: figures, report: data, lang)) {
+                Menu {
+                    ShareLink(item: shareText(found, data, figures)) {
+                        Label(lang.t("مشاركة التقرير", "Share the report"), systemImage: "text.alignleft")
+                    }
+                    ForEach(store.exports) { file in
+                        ShareLink(item: file.url) {
+                            Label(file.id == "students" ? lang.t("تصدير الطلاب", "Export students") : lang.t("تصدير الفصول", "Export classes"), systemImage: "tablecells")
+                        }
+                    }
+                } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
-                .accessibilityLabel(lang.t("مشاركة التقرير", "Share the report"))
+                .accessibilityLabel(lang.t("مشاركة وتصدير", "Share and export"))
             }
         }
     }
 
+    private func shareText(_ found: ReportPeriod, _ data: ReportData, _ figures: ReportSummary) -> String {
+        let scopeName: String = ReportLogic.scopeText(scope, mode: mode, arabic: lang.language.isArabic)
+        return ReportShare.text(school: school, period: found, scope: scopeName, brief: mode == "brief", summary: figures, report: data, lang)
+    }
+
     // MARK: Controls
-
-    private func periodText(_ found: ReportPeriod) -> String {
-        let range = ReportLogic.formatRange(found.from, found.to)
-        return lang.language.isArabic ? found.label.ar + " · " + range.ar : found.label.en + " · " + range.en
-    }
-
-    private func kindName(_ kind: PeriodKind) -> String {
-        switch kind {
-        case .week: return lang.t("أسبوع", "Week")
-        case .month: return lang.t("شهر", "Month")
-        case .term: return lang.t("فصل دراسي", "Term")
-        case .year: return lang.t("العام الدراسي", "School year")
-        case .custom: return lang.t("فترة محددة", "Custom")
-        }
-    }
 
     private func controls(_ setup: ReportSetup) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(lang.t("إحصاءات ورسوم بيانية لأي فترة.", "Statistics and charts for any period.")).font(.footnote).foregroundColor(.secondary)
-            periodControls(setup)
+            Text(lang.t("إحصاءات ورسوم بيانية لأي فترة، مع مقارنات بين الفصول والفترات والطلاب.", "Statistics and charts for any period, with comparisons between classes, periods and students."))
+                .font(.footnote).foregroundColor(.secondary)
+            ReportPeriodPicker(pick: $pick, setup: setup, title: lang.t("الفترة", "Period"))
             Divider()
             scopeControls
             Divider()
             modeControls
         }
         .card()
-    }
-
-    private func setKind(_ kind: PeriodKind, _ setup: ReportSetup) {
-        var next = pick
-        next.kind = kind
-        next.offset = 0
-        if kind == .term { next.term = ReportLogic.currentTerm(setup.calendar, today: setup.today) }
-        if next.from.isEmpty { next.from = String(setup.today.prefix(8)) + "01" }
-        if next.to.isEmpty { next.to = setup.today }
-        pick = next
-    }
-
-    private func periodControls(_ setup: ReportSetup) -> some View {
-        let kind = Binding<PeriodKind>(get: { pick.kind }, set: { setKind($0, setup) })
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(lang.t("الفترة", "Period")).font(.subheadline.weight(.semibold))
-                Spacer()
-                Picker(lang.t("الفترة", "Period"), selection: kind) {
-                    ForEach(PeriodKind.allCases, id: \.self) { Text(kindName($0)).tag($0) }
-                }
-                .pickerStyle(.menu)
-            }
-            if pick.kind == .week || pick.kind == .month { stepButtons }
-            if pick.kind == .term { termPicker(setup) }
-            if pick.kind == .custom { dateRows(setup) }
-            if let found = period {
-                Text(periodText(found)).font(.subheadline.weight(.bold))
-            } else {
-                Text(lang.t("هذه الفترة لم تبدأ بعد، أو أن التواريخ غير صحيحة", "This period has not begun, or the dates are not right"))
-                    .font(.footnote).foregroundColor(Tone.amber.ink)
-            }
-        }
-    }
-
-    private var stepButtons: some View {
-        HStack(spacing: 10) {
-            Button { pick.offset -= 1 } label: {
-                Label(lang.t("السابق", "Earlier"), systemImage: lang.language.isArabic ? "chevron.right" : "chevron.left")
-            }
-            .buttonStyle(SoftButtonStyle(tone: .slate))
-            Button { pick.offset = min(0, pick.offset + 1) } label: {
-                Label(lang.t("التالي", "Later"), systemImage: lang.language.isArabic ? "chevron.left" : "chevron.right")
-            }
-            .buttonStyle(SoftButtonStyle(tone: .slate))
-            .disabled(pick.offset >= 0)
-        }
-    }
-
-    private func termPicker(_ setup: ReportSetup) -> some View {
-        HStack {
-            Text(lang.t("الفصل", "Term")).font(.subheadline)
-            Spacer()
-            Picker(lang.t("الفصل", "Term"), selection: $pick.term) {
-                ForEach(Array(setup.calendar.terms.indices), id: \.self) { index in
-                    Text(lang.t("الفصل الدراسي ", "Term ") + String(index + 1)).tag(index + 1)
-                }
-            }
-            .pickerStyle(.menu)
-        }
-    }
-
-    private func dateRows(_ setup: ReportSetup) -> some View {
-        let limit: Date = DateText.date(fromDay: setup.today) ?? Date()
-        let from = Binding<Date>(get: { DateText.date(fromDay: pick.from) ?? limit }, set: { pick.from = DateText.day($0) })
-        let to = Binding<Date>(get: { DateText.date(fromDay: pick.to) ?? limit }, set: { pick.to = DateText.day($0) })
-        return VStack(spacing: 6) {
-            DatePicker(lang.t("من", "From"), selection: from, in: ...limit, displayedComponents: .date)
-            DatePicker(lang.t("إلى", "To"), selection: to, in: ...limit, displayedComponents: .date)
-        }
-        .environment(\.calendar, DateText.calendar)
-        .environment(\.timeZone, DateText.riyadh)
     }
 
     private var scopeControls: some View {
@@ -239,14 +175,26 @@ struct AttendanceReportScreen: View {
     }
 
     private var tabBar: some View {
-        let items: [ChipItem<String>] = mode == "detail"
-            ? [ChipItem(id: "overview", label: lang.t("نظرة عامة", "Overview")), ChipItem(id: "students", label: lang.t("الطلاب", "Students"))]
-            : [ChipItem(id: "overview", label: lang.t("نظرة عامة", "Overview"))]
+        var items: [ChipItem<String>] = [ChipItem(id: "overview", label: lang.t("نظرة عامة", "Overview")), ChipItem(id: "compare", label: lang.t("المقارنات", "Comparisons"))]
+        if mode == "detail" { items.append(ChipItem(id: "students", label: lang.t("الطلاب", "Students"))) }
+        items.append(ChipItem(id: "calendar", label: lang.t("التقويم الدراسي", "School calendar")))
         return ChipBar(items: items, selection: $tab)
             .padding(.horizontal, -16)
     }
 
     // MARK: Results
+
+    @ViewBuilder
+    private func content(_ setup: ReportSetup) -> some View {
+        if effectiveTab == "calendar" {
+            ReportCalendarView(store: store, setup: setup)
+        } else if effectiveTab == "compare" {
+            ReportCompareView(store: store, state: compare, setup: setup, pick: pick, mode: mode, scope: scope, period: period, data: store.report, summary: summary)
+                .opacity(store.refreshing ? 0.5 : 1)
+        } else {
+            results
+        }
+    }
 
     @ViewBuilder
     private var results: some View {
@@ -414,6 +362,13 @@ struct AttendanceReportScreen: View {
         )
     }
 
+    /// «قارنه بنفسه»: opens the comparison of this student in the period against the period before.
+    private func compareWithHimself(_ student: ReportStudent) {
+        compare.student = ReportPerson(id: student.id, name: student.name, grade: student.grade, classroom: student.classroom)
+        compare.kind = .student
+        tab = "compare"
+    }
+
     private func studentCard(_ student: ReportStudent) -> some View {
         let rate = ReportLogic.rate(ReportLogic.totals(student).absenceRate)
         return VStack(alignment: .leading, spacing: 6) {
@@ -428,6 +383,10 @@ struct AttendanceReportScreen: View {
                 Pill(text: lang.t("متأخر", "Late") + " " + String(student.late), tone: .blue)
                 Pill(text: lang.t("غائب", "Absent") + " " + String(student.absent), tone: .red)
             }
+            Button { compareWithHimself(student) } label: {
+                Label(lang.t("قارنه بنفسه", "Against himself"), systemImage: "arrow.left.arrow.right")
+            }
+            .buttonStyle(SoftButtonStyle(tone: .teal))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()

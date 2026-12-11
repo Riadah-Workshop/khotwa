@@ -376,7 +376,7 @@ enum ReportLogic {
         return nil
     }
 
-    private static func rolled<T>(_ rows: [T], _ key: (T) -> (grade: String, classroom: String, name: String)) -> [T] {
+    static func rolled<T>(_ rows: [T], _ key: (T) -> (grade: String, classroom: String, name: String)) -> [T] {
         let numbered = Array(rows.enumerated())
         let sorted = numbered.sorted { first, second in
             if let before = rollBefore(key(first.element), key(second.element)) { return before }
