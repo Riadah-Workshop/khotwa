@@ -51,6 +51,12 @@ struct AbsenteesScreen: View {
         }
     }
 
+    private func footerText(_ waiting: Int) -> String {
+        let head: String = lang.t("غيابات دون تأكيد إشعار في الفترة المحددة: ", "Absences without a confirmed notice in the period: ")
+        let tail: String = lang.t(". فتح واتساب لا يُعدّ إرسالًا؛ أكّد الإرسال بعد إرسال الرسالة فعليًا.", ". Opening WhatsApp is not sending; confirm after the message is really sent.")
+        return head + String(waiting) + tail
+    }
+
     private func dateBinding(_ value: Binding<String>) -> Binding<Date> {
         Binding(get: { DateText.date(fromDay: value.wrappedValue) ?? Date() }, set: { value.wrappedValue = DateText.day($0) })
     }
@@ -72,7 +78,7 @@ struct AbsenteesScreen: View {
                     to = DateText.today()
                 }
             } footer: {
-                Text(lang.t("غيابات دون تأكيد إشعار في الفترة المحددة: ", "Absences without a confirmed notice in the period: ") + "\(waiting)" + lang.t(". فتح واتساب لا يُعدّ إرسالًا؛ أكّد الإرسال بعد إرسال الرسالة فعليًا.", ". Opening WhatsApp is not sending; confirm after the message is really sent."))
+                Text(footerText(waiting))
             }
             Section {
                 if absences.isEmpty {

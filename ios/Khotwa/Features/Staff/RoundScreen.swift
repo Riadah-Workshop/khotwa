@@ -126,11 +126,7 @@ struct RoundScreen: View {
             HStack {
                 Text(lang.t("جولة حصر الحضور والغياب", "Attendance round")).font(.headline)
                 Spacer()
-                if let round = round {
-                    Pill(text: round.completed == 1 ? lang.t("الحصر معتمد", "Round approved") : lang.t("حصر جزئي بالباركود", "Partial (barcode)"), tone: round.completed == 1 ? .green : .amber)
-                } else {
-                    Pill(text: lang.t("لم يعتمد الحصر بعد", "Not approved yet"), tone: .slate)
-                }
+                statusPill(round)
             }
             DatePicker(lang.t("التاريخ — توقيت الرياض", "Date (Riyadh)"), selection: dayBinding(data), in: ...Date(), displayedComponents: .date)
                 .environment(\.calendar, DateText.calendar)
@@ -149,13 +145,40 @@ struct RoundScreen: View {
             }
             .disabled(store.saving)
             if let round = round, let at = round.savedAt, !at.isEmpty {
-                let by: String = round.actor ?? ""
-                let line: String = lang.t("آخر اعتماد: ", "Last approved: ") + DateText.stamp(fromISO: at, lang.language) + (by.isEmpty ? "" : " • " + by) + lang.t(" • النسخة ", " • version ") + "\(round.revision)"
-                Text(line).font(.footnote).foregroundColor(.secondary)
+                Text(approvalLine(round, at: at)).font(.footnote).foregroundColor(.secondary)
             }
         } footer: {
             Text(lang.t("اضغط حالة الطالب الغائب لتحديده، واترك بقية الطلاب حاضرين. إذا حضر الطالب بعد رصد غيابه اختر «متأخر». لا يُحفظ الرصد حتى اعتماد الحصر أو حفظ تعديله.", "Mark only the students who are absent and leave everybody else present. If a student comes after being marked absent, choose «Late». Nothing is saved until the round is approved."))
         }
+    }
+
+    @ViewBuilder
+    private func statusPill(_ round: StaffRound?) -> some View {
+        if let round = round {
+            if round.completed == 1 {
+                Pill(text: lang.t("الحصر معتمد", "Round approved"), tone: .green)
+            } else {
+                Pill(text: lang.t("حصر جزئي بالباركود", "Partial (barcode)"), tone: .amber)
+            }
+        } else {
+            Pill(text: lang.t("لم يعتمد الحصر بعد", "Not approved yet"), tone: .slate)
+        }
+    }
+
+    private func draftState(_ round: StaffRound?) -> String {
+        if model.dirty { return lang.t("تغييرات غير محفوظة", "Unsaved changes") }
+        if round != nil { return lang.t("عرض الرصد المحفوظ", "Showing the saved round") }
+        return lang.t("مسودة قبل الاعتماد", "Draft before approval")
+    }
+
+    private func approvalLine(_ round: StaffRound, at: String) -> String {
+        let by: String = round.actor ?? ""
+        let when: String = DateText.stamp(fromISO: at, lang.language)
+        var line: String = lang.t("آخر اعتماد: ", "Last approved: ") + when
+        if !by.isEmpty { line += " • " + by }
+        line += lang.t(" • النسخة ", " • version ")
+        line += String(round.revision)
+        return line
     }
 
     private func changedBanner(_ data: StaffData) -> some View {
@@ -195,7 +218,7 @@ struct RoundScreen: View {
                 figure("\(counts.absent)", lang.t("غائب", "Absent"), .red)
             }
             HStack {
-                Text(model.dirty ? lang.t("تغييرات غير محفوظة", "Unsaved changes") : (round != nil ? lang.t("عرض الرصد المحفوظ", "Showing the saved round") : lang.t("مسودة قبل الاعتماد", "Draft before approval")))
+                Text(draftState(round))
                     .font(.footnote)
                     .foregroundColor(model.dirty ? Tone.amber.ink : .secondary)
                 Spacer()
