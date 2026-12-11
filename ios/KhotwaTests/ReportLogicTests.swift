@@ -180,7 +180,8 @@ final class ReportLogicTests: XCTestCase {
         XCTAssertEqual(weeks[0].to, "2026-10-01")
         XCTAssertEqual(weeks[0].label, ReportText(ar: "27 سبتمبر", en: "27 Sep"))
         XCTAssertEqual([weeks[1].present, weeks[1].late, weeks[1].absent], [482, 9, 25])
-        XCTAssertEqual([weeks[9].key, weeks[9].present], ["2026-11-29", 97])
+        XCTAssertEqual(weeks[9].key, "2026-11-29")
+        XCTAssertEqual(weeks[9].present, 97)
         var year: [ReportDay] = []
         for (index, month) in ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"].enumerated() {
             for number in ["03", "10", "17"] { year.append(day(month + "-" + number, 90, 5, 5 + index)) }
