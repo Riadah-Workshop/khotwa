@@ -31,17 +31,18 @@ enum BatchCases {
             return words.isEmpty || student.name.contains(words)
         }
         return found.enumerated().sorted { first, second in
-            let byGrade: ComparisonResult = compare(first.element.grade, second.element.grade)
+            let byGrade: ComparisonResult = arabicOrder(first.element.grade, second.element.grade)
             if byGrade != .orderedSame { return byGrade == .orderedAscending }
-            let byClass: ComparisonResult = compare(first.element.classroom, second.element.classroom)
+            let byClass: ComparisonResult = arabicOrder(first.element.classroom, second.element.classroom)
             if byClass != .orderedSame { return byClass == .orderedAscending }
-            let byName: ComparisonResult = compare(first.element.name, second.element.name)
+            let byName: ComparisonResult = arabicOrder(first.element.name, second.element.name)
             if byName != .orderedSame { return byName == .orderedAscending }
             return first.offset < second.offset
         }.map { $0.element }
     }
 
-    private static func compare(_ a: String, _ b: String) -> ComparisonResult {
+    /// Arabic dictionary order, as JavaScript's `localeCompare(…, 'ar')`.
+    static func arabicOrder(_ a: String, _ b: String) -> ComparisonResult {
         a.compare(b, options: [], range: nil, locale: Locale(identifier: "ar"))
     }
 
@@ -57,26 +58,26 @@ enum BatchCases {
     }
 
     /// «Select the shown students who are not recorded yet»: they are added after the ones already chosen, never past the limit.
-    static func adding(_ ids: [String], shown: [StaffStudent], already: Set<String>) -> [String] {
+    static func adding(_ ids: [String], shown: [StaffStudent], already: Set<String>, limit: Int = studentsMax) -> [String] {
         var out: [String] = ids
         var seen = Set<String>(ids)
         for student in shown where !already.contains(student.id) && !seen.contains(student.id) {
             seen.insert(student.id)
             out.append(student.id)
         }
-        return Array(out.prefix(studentsMax))
+        return Array(out.prefix(limit))
     }
 
     /// One tap on a student: chosen ones are dropped; a new one is added unless he is already recorded or the limit is reached.
-    static func toggled(_ ids: [String], _ id: String, already: Set<String>) -> [String] {
+    static func toggled(_ ids: [String], _ id: String, already: Set<String>, limit: Int = studentsMax) -> [String] {
         if ids.contains(id) { return ids.filter { $0 != id } }
-        if already.contains(id) || ids.count >= studentsMax { return ids }
+        if already.contains(id) || ids.count >= limit { return ids }
         return ids + [id]
     }
 
     /// Can this student be ticked now?
-    static func canPick(_ ids: [String], _ id: String, already: Set<String>) -> Bool {
-        ids.contains(id) || (!already.contains(id) && ids.count < studentsMax)
+    static func canPick(_ ids: [String], _ id: String, already: Set<String>, limit: Int = studentsMax) -> Bool {
+        ids.contains(id) || (!already.contains(id) && ids.count < limit)
     }
 
     /// «N students recorded» and, when some were left out, how many.

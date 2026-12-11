@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// Chooses the students of a group: filter by grade and class, search by name, tick one by one or all that are shown. At most 200.
-struct BatchStudentPicker: View {
+/// Chooses the students of a group (group case entry, trip consents): filter by grade and class, search by name,
+/// tick one by one or all that are shown, up to a limit. Students in `already` are marked with `alreadyNote` and cannot be ticked.
+struct StudentMultiPicker: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var staff: StaffStore
-    /// The kind and the day decide who is marked «already recorded» (morning lateness is written once a day).
-    let type: String
-    let day: String
+    let limit: Int
+    var already: Set<String> = []
+    var alreadyNote = ""
+    /// The label of the «select the shown students» button.
+    let selectLabel: String
+    /// The line under the buttons («Select up to … students per operation.»).
+    let footer: String
     @Binding var picked: [String]
 
     @State private var grade = ""
@@ -16,20 +21,19 @@ struct BatchStudentPicker: View {
 
     var body: some View {
         let students: [StaffStudent] = staff.data?.students ?? []
-        let already: Set<String> = BatchCases.alreadyLate(staff.allCases, type: type, day: day)
         let found: [StaffStudent] = BatchCases.visible(students, grade: grade, classroom: classroom, query: query)
         let list: [StaffStudent] = onlyPicked ? found.filter { picked.contains($0.id) } : found
         return List {
             Section {
                 filters(students)
-                buttons(list, already: already)
+                buttons(list)
                 Toggle(lang.t("عرض المحددين فقط", "Show selected only"), isOn: $onlyPicked)
                 countLine(shown: list.count)
             } footer: {
-                Text(lang.t("يمكن تحديد حتى 200 طالب في العملية الواحدة.", "Select up to 200 students per operation."))
+                Text(footer)
             }
             Section {
-                rows(list, already: already)
+                rows(list)
             }
         }
         .listStyle(.insetGrouped)
@@ -61,13 +65,13 @@ struct BatchStudentPicker: View {
         .pickerStyle(.menu)
     }
 
-    private func buttons(_ list: [StaffStudent], already: Set<String>) -> some View {
+    private func buttons(_ list: [StaffStudent]) -> some View {
         VStack(spacing: 8) {
-            Button(lang.t("تحديد الطلاب المعروضين غير المسجلين", "Select displayed students not yet recorded")) {
-                picked = BatchCases.adding(picked, shown: list, already: already)
+            Button(selectLabel) {
+                picked = BatchCases.adding(picked, shown: list, already: already, limit: limit)
             }
             .buttonStyle(SoftButtonStyle(tone: .teal))
-            .disabled(list.isEmpty || picked.count >= BatchCases.studentsMax)
+            .disabled(list.isEmpty || picked.count >= limit)
             Button(lang.t("إلغاء التحديد", "Clear selection")) { picked = [] }
                 .buttonStyle(SoftButtonStyle(tone: .slate))
                 .disabled(picked.isEmpty)
@@ -75,19 +79,19 @@ struct BatchStudentPicker: View {
     }
 
     private func countLine(shown: Int) -> some View {
-        let text: String = lang.t("الطلاب المحددون", "Selected students") + ": " + String(picked.count) + " / " + String(BatchCases.studentsMax) + " • " + lang.t("الظاهرون", "Visible students") + ": " + String(shown)
+        let text: String = lang.t("الطلاب المحددون", "Selected students") + ": " + String(picked.count) + " / " + String(limit) + " • " + lang.t("الظاهرون", "Visible students") + ": " + String(shown)
         return Text(text).font(.footnote.weight(.semibold)).foregroundColor(.secondary)
     }
 
     // MARK: Rows
 
     @ViewBuilder
-    private func rows(_ list: [StaffStudent], already: Set<String>) -> some View {
+    private func rows(_ list: [StaffStudent]) -> some View {
         if list.isEmpty {
             EmptyState(icon: "person.2", title: lang.t("لا يوجد طلاب يطابقون الاختيار.", "No students match this selection."))
         } else {
             ForEach(list.prefix(NoticeKinds.shownMax)) { student in
-                row(student, already: already)
+                row(student)
             }
             if list.count > NoticeKinds.shownMax {
                 Text(lang.t("تظهر أول 400 نتيجة. ضيّق البحث.", "The first 400 are shown. Narrow the search."))
@@ -97,13 +101,13 @@ struct BatchStudentPicker: View {
         }
     }
 
-    private func row(_ student: StaffStudent, already: Set<String>) -> some View {
+    private func row(_ student: StaffStudent) -> some View {
         let on: Bool = picked.contains(student.id)
         let recorded: Bool = already.contains(student.id)
-        let allowed: Bool = BatchCases.canPick(picked, student.id, already: already)
+        let allowed: Bool = BatchCases.canPick(picked, student.id, already: already, limit: limit)
         let place: String = recordedPlace(student, recorded: recorded)
         return Button {
-            picked = BatchCases.toggled(picked, student.id, already: already)
+            picked = BatchCases.toggled(picked, student.id, already: already, limit: limit)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : (recorded ? "clock.badge.checkmark" : "circle"))
@@ -125,6 +129,6 @@ struct BatchStudentPicker: View {
 
     private func recordedPlace(_ student: StaffStudent, recorded: Bool) -> String {
         let place: String = student.grade + " / " + student.classroom
-        return recorded ? place + " • " + lang.t("مسجل بالتأخر اليوم المحدد", "Lateness already recorded on this date") : place
+        return recorded ? place + " • " + alreadyNote : place
     }
 }
