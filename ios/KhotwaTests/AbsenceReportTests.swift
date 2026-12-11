@@ -137,8 +137,6 @@ final class AbsenceReportTests: XCTestCase {
         XCTAssertNotEqual(store.reportKey, before)
         store.rebuildReport()
         XCTAssertEqual(store.reportRows.count, 3)
-        // For checking the real file with a spreadsheet program (see the pull request); harmless otherwise.
-        print("Test Suite KHOTWA-XLSX-BASE64 " + (try Data(contentsOf: file)).base64EncodedString())
     }
 
     func testStudentFilesFromOtherProgramsAreRead() throws {
