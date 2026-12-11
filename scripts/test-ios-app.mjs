@@ -108,6 +108,8 @@ const serverFor = {
   StaffCase: ['db/schema.ts'],
   StaffContact: ['db/schema.ts'],
   StaffFollowup: ['db/schema.ts'],
+  StaffRound: ['db/schema.ts'],
+  StaffAbsenceEvent: ['db/schema.ts'],
   StaffData: ['app/api/data/route.ts'],
   Account: ['lib/standalone-auth.ts'],
   ChoiceAccount: ['lib/standalone-auth.ts'],
@@ -260,6 +262,41 @@ for (const action of ['تسجيل التأخر والسماح للطالب با�
 const affairsSwift = ['StaffHome', 'StaffStore', 'CasesScreen', 'CaseFormScreen', 'CaseNotice', 'CaseDraft'].map((name) => read('ios/Khotwa/Features/Staff/' + name + '.swift')).join('\n');
 ok(!/case-delete|op: "restore"|"settings"/.test(affairsSwift), 'the app never deletes or restores a case and never writes school settings');
 ok(/guard !saving else/.test(affairsSwift), 'a second tap while a case is being saved does nothing');
+
+// ---- 6f. Student Affairs attendance: the round, the notice, the scan and the correction are the website's rules, word for word ----
+const attendanceLib = read('lib/attendance.ts');
+const panel = read('app/attendance-panel.tsx');
+const notificationsLib = read('lib/attendance-notifications.ts');
+const barcodeTools = read('app/barcode-tools.tsx');
+const translations = read('lib/ui-translations.ts');
+const logicSwift = read('ios/Khotwa/Features/Staff/AttendanceLogic.swift');
+const storeSwift = read('ios/Khotwa/Features/Staff/StaffStore.swift');
+const attendanceViews = ['RoundScreen', 'RoundModel', 'AbsenteesScreen', 'AbsenceNoticeSheet', 'ScanScreen', 'AttendanceHome'].map((name) => read('ios/Khotwa/Features/Staff/' + name + '.swift')).join('\n');
+const attendanceOps = [...new Set([...(storeSwift + logicSwift).matchAll(/op: "(attendance[a-z-]*)"/g)].map((match) => match[1]))].sort();
+same(attendanceOps, ['attendance', 'attendance-late', 'attendance-notification', 'attendance-roster-sync', 'attendance-scan'], 'the app sends exactly the five attendance operations (never a delete, never the officer\'s)');
+for (const op of attendanceOps) ok(dataRoute.includes("'" + op + "'") || dataRoute.includes('"' + op + '"'), 'the server has the ' + op + ' operation the app sends');
+ok(/export function roundId\(date:string,grade:string,classroom:string\)\{return JSON\.stringify\(\[date,grade,classroom\]\);\}/.test(attendanceLib) && logicSwift.includes('JSONSerialization.data(withJSONObject: [date, grade, classroom], options: [.withoutEscapingSlashes])'), 'a round id is JSON.stringify([date, grade, classroom]) on both sides, slashes left alone');
+for (const key of ['date', 'grade', 'classroom', 'revision', 'records', 'studentId', 'status', 'notes']) ok(new RegExp('export const attendanceInput=z\\.object\\(\\{[^\\n]*\\b' + key + '\\b').test(attendanceLib), 'the round body key ' + key + ' is in the server schema');
+const swiftStruct = (name) => [...(new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(logicSwift)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]);
+same(swiftStruct('RoundPayload'), ['date', 'grade', 'classroom', 'revision', 'records'], 'the round body has the website\'s keys');
+same(swiftStruct('RoundRecordPayload'), ['studentId', 'status', 'notes'], 'a round record has the website\'s keys');
+same(swiftStruct('LatePayload'), ['roundId', 'studentId', 'revision'], 'the late correction has the keys the server reads');
+same(swiftStruct('ScanPayload'), ['date', 'code'], 'the scan body has the keys the server reads');
+same(swiftStruct('AbsenceNoticePayload'), ['attendanceId', 'status', 'message'], 'the notice body has the keys the server reads');
+ok(dataRoute.includes("z.object({roundId:id,studentId:id,revision:z.number().int().positive()})") && dataRoute.includes("z.object({date:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),code:z.string().trim().min(1).max(100)})") && dataRoute.includes("z.object({attendanceId:z.string().min(1).max(200),status:z.enum(['opened','sent']),message:str.min(1)})"), 'the late, scan and notice bodies are the ones the server parses');
+ok(!/"unmarked"/.test(logicSwift + attendanceViews + storeSwift), 'the app never sends «unmarked»; every student is present, late or absent');
+ok(/\.tag\("present"\)/.test(attendanceViews) && /\.tag\("late"\)/.test(attendanceViews) && /\.tag\("absent"\)/.test(attendanceViews), 'the round offers present, late and absent');
+same(['attendance-notification-opened', 'attendance-notification-sent'], [...notificationsLib.matchAll(/'(attendance-notification-[a-z]+)'/g)].map((match) => match[1]).slice(0, 2), 'the website\'s notice kinds were found');
+for (const kind of ['attendance-notification-opened', 'attendance-notification-sent']) ok(logicSwift.includes('"' + kind + '"'), 'the app reads the notice kind ' + kind);
+for (const word of ['إرسال مؤكد يدويًا', 'فُتح واتساب — لم يؤكد الإرسال', 'لم يتم إشعاره']) ok(notificationsLib.includes(word) && attendanceViews.includes(word), 'the notice state «' + word + '» is the website\'s');
+for (const word of ['السلام عليكم،', 'ابنكم ', ' غائب ', 'اليوم الموافق', 'بتاريخ', 'الصف: ', ' — الفصل: ', 'وكيل شؤون الطلاب: ', '________________', 'مدرسة الحرمين الابتدائية بالخبر']) ok(panel.includes(word) && logicSwift.includes(word), 'the absence message wording «' + word.trim() + '» is the website\'s');
+for (const word of ['الحصر معتمد', 'حصر جزئي بالباركود', 'لم يعتمد الحصر بعد', 'جولة حصر الحضور والغياب', 'مراجعة الحصر قبل الاعتماد', 'حفظ تعديل الحصر', 'تحديث قوائم الفصول', 'عرض الغائبين فقط', 'هل أرسلت إشعار الغياب بالفعل إلى ولي الأمر', 'إشعار ولي الأمر بغياب الطالب']) ok(panel.includes(word) && attendanceViews.includes(word), 'the attendance wording «' + word + '» is the website\'s');
+for (const word of ['تم تسجيل حضور', 'مسجّل حاضرًا مسبقًا؛ لم يتكرر التسجيل']) ok(barcodeTools.includes(word) && attendanceViews.includes(word) && translations.includes('"' + word + '"'), 'the scan message «' + word + '» is the website\'s');
+ok(barcodeTools.includes("format:'CODE128'") && attendanceViews.includes('types: [.code128]'), 'the student card is a CODE128 barcode and the camera reads that type');
+ok(barcodeTools.includes("mutate('attendance-scan',{date,code:v})") && storeSwift.includes('ScanPayload(date: date, code: code.trimmed)'), 'a scan sends the day and the code, as the website does');
+ok(panel.includes("r.status==='late'") && dataRoute.includes("if(target.status!=='absent')"), 'only an absent student can be corrected to late, on both sides');
+ok(/gradeRank\(first\)/.test(logicSwift) && /export function gradeRank/.test(read('lib/student-import.ts')), 'grades are listed first grade first, by the website\'s ranking');
+ok(/guard !saving else/.test(storeSwift) && !/Task \{ _ = await store\.saveRound/.test(attendanceViews), 'a second tap while a round is being saved does nothing');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

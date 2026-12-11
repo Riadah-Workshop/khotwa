@@ -69,6 +69,31 @@ enum Fixtures {
      "attendance":[],"user":{"name":"وكيل","email":"x@y.z"}}
     """#
 
+    // Attendance as GET /api/data sends it: two classes, one approved round on 2026-12-10, a student who joined the class afterwards, notices.
+    static let staffAttendance = #"""
+    {"students":[
+       {"id":"s1","name":"سارة أحمد","grade":"الأول","classroom":"أ","guardian":"أحمد","phone":"0501234567","active":1},
+       {"id":"s2","name":"منى خالد","grade":"الأول","classroom":"أ","guardian":"","phone":"","active":1},
+       {"id":"s3","name":"ليلى سعد","grade":"الأول","classroom":"ب","guardian":"سعد","phone":"0507654321","active":1},
+       {"id":"s4","name":"نورة علي","grade":"الثاني","classroom":"أ","guardian":"","phone":"","active":0},
+       {"id":"s5","name":"هند عمر","grade":"الأول","classroom":"أ","guardian":"","phone":"0501112222","active":1}],
+     "cases":[],
+     "attendanceRounds":[
+       {"id":"[\"2026-12-10\",\"الأول\",\"أ\"]","date":"2026-12-10","grade":"الأول","classroom":"أ","revision":2,"completed":1,"total":2,"actor":"وكيل","actorId":"u","savedAt":"2026-12-10T05:00:00.000Z","commitToken":"t"},
+       {"id":"[\"2026-12-09\",\"الأول\",\"ب\"]","date":"2026-12-09","grade":"الأول","classroom":"ب","revision":1,"completed":1,"total":1,"actor":"وكيل","actorId":"u","savedAt":"2026-12-09T05:00:00.000Z","commitToken":"t"}],
+     "attendance":[
+       {"id":"2026-12-10:s1","roundId":"[\"2026-12-10\",\"الأول\",\"أ\"]","studentId":"s1","date":"2026-12-10","name":"سارة أحمد","grade":"الأول","classroom":"أ","status":"absent","notes":"مريضة","actor":"وكيل","actorId":"u","updatedAt":"2026-12-10T05:00:00.000Z"},
+       {"id":"2026-12-10:s2","roundId":"[\"2026-12-10\",\"الأول\",\"أ\"]","studentId":"s2","date":"2026-12-10","name":"منى خالد","grade":"الأول","classroom":"أ","status":"present","notes":"","actor":"وكيل","actorId":"u","updatedAt":"2026-12-10T05:00:00.000Z"},
+       {"id":"2026-12-09:s3","roundId":"[\"2026-12-09\",\"الأول\",\"ب\"]","studentId":"s3","date":"2026-12-09","name":"ليلى سعد","grade":"الأول","classroom":"ب","status":"absent","notes":"","actor":"وكيل","actorId":"u","updatedAt":"2026-12-09T05:00:00.000Z"}],
+     "absenceEvents":[
+       {"id":"e1","studentId":"s1","kind":"attendance-notification-opened","notes":"{\"attendanceId\":\"2026-12-10:s1\",\"date\":\"2026-12-10\",\"message\":\"m\"}","actor":"وكيل","createdAt":"2026-12-10T06:00:00.000Z"},
+       {"id":"e2","studentId":"s1","kind":"attendance-notification-sent","notes":"{\"attendanceId\":\"2026-12-10:s1\",\"date\":\"2026-12-10\",\"message\":\"m\"}","actor":"وكيل","createdAt":"2026-12-10T06:05:00.000Z"},
+       {"id":"e3","studentId":"s3","kind":"attendance-notification-opened","notes":"{\"attendanceId\":\"2026-12-09:s3\",\"date\":\"2026-12-09\",\"message\":\"m\"}","actor":"وكيل","createdAt":"2026-12-09T06:00:00.000Z"},
+       {"id":"e4","studentId":"s3","kind":"attendance-notification-sent","notes":"{\"attendanceId\":\"2026-12-01:s3\",\"date\":\"2026-12-01\",\"message\":\"m\"}","actor":"وكيل","createdAt":"2026-12-09T07:00:00.000Z"},
+       {"id":"e5","studentId":"s3","kind":"update","notes":"x","actor":"وكيل","createdAt":"2026-12-09T08:00:00.000Z"}],
+     "contacts":[],"followups":[],"settings":{"school":"مدرسة النور","deputy":"أ. خالد"},"user":{"name":"وكيل","email":"x@y.z"}}
+    """#
+
     // The cafeteria and the inbox, copied from app/api/fushati/route.ts (parentBootstrap, menu, history) and app/api/inbox/route.ts.
     static let cafeBootstrap = #"""
     {"students":[{"schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول",
