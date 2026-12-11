@@ -50,11 +50,13 @@ struct FollowScreen: View {
     private func openCases(_ child: Child) -> Int { child.cases.filter { $0.followStatus == "open" }.count }
 
     private func childLine(_ child: Child) -> some View {
-        HStack(spacing: 12) {
+        let place: String = child.grade + " • " + child.classroom
+        let school: String = (store.status?.schoolCount ?? 1) > 1 ? " • " + (child.schoolName ?? "") : ""
+        return HStack(spacing: 12) {
             Avatar(name: child.name, size: 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text(child.name).font(.headline)
-                Text(child.grade + " • " + child.classroom + ((store.status?.schoolCount ?? 1) > 1 ? " • " + (child.schoolName ?? "") : "")).font(.footnote).foregroundColor(.secondary)
+                Text(place + school).font(.footnote).foregroundColor(.secondary)
             }
             Spacer()
         }

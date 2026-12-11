@@ -283,29 +283,39 @@ struct StatementSection: View {
                 Text(lang.t("لا توجد عمليات شحن أو شراء بعد.", "No transactions recorded yet.")).font(.subheadline).foregroundColor(.secondary)
             } else {
                 ForEach(rows) { row in
-                    HStack(spacing: 12) {
-                        Image(systemName: row.amountMinor > 0 ? "plus" : "cart.fill")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundColor(row.amountMinor > 0 ? Tone.green.ink : Tone.amber.ink)
-                            .frame(width: 34, height: 34)
-                            .background((row.amountMinor > 0 ? Tone.green : Tone.amber).soft)
-                            .clipShape(Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.description).font(.subheadline).lineLimit(2)
-                            Text(DateText.medium(DateText.riyadhDay(fromISO: row.createdAt), lang.language) + " • " + DateText.clock(fromISO: row.createdAt)).font(.caption).foregroundColor(.secondary)
-                        }
-                        Spacer(minLength: 6)
-                        Text((row.amountMinor > 0 ? "+" : row.amountMinor < 0 ? "−" : "") + Money.amount(abs(row.amountMinor)))
-                            .font(.subheadline.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundColor(row.amountMinor > 0 ? Tone.green.ink : .primary)
-                            .environment(\.layoutDirection, .leftToRight)
-                    }
+                    ledgerRow(row)
                     if row.id != rows.last?.id { Divider() }
                 }
             }
         }
         .card()
+    }
+
+    private func ledgerRow(_ row: LedgerEntry) -> some View {
+        let credit = row.amountMinor > 0
+        let tone: Tone = credit ? .green : .amber
+        let day: String = DateText.medium(DateText.riyadhDay(fromISO: row.createdAt), lang.language)
+        let when: String = day + " • " + DateText.clock(fromISO: row.createdAt)
+        let sign: String = credit ? "+" : (row.amountMinor < 0 ? "−" : "")
+        let figure: String = sign + Money.amount(abs(row.amountMinor))
+        return HStack(spacing: 12) {
+            Image(systemName: credit ? "plus" : "cart.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundColor(tone.ink)
+                .frame(width: 34, height: 34)
+                .background(tone.soft)
+                .clipShape(Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.description).font(.subheadline).lineLimit(2)
+                Text(when).font(.caption).foregroundColor(.secondary)
+            }
+            Spacer(minLength: 6)
+            Text(figure)
+                .font(.subheadline.weight(.bold))
+                .monospacedDigit()
+                .foregroundColor(credit ? Tone.green.ink : Color.primary)
+                .environment(\.layoutDirection, .leftToRight)
+        }
     }
 
     private func open(_ row: TransferRow) async {

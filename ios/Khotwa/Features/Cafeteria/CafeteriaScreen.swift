@@ -41,6 +41,12 @@ struct CafeteriaScreen: View {
         .onChange(of: section) { _ in cafe.notice = nil }
     }
 
+    private func alertText(_ alert: CafeAlert) -> String {
+        let start: String = lang.t("رُفضت محاولة شراء بالبطاقة يوم ", "A purchase with the card was declined on ")
+        let end: String = lang.t(" لأن سجل الحضور يظهر غياب الطالب.", " because the attendance record shows the student absent.")
+        return start + alert.dayKey + end
+    }
+
     private var wallets: [CafeRecord] { cafe.records(for: store.selected) }
 
     private var record: CafeRecord? {
@@ -75,10 +81,7 @@ struct CafeteriaScreen: View {
                     .pickerStyle(.segmented)
                 }
                 ForEach(cafe.history?.alerts ?? []) { alert in
-                    AlertStrip(
-                        text: lang.t("رُفضت محاولة شراء بالبطاقة يوم ", "A purchase with the card was declined on ") + alert.dayKey + lang.t(" لأن سجل الحضور يظهر غياب الطالب.", " because the attendance record shows the student absent."),
-                        icon: "shield.lefthalf.filled", tone: .red
-                    )
+                    AlertStrip(text: alertText(alert), icon: "shield.lefthalf.filled", tone: .red)
                 }
                 if !record.cafeteria.isActive {
                     AlertStrip(text: lang.t("هذا المقصف موقوف حاليًا. الرصيد والسجل للمراجعة فقط.", "This cafeteria is switched off. Balance and history are for review only."), icon: "pause.circle.fill", tone: .amber)

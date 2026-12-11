@@ -183,14 +183,19 @@ struct HomeScreen: View {
                         Text(lang.t("الرصيد الحالي", "Current balance")).font(.footnote).foregroundColor(.secondary)
                     }
                     SpendBar(spent: record.todaySpentMinor, limit: record.dailyLimitMinor)
-                    Text(lang.t("صُرف اليوم ", "Spent today ") + Money.text(record.todaySpentMinor, lang) + lang.t(" من ", " of ") + Money.text(record.dailyLimitMinor, lang))
-                        .font(.footnote).foregroundColor(.secondary)
+                    Text(spentLine(record)).font(.footnote).foregroundColor(.secondary)
                 }
                 .foregroundColor(.primary)
                 .card()
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func spentLine(_ record: CafeRecord) -> String {
+        let spent: String = Money.text(record.todaySpentMinor, lang)
+        let limit: String = Money.text(record.dailyLimitMinor, lang)
+        return lang.t("صُرف اليوم ", "Spent today ") + spent + lang.t(" من ", " of ") + limit
     }
 
     @ViewBuilder private var latestMessages: some View {
