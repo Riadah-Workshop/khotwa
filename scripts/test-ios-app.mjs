@@ -106,6 +106,8 @@ const serverFor = {
   StaffStudent: ['db/schema.ts'],
   StaffAttendance: ['db/schema.ts'],
   StaffCase: ['db/schema.ts'],
+  StaffContact: ['db/schema.ts'],
+  StaffFollowup: ['db/schema.ts'],
   StaffData: ['app/api/data/route.ts'],
   Account: ['lib/standalone-auth.ts'],
   ChoiceAccount: ['lib/standalone-auth.ts'],
@@ -225,6 +227,39 @@ ok(importLib.includes('Math.min(table.length, 12)') && noorSwift.includes('prefi
 const officerRoute = read('app/api/absence-officer/route.ts');
 ok(!/\bphone\b|guardian|notes/.test(read('ios/Khotwa/Features/Absence/AbsenceStore.swift') + noorSwift), 'the officer\'s app handles no phone, guardian or notes');
 ok(officerRoute.includes("'absence_officer'") && read('ios/Khotwa/Features/Absence/AbsenceHome.swift').includes('refresh()'), 'the roll refreshes by itself and still reads only the officer route');
+
+// ---- 6e. Student Affairs cases: the nine kinds, their lists, rules, wording and operations are the website's ----
+const caseFields = read('lib/case-fields.ts');
+const kindsSwift = read('ios/Khotwa/Features/Staff/CaseKinds.swift');
+const kindList = (name) => [...(new RegExp('static let ' + name + '\\s*=\\s*\\[([^\\]]*)\\]').exec(kindsSwift)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+for (const [swiftName, tsName] of [['types', 'CASE_TYPES'], ['lessons', 'LESSONS'], ['leaveReasons', 'LEAVE_REASONS'], ['lateReasons', 'LATE_REASONS'], ['relationships', 'RELATIONSHIPS'], ['violations', 'VIOLATIONS'], ['behaviorActions', 'BEHAVIOR_ACTIONS'], ['incidentKinds', 'INCIDENT_KINDS'], ['incidentContact', 'INCIDENT_CONTACT'], ['incidentAmbulance', 'INCIDENT_AMBULANCE'], ['incidentTransfer', 'INCIDENT_TRANSFER']]) {
+  ok(tsStrings(caseFields, tsName).length >= 3, 'the website list ' + tsName + ' was found');
+  same(kindList(swiftName), tsStrings(caseFields, tsName), 'the app list ' + swiftName + ' is the website\'s ' + tsName + ', word for word');
+}
+same(kindList('typesEnglish').length, 9, 'every kind of case has an English name');
+const englishKeys = [...(/static let english[^=]*=\s*\[([\s\S]*?)\n    \]/.exec(kindsSwift)?.[1] ?? '').matchAll(/"([^"]+)":\s*"/g)].map((match) => match[1]);
+const englishWords = new Set(englishKeys);
+ok(englishKeys.length >= 45 && englishKeys.length === englishWords.size, 'the English word list has no repeated word (a repeated key in a Swift dictionary literal crashes the app)');
+for (const name of ['lessons', 'leaveReasons', 'lateReasons', 'relationships', 'violations', 'behaviorActions', 'incidentKinds', 'incidentContact', 'incidentAmbulance', 'incidentTransfer']) for (const word of kindList(name)) ok(englishWords.has(word), 'the choice «' + word + '» has an English word');
+const fieldKeys = [...kindsSwift.matchAll(/\b(?:text|time|choice)\("([A-Za-z]+)"/g)].map((match) => match[1]);
+ok(fieldKeys.length >= 30, 'the case form fields were found');
+for (const key of new Set(fieldKeys)) ok(new RegExp('\\b' + key + '\\b').test(/caseExtraSchema=z\.object\(\{[^\n]*/.exec(caseFields)?.[0] ?? ''), 'the case field ' + key + ' is one the server accepts in extra');
+ok(read('lib/late-minutes.ts').includes("DEFAULT_SCHOOL_START='" + CaseKindsDefault() + "'"), 'the default school start is the website\'s');
+function CaseKindsDefault() { return /defaultSchoolStart = "([^"]+)"/.exec(kindsSwift)?.[1] ?? ''; }
+const dataRoute = read('app/api/data/route.ts');
+for (const op of ['case', 'case-edit', 'follow', 'contact']) ok(dataRoute.includes("body.op==='" + op + "'") || dataRoute.includes("'" + op + "'"), 'the server has the ' + op + ' operation the app sends');
+for (const key of ['studentId', 'type', 'occurredAt', 'details', 'action', 'extra', 'followStatus']) ok(new RegExp('const caseSchema=z\\.object\\(\\{[^\\n]*\\b' + key + '\\b').test(dataRoute), 'the case body key ' + key + ' is in the server schema');
+ok(dataRoute.includes("followStatus:z.enum(['none','open','done'])") && read('ios/Khotwa/Features/Staff/CaseFormScreen.swift').includes('.tag("done")'), 'the follow-up states are none, open and done on both sides');
+ok(dataRoute.includes("status:z.enum(['opened','sent'])") && dataRoute.includes("status:z.enum(['open','done'])"), 'contact and follow-up states are the ones the app sends');
+const dashboard = read('app/dashboard.tsx');
+const noticeSwift = read('ios/Khotwa/Features/Staff/CaseNotice.swift');
+for (const word of ['ولي أمر الطالب', 'السلام عليكم', 'نوع الحالة: ', 'التاريخ: ', 'التفاصيل: ', 'الإجراء: ', 'مع تحيات شؤون الطلاب.']) ok(dashboard.includes(word) && noticeSwift.includes(word), 'the parent message wording «' + word + '» is the website\'s');
+ok(dashboard.includes("p='966'+p.slice(1)") && dashboard.includes("p='966'+p;") && read('ios/Khotwa/Features/Staff/StaffStore.swift').includes('"966" + String(digits.dropFirst())'), 'the WhatsApp number rule is the website\'s');
+ok(dashboard.includes("'https://wa.me/'+p+'?text='+encodeURIComponent(") && noticeSwift.includes('"https://wa.me/"'), 'the WhatsApp link is the website\'s');
+for (const action of ['تسجيل التأخر والسماح للطالب بالدخول إلى الفصل', 'تسجيل التأخر والسماح للطالب بدخول الحصة', 'اعتماد الاستئذان وتسليم الطالب للمستلم المذكور']) ok(dashboard.includes(action) && kindsSwift.includes(action), 'the default action «' + action + '» is the website\'s');
+const affairsSwift = ['StaffHome', 'StaffStore', 'CasesScreen', 'CaseFormScreen', 'CaseNotice', 'CaseDraft'].map((name) => read('ios/Khotwa/Features/Staff/' + name + '.swift')).join('\n');
+ok(!/case-delete|op: "restore"|"settings"/.test(affairsSwift), 'the app never deletes or restores a case and never writes school settings');
+ok(/guard !saving else/.test(affairsSwift), 'a second tap while a case is being saved does nothing');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

@@ -51,6 +51,24 @@ enum Fixtures {
      "settings":{},"contacts":[],"followups":[],"user":{"name":"وكيل","email":"x@y.z"}}
     """#
 
+    // Student Affairs with cases, contacts and settings, shaped like GET /api/data (drizzle camelCase rows).
+    static let staffCases = #"""
+    {"students":[
+       {"id":"s1","name":"سارة أحمد","grade":"الصف الأول","classroom":"أ","guardian":"أحمد","phone":"0501234567","notes":"","active":1,"createdAt":"x","updatedAt":"x"},
+       {"id":"s2","name":"منى خالد","grade":"الصف الأول","classroom":"ب","guardian":"","phone":"123","notes":"","active":1,"createdAt":"x","updatedAt":"x"}],
+     "cases":[
+       {"id":"c1","studentId":"s1","type":"التأخر الصباحي","occurredAt":"2026-12-09T04:20:00.000Z","details":"سبب التأخر: ازدحام الطريق • وقت الوصول: 07:20","action":"تسجيل التأخر والسماح للطالب بالدخول إلى الفصل","extra":"{\"reason\":\"ازدحام الطريق\",\"arrivalTime\":\"07:20\",\"schoolStartTime\":\"07:15\",\"durationMinutes\":\"5\",\"studentName\":\"سارة أحمد\"}","revision":1,"followStatus":"open","outcome":"","actor":"وكيل","createdAt":"2026-12-09T04:25:00.000Z","deletedAt":""},
+       {"id":"c2","studentId":"s2","type":"الملاحظات","occurredAt":"2026-12-10T05:00:00.000Z","details":"ملاحظة على الدفتر","action":"توجيه","extra":"{}","revision":3,"followStatus":"done","outcome":"تمت المعالجة","actor":"وكيل","createdAt":"2026-12-10T05:05:00.000Z","deletedAt":""},
+       {"id":"c3","studentId":"s1","type":"الاستئذان","occurredAt":"2026-12-01T05:10:00.000Z","details":"x","action":"y","extra":"{}","revision":1,"followStatus":"none","outcome":"","actor":"وكيل","createdAt":"x","deletedAt":"2026-12-02T00:00:00.000Z"}],
+     "contacts":[
+       {"id":"k1","caseId":"c2","studentId":"s2","status":"opened","message":"m","actor":"وكيل","actorId":"u","createdAt":"2026-12-10T06:00:00.000Z"},
+       {"id":"k2","caseId":"c2","studentId":"s2","status":"sent","message":"m","actor":"وكيل","actorId":"u","createdAt":"2026-12-10T06:05:00.000Z"},
+       {"id":"k3","caseId":"c1","studentId":"s1","status":"opened","message":"m","actor":"وكيل","actorId":"u","createdAt":"2026-12-09T05:00:00.000Z"}],
+     "followups":[{"id":"f1","caseId":"c2","status":"done","outcome":"تمت المعالجة","actor":"وكيل","createdAt":"2026-12-10T07:00:00.000Z"}],
+     "settings":{"school":"مدرسة النور","schoolStartTime":"07:30"},
+     "attendance":[],"user":{"name":"وكيل","email":"x@y.z"}}
+    """#
+
     // The cafeteria and the inbox, copied from app/api/fushati/route.ts (parentBootstrap, menu, history) and app/api/inbox/route.ts.
     static let cafeBootstrap = #"""
     {"students":[{"schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول",

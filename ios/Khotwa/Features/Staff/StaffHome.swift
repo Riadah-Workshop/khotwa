@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Student Affairs Agent's app: «اليوم» (today's attendance), «الطلاب» (find a student), the account.
+/// The Student Affairs Agent's app: «اليوم» (today's attendance), «الحالات» (cases), «الطلاب» (find a student), the account.
 struct StaffHome: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
@@ -11,13 +11,15 @@ struct StaffHome: View {
         TabView {
             TodayScreen(store: store, account: account)
                 .tabItem { Label(lang.t("اليوم", "Today"), systemImage: "sun.max.fill") }
-            StudentsScreen(store: store)
+            CasesScreen(store: store, account: account)
+                .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
+            StudentsScreen(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
             AccountView(
                 account: account,
                 note: lang.t(
-                    "التطبيق للمتابعة السريعة. تسجيل الحالات والحصر والتواصل مع أولياء الأمور من موقع خطوة.",
-                    "The app is for quick follow-up. Recording cases, attendance rounds and parent contact are on the Khotwa website."
+                    "تسجيل الحالات ومتابعتها وإشعار أولياء الأمور من التطبيق. الحصر والاستئذان والرسائل ما زالت من موقع خطوة.",
+                    "Record and follow up cases and notify parents from the app. Attendance rounds, leave requests and messages are still on the Khotwa website."
                 )
             )
             .tabItem { Label(lang.t("حسابي", "Account"), systemImage: "person.crop.circle") }
@@ -52,7 +54,7 @@ struct TodayScreen: View {
             .navigationTitle(lang.t("اليوم", "Today"))
             .refreshable { await store.load() }
             .navigationDestination(for: String.self) { id in
-                StudentDetailView(store: store, studentID: id)
+                StudentDetailView(store: store, studentID: id, recorder: account.name)
             }
         }
     }
@@ -62,6 +64,7 @@ struct TodayScreen: View {
         let marks = store.todayMarks()
         let absent = marks.filter { $0.status == "absent" }
         let late = marks.filter { $0.status == "late" }
+        let casesToday = store.allCases.filter { DateText.riyadhDay(fromISO: $0.occurredAt ?? "") == DateText.today() }.count
 
         Text(DateText.long(DateText.today(), lang.language) + (account.school.isEmpty ? "" : " • " + account.school))
             .font(.subheadline)
@@ -71,6 +74,8 @@ struct TodayScreen: View {
             StatTile(value: "\(absent.count)", label: lang.t("غائبون اليوم", "Absent today"), tone: .red, icon: "xmark.circle.fill")
             StatTile(value: "\(late.count)", label: lang.t("متأخرون اليوم", "Late today"), tone: .amber, icon: "clock.fill")
             StatTile(value: "\(StaffFigures.count(marks, "present"))", label: lang.t("حاضرون", "Present"), tone: .green, icon: "checkmark.circle.fill")
+            StatTile(value: "\(casesToday)", label: lang.t("حالات اليوم", "Cases today"), tone: .blue, icon: "doc.plaintext.fill")
+            StatTile(value: "\(store.followUpCount)", label: lang.t("حالات تحتاج متابعة", "Cases to follow up"), tone: .violet, icon: "doc.text.fill")
             StatTile(value: "\(store.activeStudents.count)", label: lang.t("طلاب المدرسة", "Students"), tone: .teal, icon: "person.3.fill")
         }
 
@@ -118,6 +123,7 @@ struct TodayScreen: View {
 struct StudentsScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: StaffStore
+    let recorder: String
     @State private var query = ""
 
     private let limit = 100
@@ -138,7 +144,7 @@ struct StudentsScreen: View {
             .navigationTitle(lang.t("الطلاب", "Students"))
             .searchable(text: $query, prompt: lang.t("اسم الطالب أو الصف أو الفصل", "Student name, grade or class"))
             .navigationDestination(for: String.self) { id in
-                StudentDetailView(store: store, studentID: id)
+                StudentDetailView(store: store, studentID: id, recorder: recorder)
             }
         }
     }
@@ -174,6 +180,10 @@ struct StudentDetailView: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: StaffStore
     let studentID: String
+    let recorder: String
+
+    @State private var form: CaseFormRequest?
+    @State private var notice: CaseRef?
 
     var body: some View {
         ScrollView {
@@ -191,6 +201,7 @@ struct StudentDetailView: View {
         .background(Brand.page.ignoresSafeArea())
         .navigationTitle(store.student(studentID)?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .caseSheets(store: store, recorder: recorder, form: $form, notice: $notice)
     }
 
     private func header(_ student: StaffStudent) -> some View {
@@ -216,6 +227,14 @@ struct StudentDetailView: View {
                     Label(lang.t("اتصال بولي الأمر", "Call the guardian"), systemImage: "phone.fill")
                 }
                 .buttonStyle(SoftButtonStyle(tone: .green))
+            }
+            if (student.active ?? 1) != 0 {
+                Button {
+                    form = CaseFormRequest(draft: CaseDraft.new(studentID: student.id, schoolStart: store.schoolStart, guardian: student.guardian ?? ""))
+                } label: {
+                    Label(lang.t("تسجيل حالة", "Record a case"), systemImage: "plus.circle.fill")
+                }
+                .buttonStyle(PrimaryButtonStyle())
             }
         }
         .card()
@@ -267,21 +286,27 @@ struct StudentDetailView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.prefix(20).enumerated()), id: \.offset) { index, row in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(row.type).font(.subheadline.weight(.semibold))
-                                Spacer()
-                                if let pill = FollowStyle.pill(row.followStatus, lang) { Pill(text: pill.0, tone: pill.1) }
+                        NavigationLink {
+                            CaseDetailView(store: store, caseID: row.id, recorder: recorder)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(CaseKinds.typeName(row.type, lang)).font(.subheadline.weight(.semibold)).foregroundColor(.primary)
+                                    Spacer()
+                                    if let pill = FollowStyle.pill(row.followStatus, lang) { Pill(text: pill.0, tone: pill.1) }
+                                }
+                                if let date = row.occurredAt, !date.isEmpty {
+                                    Text(DateText.stamp(fromISO: date, lang.language)).font(.footnote).foregroundColor(.secondary)
+                                }
+                                if let details = row.details, !details.isEmpty {
+                                    Text(details).font(.footnote).foregroundColor(.secondary).lineLimit(3)
+                                }
                             }
-                            if let date = row.occurredAt, !date.isEmpty {
-                                Text(DateText.medium(date, lang.language)).font(.footnote).foregroundColor(.secondary)
-                            }
-                            if let details = row.details, !details.isEmpty {
-                                Text(details).font(.footnote).foregroundColor(.secondary).lineLimit(3)
-                            }
+                            .padding(.vertical, 9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 9)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .buttonStyle(.plain)
                         if index < min(rows.count, 20) - 1 { Divider() }
                     }
                 }
