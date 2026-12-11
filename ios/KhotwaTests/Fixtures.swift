@@ -94,6 +94,22 @@ enum Fixtures {
      "contacts":[],"followups":[],"settings":{"school":"مدرسة النور","deputy":"أ. خالد"},"user":{"name":"وكيل","email":"x@y.z"}}
     """#
 
+    // Repeated-absence follow-ups as GET /api/data sends them: two students, one open with WhatsApp opened, one closed.
+    static let staffFollowUps = #"""
+    {"students":[
+       {"id":"s1","name":"سارة أحمد","grade":"الأول","classroom":"أ","guardian":"أحمد","phone":"0501234567","active":1},
+       {"id":"s2","name":"منى خالد","grade":"الأول","classroom":"أ","guardian":"","phone":"","active":1}],
+     "cases":[],"attendance":[],"attendanceRounds":[],
+     "absenceFollowups":[
+       {"studentId":"s1","status":"open","totalCount":4,"lastAbsent":"2026-12-10","contactStatus":"opened","notes":"","actor":"وكيل","updatedAt":"2026-12-10T06:00:00.000Z"},
+       {"studentId":"s2","status":"done","totalCount":10,"lastAbsent":"2026-11-20","contactStatus":"sent","notes":"تمت المعالجة","actor":"وكيل","updatedAt":"2026-11-21T06:00:00.000Z"}],
+     "absenceEvents":[
+       {"id":"e1","studentId":"s1","kind":"opened","notes":"فتح رسالة واتساب لمتابعة الغياب؛ الإرسال يتم يدويًا.","actor":"وكيل","createdAt":"2026-12-10T06:00:00.000Z"},
+       {"id":"e2","studentId":"s1","kind":"attendance-notification-sent","notes":"{}","actor":"وكيل","createdAt":"2026-12-10T07:00:00.000Z"},
+       {"id":"e3","studentId":"s1","kind":"update","notes":"تواصلت مع ولي الأمر","actor":"وكيل","createdAt":"2026-12-10T08:00:00.000Z"}],
+     "settings":{"school":"مدرسة النور"},"user":{"name":"وكيل","email":"x@y.z"}}
+    """#
+
     // The cafeteria and the inbox, copied from app/api/fushati/route.ts (parentBootstrap, menu, history) and app/api/inbox/route.ts.
     static let cafeBootstrap = #"""
     {"students":[{"schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول",

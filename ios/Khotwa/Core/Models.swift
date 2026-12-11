@@ -303,6 +303,20 @@ struct StaffFollowup: Codable, Equatable, Identifiable {
     let createdAt: String?
 }
 
+/// «متابعة الغياب»: one row per student whose absences reached the limit (the website creates it when a round is approved).
+struct StaffAbsenceFollow: Codable, Equatable, Identifiable {
+    let studentId: String
+    let status: String
+    let totalCount: Int
+    let lastAbsent: String
+    let contactStatus: String
+    let notes: String
+    let actor: String?
+    let updatedAt: String?
+
+    var id: String { studentId }
+}
+
 struct StaffData: Codable, Equatable {
     let students: [StaffStudent]
     let attendance: [StaffAttendance]
@@ -311,6 +325,7 @@ struct StaffData: Codable, Equatable {
     let followups: [StaffFollowup]?
     let attendanceRounds: [StaffRound]?
     let absenceEvents: [StaffAbsenceEvent]?
+    let absenceFollowups: [StaffAbsenceFollow]?
     /// The school's settings by key («school», «schoolStartTime», …).
     let settings: [String: String]?
 }
