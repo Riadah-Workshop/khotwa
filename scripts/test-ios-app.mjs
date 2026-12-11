@@ -110,6 +110,7 @@ const serverFor = {
   StaffFollowup: ['db/schema.ts'],
   StaffRound: ['db/schema.ts'],
   StaffAbsenceEvent: ['db/schema.ts'],
+  StaffAbsenceFollow: ['db/schema.ts'],
   StaffData: ['app/api/data/route.ts'],
   Account: ['lib/standalone-auth.ts'],
   ChoiceAccount: ['lib/standalone-auth.ts'],
@@ -297,6 +298,40 @@ ok(barcodeTools.includes("mutate('attendance-scan',{date,code:v})") && storeSwif
 ok(panel.includes("r.status==='late'") && dataRoute.includes("if(target.status!=='absent')"), 'only an absent student can be corrected to late, on both sides');
 ok(/gradeRank\(first\)/.test(logicSwift) && /export function gradeRank/.test(read('lib/student-import.ts')), 'grades are listed first grade first, by the website\'s ranking');
 ok(/guard !saving else/.test(storeSwift) && !/Task \{ _ = await store\.saveRound/.test(attendanceViews), 'a second tap while a round is being saved does nothing');
+
+// ---- 6g. Student Affairs repeated-absence follow-up: the limits, school days, number rule, message and wording are the website's ----
+const repeatedLib = read('lib/repeated-absence.ts');
+const followLib = read('lib/absence-followup-whatsapp.ts');
+const followPanel = read('app/absence-followups.tsx');
+const repeatedSwift = read('ios/Khotwa/Features/Staff/RepeatedAbsence.swift');
+const followScreen = read('ios/Khotwa/Features/Staff/FollowCentreScreen.swift');
+ok(repeatedLib.includes('longestDates.length>=3') && repeatedLib.includes('dates.length>=10') && /static let consecutiveDays = 3/.test(repeatedSwift) && /static let accumulatedDays = 10/.test(repeatedSwift), 'three school days in a row or ten absences, on both sides');
+ok(repeatedLib.includes('[5,6].includes') && /weekday\(date\) == 5 \|\| weekday\(date\) == 6/.test(repeatedSwift) && repeatedLib.includes('getUTCDay') && repeatedSwift.includes('- 1'), 'Friday and Saturday are not school days, on both sides');
+ok(repeatedLib.includes("r.updatedAt>old.updatedAt||(r.updatedAt===old.updatedAt&&r.status!=='absent')") && repeatedSwift.includes('stamp > oldStamp || (stamp == oldStamp && row.status != "absent")'), 'the latest save of a day wins, and at a tie «absent» loses, on both sides');
+ok(repeatedLib.includes('rounds.filter(r=>r.completed)') && repeatedSwift.includes('(round.completed ?? 0) != 0'), 'only approved rounds count, on both sides');
+for (const [site, app] of [['/^05\\d{8}$/', 'digits.count == 10 && digits.hasPrefix("05")'], ['/^5\\d{8}$/', 'digits.count == 9 && digits.hasPrefix("5")'], ['/^96605\\d{8}$/', 'digits.count == 13 && digits.hasPrefix("96605")'], ['/^[1-9]\\d{8,14}$/', '(9...15).contains(digits.count)'], ["startsWith('00')", 'hasPrefix("00")'], ['/[^\\d\\s()+.\\-]/', '"()+.-"']]) ok(followLib.includes(site) && repeatedSwift.includes(app), 'the WhatsApp number rule ' + site + ' is the website\'s');
+ok(followLib.includes("'٠١٢٣٤٥٦٧٨٩'") && repeatedSwift.includes('"٠١٢٣٤٥٦٧٨٩"') && followLib.includes("'۰۱۲۳۴۵۶۷۸۹'") && repeatedSwift.includes('"۰۱۲۳۴۵۶۷۸۹"'), 'Arabic and Persian digits are read, on both sides');
+for (const part of ['ولي أمر الطالب ', '، السلام عليكم.', 'بلغ غياب الطالب ', ' أيام، وآخر غياب بتاريخ ', '. نأمل التواصل مع شؤون الطلاب لتوضيح الأسباب ومتابعة انتظام الطالب.', 'مع تحيات شؤون الطلاب.']) ok(followLib.includes(part) && repeatedSwift.includes(part), 'the follow-up message part «' + part.trim() + '» is the website\'s');
+ok(followPanel.includes('فتح رسالة واتساب لمتابعة الغياب؛ الإرسال يتم يدويًا.') && repeatedSwift.includes('فتح رسالة واتساب لمتابعة الغياب؛ الإرسال يتم يدويًا.'), 'the note written when WhatsApp is opened is the website\'s');
+ok(followPanel.includes("!e.kind.startsWith('attendance-notification-')") && repeatedSwift.includes('!$0.kind.hasPrefix("attendance-notification-")'), 'the follow-up history leaves out the day-by-day notices, on both sides');
+ok(followPanel.includes("(!status||f.status===status)&&(status!=='open'||eligible.has(f.studentId))") && followScreen.includes('if filter == .open && !eligible.contains(follow.studentId) { continue }'), 'open follow-ups are listed only for students who still qualify, on both sides');
+ok(followPanel.includes("sort((a,b)=>b.lastAbsent.localeCompare(a.lastAbsent))") && followScreen.includes('found.sorted { $0.lastAbsent > $1.lastAbsent }'), 'follow-ups are listed by last absence, newest first, on both sides');
+ok(dataRoute.includes("op==='absence-follow'") && dataRoute.includes("z.object({studentId:id,status:z.enum(['open','done']),contactStatus:z.enum(['none','opened','sent']),notes:str.min(1),kind:z.enum(['update','opened','sent']).default('update')})"), 'the follow-up body is the one the server parses');
+same(swiftStruct2('AbsenceFollowPayload'), ['studentId', 'status', 'contactStatus', 'notes', 'kind'], 'the follow-up body has the server\'s keys');
+function swiftStruct2(name) { return [...(new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(repeatedSwift)?.[1] ?? '').matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]); }
+ok(followPanel.includes("contactStatus:'opened',notes:'فتح رسالة واتساب") && followScreen.includes('contact: "opened"') && followScreen.includes('kind: "opened"'), 'opening WhatsApp records «opened» with kind opened, as the website does');
+ok(followPanel.includes("edit.contactStatus==='sent'?'sent':'update'") && followScreen.includes('draft.contact == "sent" ? "sent" : "update"'), 'saving with «sent» uses kind sent, otherwise update, on both sides');
+ok(followPanel.includes('maxLength={3000}') && followScreen.includes('3000'), 'the notes are at most 3000 characters, on both sides');
+const translationOf = new Map([...translations.matchAll(/^\s*"((?:[^"\\]|\\.)*)":\s*"((?:[^"\\]|\\.)*)",?\s*$/gm)].map((match) => [match[1], match[2]]));
+const pairsIn = (source) => [...source.matchAll(/lang\.t\("((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\)/g)].map((match) => [match[1], match[2]]);
+let matched = 0;
+for (const [arabic, english] of pairsIn(followScreen)) {
+  if (!translationOf.has(arabic)) continue;
+  matched++;
+  same(english, translationOf.get(arabic), 'the English for «' + arabic + '» is the website\'s');
+}
+ok(matched >= 25, 'most of the follow-up screen wording has the website\'s own English (' + matched + ' found)');
+ok(!/op: "absence-delete"|"absence-reopen"/.test(storeSwift), 'the app only updates a follow-up; the server opens them');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

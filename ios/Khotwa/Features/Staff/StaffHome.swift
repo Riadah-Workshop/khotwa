@@ -11,7 +11,7 @@ struct StaffHome: View {
         TabView {
             TodayScreen(store: store, account: account)
                 .tabItem { Label(lang.t("اليوم", "Today"), systemImage: "sun.max.fill") }
-            AttendanceHome(store: store)
+            AttendanceHome(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الحصر", "Attendance"), systemImage: "checklist") }
             CasesScreen(store: store, account: account)
                 .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
@@ -20,8 +20,8 @@ struct StaffHome: View {
             AccountView(
                 account: account,
                 note: lang.t(
-                    "تسجيل الحالات والحصر ومتابعتها وإشعار أولياء الأمور من التطبيق. الاستئذان والرسائل والتقارير ما زالت من موقع خطوة.",
-                    "Record cases and attendance, follow them up and notify parents from the app. Leave requests, messages and reports are still on the Khotwa website."
+                    "تسجيل الحالات والحصر ومتابعة الغياب المتكرر وإشعار أولياء الأمور من التطبيق. الاستئذان والرسائل والتقارير ما زالت من موقع خطوة.",
+                    "Record cases and attendance, follow up repeated absence and notify parents from the app. Leave requests, messages and reports are still on the Khotwa website."
                 )
             )
             .tabItem { Label(lang.t("حسابي", "Account"), systemImage: "person.crop.circle") }

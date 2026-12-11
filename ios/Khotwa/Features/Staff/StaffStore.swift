@@ -110,6 +110,23 @@ final class StaffStore: RemoteStore {
         return answer != nil
     }
 
+    /// The follow-up of a student with repeated absences: its status, the contact state and the notes.
+    /// `kind` is `opened` when WhatsApp was opened (the server then only moves the contact state), `sent` once the person confirmed, otherwise `update`.
+    func absenceFollow(_ studentID: String, status: String, contact: String, notes: String, kind: String) async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        let body = AbsenceFollowPayload(studentId: studentID, status: status, contactStatus: contact, notes: notes.trimmed, kind: kind)
+        let request = OpBody(op: "absence-follow", data: body)
+        let answer = await run(asAction: true, { try await api.post(Done.self, "/api/data", body: request) })
+        await reload()
+        return answer != nil
+    }
+
+    func absenceFollow(of studentID: String) -> StaffAbsenceFollow? {
+        data?.absenceFollowups?.first(where: { $0.studentId == studentID })
+    }
+
     // MARK: Cases
 
     var schoolName: String { data?.settings?["school"] ?? "" }
