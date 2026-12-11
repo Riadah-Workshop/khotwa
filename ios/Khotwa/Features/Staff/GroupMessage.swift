@@ -24,7 +24,7 @@ enum GroupMessage {
     private static let arabicDigits = Array("٠١٢٣٤٥٦٧٨٩")
     private static let persianDigits = Array("۰۱۲۳۴۵۶۷۸۹")
 
-    private static func westernDigits(_ text: String) -> String {
+    static func westernDigits(_ text: String) -> String {
         var out = ""
         for character in text {
             if let index = arabicDigits.firstIndex(of: character) {

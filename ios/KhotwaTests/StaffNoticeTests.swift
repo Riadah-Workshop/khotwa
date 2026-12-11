@@ -8,7 +8,7 @@ final class StaffNoticeTests: XCTestCase {
     }
 
     private func student(_ id: String, phone: String?, grade: String = "الأول", classroom: String = "أ", active: Int? = 1) -> StaffStudent {
-        StaffStudent(id: id, name: "طالب " + id, grade: grade, classroom: classroom, guardian: nil, phone: phone, active: active)
+        StaffStudent(id: id, name: "طالب " + id, grade: grade, classroom: classroom, guardian: nil, phone: phone, active: active, notes: nil)
     }
 
     private func body(of request: URLRequest) -> [String: Any]? {

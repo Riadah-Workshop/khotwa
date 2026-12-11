@@ -139,6 +139,8 @@ struct StudentsScreen: View {
     @ObservedObject var store: StaffStore
     let recorder: String
     @State private var query = ""
+    @State private var showArchived = false
+    @State private var adding: StudentDraft?
 
     private let limit = 100
 
@@ -160,19 +162,52 @@ struct StudentsScreen: View {
             .navigationDestination(for: String.self) { id in
                 StudentDetailView(store: store, studentID: id, recorder: recorder)
             }
+            .toolbar { toolbarItems }
+            .sheet(item: $adding) { draft in
+                StudentFormSheet(store: store, start: draft)
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            Menu {
+                Toggle(lang.t("إظهار المؤرشفين", "Show archived students"), isOn: $showArchived)
+            } label: {
+                Image(systemName: showArchived ? "archivebox.fill" : "archivebox")
+            }
+            .accessibilityLabel(lang.t("إظهار المؤرشفين", "Show archived students"))
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                adding = StudentDraft.blank
+            } label: {
+                Image(systemName: "person.crop.circle.badge.plus")
+            }
+            .accessibilityLabel(lang.t("إضافة طالب", "Add student"))
+        }
+    }
+
+    private func studentRow(_ student: StaffStudent) -> some View {
+        let archived: Bool = (student.active ?? 1) == 0
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(student.name).font(.body)
+                Text(student.grade + " • " + student.classroom).font(.footnote).foregroundColor(.secondary)
+            }
+            Spacer()
+            if archived { Pill(text: lang.t("مؤرشف", "Archived"), tone: .slate, icon: "archivebox") }
         }
     }
 
     private var results: some View {
-        let found = store.search(query)
+        let found = store.search(query, includeArchived: showArchived)
         return List {
             Section {
                 ForEach(found.prefix(limit)) { student in
                     NavigationLink(value: student.id) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(student.name).font(.body)
-                            Text(student.grade + " • " + student.classroom).font(.footnote).foregroundColor(.secondary)
-                        }
+                        studentRow(student)
                     }
                 }
             } footer: {
@@ -198,6 +233,10 @@ struct StudentDetailView: View {
 
     @State private var form: CaseFormRequest?
     @State private var notice: CaseRef?
+    @State private var editing: StudentDraft?
+    @State private var asking = false
+
+    private var archived: Bool { (store.student(studentID)?.active ?? 1) == 0 }
 
     var body: some View {
         ScrollView {
@@ -216,6 +255,43 @@ struct StudentDetailView: View {
         .navigationTitle(store.student(studentID)?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .caseSheets(store: store, recorder: recorder, form: $form, notice: $notice)
+        .toolbar { directoryMenu }
+        .sheet(item: $editing) { draft in
+            StudentFormSheet(store: store, start: draft)
+        }
+        .confirmationDialog(archiveQuestion, isPresented: $asking, titleVisibility: .visible) {
+            Button(archived ? lang.t("استعادة", "Restore") : lang.t("أرشفة", "Archive"), role: archived ? nil : .destructive) { Task { await changeArchive() } }
+            Button(lang.t("إلغاء", "Cancel"), role: .cancel) {}
+        }
+    }
+
+    private var archiveQuestion: String {
+        archived
+            ? lang.t("استعادة الطالب إلى القائمة النشطة؟", "Restore this student to the active list?")
+            : lang.t("أرشفة الطالب مع الاحتفاظ بكل سجلاته؟", "Archive this student and keep all their records?")
+    }
+
+    private func changeArchive() async {
+        _ = await store.setArchived(studentID, archived: !archived)
+    }
+
+    @ToolbarContentBuilder
+    private var directoryMenu: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            if let student = store.student(studentID) {
+                Menu {
+                    Button { editing = StudentDraft(student: student) } label: {
+                        Label(lang.t("تعديل بيانات الطالب", "Edit student details"), systemImage: "pencil")
+                    }
+                    Button { asking = true } label: {
+                        Label(archived ? lang.t("استعادة الطالب", "Restore student") : lang.t("أرشفة الطالب", "Archive student"), systemImage: archived ? "arrow.uturn.backward" : "archivebox")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel(lang.t("إجراءات", "Actions"))
+            }
+        }
     }
 
     private func header(_ student: StaffStudent) -> some View {
@@ -223,6 +299,7 @@ struct StudentDetailView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text(student.name).font(.title3.weight(.bold))
             Text(student.grade + " • " + student.classroom).foregroundColor(.secondary)
+            if archived { Pill(text: lang.t("مؤرشف", "Archived"), tone: .slate, icon: "archivebox") }
             HStack {
                 Text(lang.t("اليوم", "Today")).font(.subheadline).foregroundColor(.secondary)
                 Spacer()
