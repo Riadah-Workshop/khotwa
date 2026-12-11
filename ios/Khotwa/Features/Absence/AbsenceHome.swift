@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The absence officer's app: today's classes, each student marked present, late or absent until the school's cut-off.
+/// The absence officer's app: «حصر اليوم» (today's classes, each student marked present, late or absent until the school's cut-off),
+/// «التقرير» (the Noor absence list as an Excel file) and «حسابي». The list refreshes every minute so the 10:00 lock and a colleague's marks show.
 struct AbsenceHome: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
+    @Environment(\.scenePhase) private var scenePhase
     let account: Account
     @StateObject private var store = AbsenceStore()
 
@@ -11,19 +13,37 @@ struct AbsenceHome: View {
         TabView {
             RollScreen(store: store)
                 .tabItem { Label(lang.t("حصر اليوم", "Today's roll"), systemImage: "checklist") }
+            AbsenceReportScreen(store: store)
+                .tabItem { Label(lang.t("التقرير", "Report"), systemImage: "doc.richtext") }
             AccountView(account: account)
                 .tabItem { Label(lang.t("حسابي", "Account"), systemImage: "person.crop.circle") }
         }
         .task {
             store.attach(session: session, lang: lang)
             await store.load()
+            // Every minute while the app is open (the website does the same), but never in the middle of saving a mark.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                if scenePhase == .active { await store.refresh() }
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { Task { await store.refresh() } }
         }
     }
+}
+
+/// A student found by name, with the class they are in.
+private struct RollHit: Identifiable {
+    let entry: RollClass
+    let student: RollStudent
+    var id: String { student.id }
 }
 
 struct RollScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: AbsenceStore
+    @State private var search = ""
 
     var body: some View {
         NavigationStack {
@@ -41,15 +61,48 @@ struct RollScreen: View {
             }
             .background(Brand.page.ignoresSafeArea())
             .navigationTitle(lang.t("حصر اليوم", "Today's roll"))
+            .searchable(text: $search, prompt: lang.t("ابحث عن طالب بالاسم", "Find a student by name"))
             .refreshable { await store.load() }
             .navigationDestination(for: String.self) { id in
                 ClassRollView(store: store, classID: id)
+            }
+            // Marks made from the search results; a class screen on top of this one has its own alert.
+            .alert(lang.t("تعذر حفظ التسجيل", "Could not save"), isPresented: Binding(get: { store.actionError != nil && !query.isEmpty }, set: { if !$0 { store.actionError = nil } })) {
+                Button(lang.t("حسنًا", "OK"), role: .cancel) { Task { await store.load() } }
+            } message: {
+                Text(store.actionError ?? "")
+            }
+        }
+    }
+
+    private var query: String { NoorReport.norm(search) }
+
+    @ViewBuilder
+    private func content(_ day: RollDay) -> some View {
+        if query.isEmpty {
+            overview(day)
+        } else {
+            results(day)
+        }
+    }
+
+    @ViewBuilder
+    private func results(_ day: RollDay) -> some View {
+        let hits: [RollHit] = day.classes.flatMap { entry in
+            entry.students.filter { NoorReport.norm($0.name).contains(query) }.map { RollHit(entry: entry, student: $0) }
+        }
+        if hits.isEmpty {
+            EmptyState(icon: "magnifyingglass", title: lang.t("لا يوجد طالب بهذا الاسم", "No student has that name"))
+        } else {
+            windowBanner(day.window)
+            ForEach(hits) { hit in
+                MarkRow(store: store, student: hit.student, entry: hit.entry, showClass: true).card()
             }
         }
     }
 
     @ViewBuilder
-    private func content(_ day: RollDay) -> some View {
+    private func overview(_ day: RollDay) -> some View {
         Text(DateText.long(day.day, lang.language) + ((day.school ?? "").isEmpty ? "" : " • " + (day.school ?? "")))
             .font(.subheadline)
             .foregroundColor(.secondary)
@@ -125,6 +178,8 @@ struct ClassRollView: View {
     @ObservedObject var store: AbsenceStore
     let classID: String
     @State private var confirmSettle = false
+    /// «all», «open» (not recorded yet) or «marked» (absent or late).
+    @State private var filter = "all"
 
     var body: some View {
         Group {
@@ -144,11 +199,28 @@ struct ClassRollView: View {
         }
     }
 
+    private func shown(_ entry: RollClass) -> [RollStudent] {
+        switch filter {
+        case "open": return entry.students.filter { $0.status == "unmarked" }
+        case "marked": return entry.students.filter { $0.status == "absent" || $0.status == "late" }
+        default: return entry.students
+        }
+    }
+
     private func list(_ entry: RollClass) -> some View {
         List {
             Section {
-                ForEach(entry.students) { student in
-                    studentRow(student, in: entry)
+                Picker("", selection: $filter) {
+                    Text(lang.t("الكل", "All")).tag("all")
+                    Text(lang.t("لم يُسجَّل", "Not recorded")).tag("open")
+                    Text(lang.t("غياب وتأخر", "Absent or late")).tag("marked")
+                }
+                .pickerStyle(.segmented)
+            }
+            Section {
+                ForEach(shown(entry)) { student in
+                    MarkRow(store: store, student: student, entry: entry, showClass: false)
+                        .padding(.vertical, 4)
                 }
             } footer: {
                 if store.isOpen {
@@ -173,24 +245,35 @@ struct ClassRollView: View {
             Button(lang.t("رجوع", "Back"), role: .cancel) {}
         }
     }
+}
 
-    private func studentRow(_ student: RollStudent, in entry: RollClass) -> some View {
+/// One student with the three marks. The same row in a class and in the search results.
+struct MarkRow: View {
+    @EnvironmentObject private var lang: LanguageStore
+    @ObservedObject var store: AbsenceStore
+    let student: RollStudent
+    let entry: RollClass
+    let showClass: Bool
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(student.name).font(.body)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(student.name).font(.body)
+                    if showClass { Text(entry.grade + " • " + entry.classroom).font(.footnote).foregroundColor(.secondary) }
+                }
                 Spacer()
                 if store.savingID == student.id { ProgressView() }
             }
             HStack(spacing: 8) {
-                markButton(student, entry, "present", lang.t("حاضر", "Present"))
-                markButton(student, entry, "late", lang.t("متأخر", "Late"))
-                markButton(student, entry, "absent", lang.t("غائب", "Absent"))
+                markButton("present", lang.t("حاضر", "Present"))
+                markButton("late", lang.t("متأخر", "Late"))
+                markButton("absent", lang.t("غائب", "Absent"))
             }
         }
-        .padding(.vertical, 4)
     }
 
-    private func markButton(_ student: RollStudent, _ entry: RollClass, _ status: String, _ title: String) -> some View {
+    private func markButton(_ status: String, _ title: String) -> some View {
         let chosen = student.status == status
         let tone = AttendanceStyle.tone(status)
         return Button {
