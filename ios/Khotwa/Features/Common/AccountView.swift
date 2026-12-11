@@ -8,74 +8,82 @@ struct AccountView: View {
     var note: String? = nil
     /// When set, the account can change its password from here (sends old, new; returns the error text or nil).
     var changePassword: ((String, String) async -> String?)? = nil
+    /// Shown inside another screen's navigation (the staff app's «More»): no navigation stack of its own.
+    var embedded = false
 
     @State private var confirmSignOut = false
 
     var body: some View {
-        NavigationStack {
-            List {
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    Image(systemName: RoleStyle.icon(account.kind))
+                        .font(.title2.weight(.semibold))
+                        .foregroundColor(RoleStyle.tone(account.kind).ink)
+                        .frame(width: 54, height: 54)
+                        .background(RoleStyle.tone(account.kind).soft)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(displayName).font(.headline)
+                        Text(RoleStyle.label(account.kind, lang)).font(.subheadline).foregroundColor(.secondary)
+                        if !account.school.isEmpty { Text(account.school).font(.footnote).foregroundColor(.secondary) }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            if let note = note {
                 Section {
-                    HStack(spacing: 14) {
-                        Image(systemName: RoleStyle.icon(account.kind))
-                            .font(.title2.weight(.semibold))
-                            .foregroundColor(RoleStyle.tone(account.kind).ink)
-                            .frame(width: 54, height: 54)
-                            .background(RoleStyle.tone(account.kind).soft)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(displayName).font(.headline)
-                            Text(RoleStyle.label(account.kind, lang)).font(.subheadline).foregroundColor(.secondary)
-                            if !account.school.isEmpty { Text(account.school).font(.footnote).foregroundColor(.secondary) }
-                        }
-                    }
-                    .padding(.vertical, 4)
+                    Label(note, systemImage: "info.circle.fill").font(.subheadline).foregroundColor(Tone.blue.ink)
                 }
+            }
 
-                if let note = note {
-                    Section {
-                        Label(note, systemImage: "info.circle.fill").font(.subheadline).foregroundColor(Tone.blue.ink)
-                    }
-                }
-
-                if let change = changePassword {
-                    Section {
-                        NavigationLink {
-                            PasswordChangeView(change: change)
-                        } label: {
-                            Label(lang.t("تغيير كلمة المرور", "Change password"), systemImage: "key.fill")
-                        }
-                    }
-                }
-
-                Section(lang.t("اللغة", "Language")) {
-                    Picker(lang.t("اللغة", "Language"), selection: $lang.language) {
-                        ForEach(AppLanguage.allCases) { option in Text(option.nativeName).tag(option) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
+            if let change = changePassword {
                 Section {
-                    Link(destination: AppConfig.baseURL) {
-                        Label(lang.t("فتح موقع خطوة", "Open the Khotwa website"), systemImage: "safari")
-                    }
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        confirmSignOut = true
+                    NavigationLink {
+                        PasswordChangeView(change: change)
                     } label: {
-                        Label(lang.t("تسجيل الخروج", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
+                        Label(lang.t("تغيير كلمة المرور", "Change password"), systemImage: "key.fill")
                     }
-                    .disabled(session.busy)
-                } footer: {
-                    Text(lang.t("إصدار التطبيق ", "App version ") + AppConfig.version).frame(maxWidth: .infinity)
                 }
             }
-            .navigationTitle(lang.t("حسابي", "My account"))
-            .confirmationDialog(lang.t("تسجيل الخروج من خطوة؟", "Sign out of Khotwa?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button(lang.t("تسجيل الخروج", "Sign out"), role: .destructive) { Task { await session.signOut() } }
-                Button(lang.t("إلغاء", "Cancel"), role: .cancel) {}
+
+            Section(lang.t("اللغة", "Language")) {
+                Picker(lang.t("اللغة", "Language"), selection: $lang.language) {
+                    ForEach(AppLanguage.allCases) { option in Text(option.nativeName).tag(option) }
+                }
+                .pickerStyle(.segmented)
             }
+
+            Section {
+                Link(destination: AppConfig.baseURL) {
+                    Label(lang.t("فتح موقع خطوة", "Open the Khotwa website"), systemImage: "safari")
+                }
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    confirmSignOut = true
+                } label: {
+                    Label(lang.t("تسجيل الخروج", "Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
+                }
+                .disabled(session.busy)
+            } footer: {
+                Text(lang.t("إصدار التطبيق ", "App version ") + AppConfig.version).frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle(lang.t("حسابي", "My account"))
+        .confirmationDialog(lang.t("تسجيل الخروج من خطوة؟", "Sign out of Khotwa?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button(lang.t("تسجيل الخروج", "Sign out"), role: .destructive) { Task { await session.signOut() } }
+            Button(lang.t("إلغاء", "Cancel"), role: .cancel) {}
         }
     }
 

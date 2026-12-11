@@ -110,6 +110,14 @@ enum Fixtures {
      "settings":{"school":"مدرسة النور"},"user":{"name":"وكيل","email":"x@y.z"}}
     """#
 
+    // Leave requests as GET /api/leave sends them to Student Affairs: one waiting, one approved with a note.
+    static let staffLeaves = #"""
+    {"counts":{"pending":2,"approved":1,"declined":0,"cancelled":1},
+     "requests":[
+       {"id":"l1","studentId":"s1","studentName":"سارة أحمد","grade":"الأول","classroom":"أ","phone":"0501234567","date":"2026-12-14","reason":"موعد طبي","status":"pending","createdAt":"2026-12-11T05:00:00.000Z","decidedAt":"","decidedBy":"","note":""},
+       {"id":"l2","studentId":"s2","studentName":"منى خالد","grade":"الأول","classroom":"أ","phone":"","date":"2026-12-10","reason":"سفر","status":"approved","createdAt":"2026-12-09T05:00:00.000Z","decidedAt":"2026-12-10T06:00:00.000Z","decidedBy":"وكيل","note":"بالسلامة"}]}
+    """#
+
     // The cafeteria and the inbox, copied from app/api/fushati/route.ts (parentBootstrap, menu, history) and app/api/inbox/route.ts.
     static let cafeBootstrap = #"""
     {"students":[{"schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول",

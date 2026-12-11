@@ -303,6 +303,47 @@ struct StaffFollowup: Codable, Equatable, Identifiable {
     let createdAt: String?
 }
 
+/// A leave request as Student Affairs sees it: what the parent sent and, once given, the answer.
+struct StaffLeave: Codable, Equatable, Identifiable {
+    let id: String
+    let studentId: String
+    let studentName: String
+    let grade: String
+    let classroom: String
+    let phone: String?
+    let date: String
+    let reason: String
+    let status: String
+    let createdAt: String?
+    let decidedAt: String?
+    let decidedBy: String?
+    let note: String?
+}
+
+struct StaffLeaveCounts: Codable, Equatable {
+    let pending: Int
+    let approved: Int
+    let declined: Int
+    let cancelled: Int
+}
+
+struct StaffLeaveList: Codable, Equatable {
+    let counts: StaffLeaveCounts
+    let requests: [StaffLeave]
+}
+
+/// The answer to `?count=1`: how many requests wait (the number on the menu).
+struct StaffLeavePending: Codable, Equatable {
+    let pending: Int
+}
+
+/// The answer to a decision: `notified` is false when the answer was saved but the parent's notice could not be written.
+struct StaffLeaveDecided: Codable, Equatable {
+    let ok: Bool?
+    let status: String?
+    let notified: Bool?
+}
+
 /// «متابعة الغياب»: one row per student whose absences reached the limit (the website creates it when a round is approved).
 struct StaffAbsenceFollow: Codable, Equatable, Identifiable {
     let studentId: String
