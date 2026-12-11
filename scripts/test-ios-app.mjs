@@ -198,6 +198,34 @@ const categoryTs = read('lib/fushati/categories.ts');
 for (const entry of [...staffSwift.matchAll(/FushatiCategoryEntry\(ar: "([^"]+)"/g)].map((match) => match[1])) ok(categoryTs.includes("'" + entry + "'"), 'the product category ' + entry + ' exists on the server');
 ok(read('ios/Khotwa/Features/Gateway/RootView.swift').includes('CafeStaffHome(account: account)'), 'the cafeteria roles open the staff app');
 
+// ---- 6d. The absence officer's Noor list is the website's list, word for word ----
+const officerLib = read('lib/absence-officer.ts');
+const importLib = read('lib/student-import.ts');
+const noorSwift = read('ios/Khotwa/Features/Absence/NoorReport.swift');
+const tsStrings = (source, name) => [...(new RegExp(name + '[^=]*=\\s*\\[([^\\]]*)\\]').exec(source)?.[1] ?? '').matchAll(/'([^']*)'/g)].map((match) => match[1]);
+const swiftStrings = (name) => [...(new RegExp('static let ' + name + '[^=]*=\\s*\\[([^\\]]*)\\]').exec(noorSwift)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+same(swiftStrings('heading'), tsStrings(officerLib, 'NOOR_REPORT_HEADING'), 'the Noor list heading is the website\'s');
+ok(swiftStrings('heading').length === 8, 'the Noor list has eight columns');
+same(swiftStrings('classLetters'), tsStrings(importLib, 'CLASS_LETTERS'), 'the class letters are the website\'s');
+same([...(/NOOR_REPORT_WIDTHS = \[([^\]]*)\]/.exec(officerLib)?.[1] ?? '').split(',').map((n) => Number(n))], [...(/static let widths = \[([^\]]*)\]/.exec(noorSwift)?.[1] ?? '').split(',').map((n) => Number(n))], 'the column widths are the website\'s');
+const headings = Object.fromEntries([...(/NOOR_HEADINGS = \{([^}]*)\}/.exec(importLib)?.[1] ?? '').matchAll(/(\w+): '([^']*)'/g)].map((match) => [match[1], match[2]]));
+for (const [swiftName, key] of [['nameHeading', 'name'], ['gradeHeading', 'grade'], ['classHeading', 'classroom'], ['numberHeading', 'studentNumber']]) {
+  ok(headings[key] && noorSwift.includes('static let ' + swiftName + ' = "' + headings[key] + '"'), 'the Noor student file heading ' + key + ' is the website\'s');
+}
+for (const word of ['حضر متأخراً للفصول', 'غائب']) ok(officerLib.includes(word) && noorSwift.includes('"' + word + '"'), 'the status word ' + word + ' is the website\'s');
+const ordinalsOf = (text) => [...text.matchAll(/\['([^']+)', (\d+)\]/g)].map((match) => match[1] + ':' + match[2]);
+const tsOrdinals = ordinalsOf(/const ORDINALS[^=]*=\s*(\[[^\n]*\]);/.exec(importLib)?.[1] ?? '');
+const swiftOrdinals = [...(/private static let ordinals[^=]*=\s*\[([\s\S]*?)\n    \]/.exec(noorSwift)?.[1] ?? '').matchAll(/\("([^"]+)", (\d+)\)/g)].map((match) => match[1] + ':' + match[2]);
+ok(tsOrdinals.length >= 10, 'the website grade words were found');
+same(swiftOrdinals, tsOrdinals, 'the grade words and their order are the website\'s');
+ok(/`0\$\{number\}30`/.test(officerLib) && noorSwift.includes('"0" + String(number) + "30"'), 'the grade code is 0N30 on both sides');
+ok(/from \[0, 6\]|number >= 1 && number <= 6/.test(officerLib) && noorSwift.includes('number >= 1 && number <= 6'), 'only the six primary grades get a code, on both sides');
+ok(officerLib.includes(String.raw`/^\d{4,20}$/`) && noorSwift.includes(String.raw`^\\d{4,20}$`), 'a student number is four to twenty digits on both sides');
+ok(importLib.includes('Math.min(table.length, 12)') && noorSwift.includes('prefix(12)'), 'the Noor header row is looked for in the first twelve rows, on both sides');
+const officerRoute = read('app/api/absence-officer/route.ts');
+ok(!/\bphone\b|guardian|notes/.test(read('ios/Khotwa/Features/Absence/AbsenceStore.swift') + noorSwift), 'the officer\'s app handles no phone, guardian or notes');
+ok(officerRoute.includes("'absence_officer'") && read('ios/Khotwa/Features/Absence/AbsenceHome.swift').includes('refresh()'), 'the roll refreshes by itself and still reads only the officer route');
+
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');
 ok(/ios\/\*\*/.test(read('.github/workflows/ios.yml')), 'the iOS workflow runs on ios/ changes');
