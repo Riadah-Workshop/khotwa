@@ -30,7 +30,11 @@ final class StaffLeaveTests: XCTestCase {
         configuration.protocolClasses = [StubProtocol.self]
         let api = APIClient(session: URLSession(configuration: configuration), baseURL: URL(string: "https://example.test")!, origin: "https://example.test")
         StubProtocol.seen = []
-        return LeaveReviewStore(api: api)
+        let store = LeaveReviewStore(api: api)
+        // The notices the store writes are Arabic here; nothing asks the server (the session is only held weakly).
+        let lang = TestLanguage.make(.ar, for: self)
+        store.attach(session: SessionStore(api: api, lang: lang), lang: lang)
+        return store
     }
 
     private func answers(post: (Int, String)) {
