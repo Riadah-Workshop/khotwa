@@ -230,7 +230,7 @@ struct StaffAttendance: Codable, Equatable {
     let status: String
 }
 
-struct StaffCase: Codable, Equatable {
+struct StaffCase: Codable, Equatable, Identifiable {
     let id: String
     let studentId: String
     let type: String
@@ -238,10 +238,42 @@ struct StaffCase: Codable, Equatable {
     let followStatus: String?
     let details: String?
     let deletedAt: String?
+    /// The type-specific fields, kept by the server as JSON text.
+    let extra: String?
+    let action: String?
+    let outcome: String?
+    let revision: Int?
+    let actor: String?
+    let createdAt: String?
+
+    var isDeleted: Bool { !(deletedAt ?? "").isEmpty }
+}
+
+struct StaffContact: Codable, Equatable, Identifiable {
+    let id: String
+    let caseId: String
+    let studentId: String?
+    let status: String
+    let message: String?
+    let actor: String?
+    let createdAt: String?
+}
+
+struct StaffFollowup: Codable, Equatable, Identifiable {
+    let id: String
+    let caseId: String
+    let status: String
+    let outcome: String?
+    let actor: String?
+    let createdAt: String?
 }
 
 struct StaffData: Codable, Equatable {
     let students: [StaffStudent]
     let attendance: [StaffAttendance]
     let cases: [StaffCase]
+    let contacts: [StaffContact]?
+    let followups: [StaffFollowup]?
+    /// The school's settings by key («school», «schoolStartTime», …).
+    let settings: [String: String]?
 }

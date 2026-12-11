@@ -76,4 +76,32 @@ enum DateText {
     static func addingDays(_ days: Int, to date: Date = Date()) -> Date {
         calendar.date(byAdding: .day, value: days, to: date) ?? date
     }
+
+    // MARK: Writing times
+
+    /// The ISO text the server wants for a moment («2026-12-10T21:30:00.000Z»).
+    static func iso(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    /// «21:30» in Riyadh for a Date (what the case forms store for a time of day).
+    static func clock(_ date: Date) -> String {
+        formatter("HH:mm", Locale(identifier: "en_US_POSIX")).string(from: date)
+    }
+
+    /// A time of day «21:30» on the school day of `day`, as a Date in Riyadh; nil when the text is not a time.
+    static func date(atClock text: String, on day: Date = Date()) -> Date? {
+        let parts = text.split(separator: ":")
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)
+    }
+
+    /// «10 Dec 2026 • 21:30» for a full ISO time (the day alone when it has no time).
+    static func stamp(fromISO text: String, _ language: AppLanguage) -> String {
+        let dayText = medium(riyadhDay(fromISO: text), language)
+        let time = clock(fromISO: text)
+        return time.isEmpty ? dayText : dayText + " • " + time
+    }
 }
