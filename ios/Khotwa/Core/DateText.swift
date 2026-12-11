@@ -52,6 +52,27 @@ enum DateText {
         return formatter("d MMM", language.locale).string(from: date)
     }
 
+    /// The school day (Riyadh) of a full ISO time like «2026-12-10T21:30:00.000Z» (which is already the 11th in Riyadh).
+    static func riyadhDay(fromISO text: String) -> String {
+        if let date = instant(fromISO: text) { return day(date) }
+        return String(text.prefix(10))
+    }
+
+    /// «21:30»-style clock time in Riyadh for a full ISO time; empty when the text has no time.
+    static func clock(fromISO text: String) -> String {
+        guard let date = instant(fromISO: text) else { return "" }
+        return formatter("HH:mm", Locale(identifier: "en_US_POSIX")).string(from: date)
+    }
+
+    static func instant(fromISO text: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: text) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: text)
+    }
+
     static func addingDays(_ days: Int, to date: Date = Date()) -> Date {
         calendar.date(byAdding: .day, value: days, to: date) ?? date
     }

@@ -6,6 +6,8 @@ struct AccountView: View {
     @EnvironmentObject private var lang: LanguageStore
     let account: Account
     var note: String? = nil
+    /// When set, the account can change its password from here (sends old, new; returns the error text or nil).
+    var changePassword: ((String, String) async -> String?)? = nil
 
     @State private var confirmSignOut = false
 
@@ -32,6 +34,16 @@ struct AccountView: View {
                 if let note = note {
                     Section {
                         Label(note, systemImage: "info.circle.fill").font(.subheadline).foregroundColor(Tone.blue.ink)
+                    }
+                }
+
+                if let change = changePassword {
+                    Section {
+                        NavigationLink {
+                            PasswordChangeView(change: change)
+                        } label: {
+                            Label(lang.t("تغيير كلمة المرور", "Change password"), systemImage: "key.fill")
+                        }
                     }
                 }
 

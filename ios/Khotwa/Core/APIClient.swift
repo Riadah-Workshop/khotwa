@@ -23,6 +23,14 @@ struct ServerProblem: Decodable {
     let code: String?
 }
 
+/// One file of a multipart form.
+struct FormFile {
+    let field: String
+    let filename: String
+    let mime: String
+    let data: Data
+}
+
 /// The one place that talks to the school platform. Cookies are the website's own (HttpOnly session cookie), kept by URLSession's
 /// cookie storage; the app never reads, copies or stores a password or a token itself.
 final class APIClient {
@@ -120,6 +128,43 @@ final class APIClient {
         let encoded = try JSONEncoder().encode(body)
         let (status, data) = try await send(makeRequest(method: "POST", path: path, body: encoded))
         return try APIClient.decode(T.self, from: try APIClient.check(status, data))
+    }
+
+    /// A form with one file (a transfer receipt): multipart, as a browser would send it.
+    func postForm<T: Decodable>(_ type: T.Type, _ path: String, fields: [String: String], file: FormFile) async throws -> T {
+        let boundary = "khotwa-" + UUID().uuidString
+        var body = Data()
+        for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(file.field)\"; filename=\"\(file.filename)\"\r\nContent-Type: \(file.mime)\r\n\r\n".utf8))
+        body.append(file.data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = makeRequest(method: "POST", path: path, body: body)
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 60
+        let (status, data) = try await send(request)
+        return try APIClient.decode(T.self, from: try APIClient.check(status, data))
+    }
+
+    /// A file the server hands over as it is (a receipt picture or PDF): the bytes and the type the server named.
+    func download(_ path: String, query: [URLQueryItem] = []) async throws -> (Data, String) {
+        let request = makeRequest(method: "GET", path: path, query: query)
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw APIError.unreadable }
+            let body = try APIClient.check(http.statusCode, data)
+            let type = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+            return (body, type)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch let error as APIError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline
+        }
     }
 
     /// The website's own sign-out address: it ends the session on the server. Failure to reach it is not an error for the person.
