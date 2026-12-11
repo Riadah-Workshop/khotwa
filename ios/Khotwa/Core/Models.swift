@@ -435,6 +435,14 @@ struct ReportCalendar: Codable, Equatable {
     let terms: [ReportTerm]
 }
 
+/// What the report route answers after the school calendar is saved or reset: the calendar now in force.
+struct ReportCalendarSaved: Codable, Equatable {
+    let ok: Bool
+    let calendar: ReportCalendar
+    let custom: Bool
+    let stale: Bool
+}
+
 struct ReportGradeClasses: Codable, Equatable {
     let grade: String
     let classes: [String]

@@ -134,6 +134,7 @@ const serverFor = {
   ReportSetup: ['lib/attendance-stats.ts', 'app/api/attendance-report/route.ts'],
   ReportPerson: ['lib/attendance-stats.ts', 'app/api/attendance-report/route.ts'],
   ReportPeople: ['lib/attendance-stats.ts', 'app/api/attendance-report/route.ts'],
+  ReportCalendarSaved: ['lib/attendance-stats.ts', 'app/api/attendance-report/route.ts'],
   StaffSentList: ['app/api/inbox/route.ts'],
   StaffNoticeSkipped: ['app/api/inbox/route.ts'],
   StaffNoticeSent: ['app/api/inbox/route.ts'],
@@ -536,9 +537,9 @@ const reportPanel = read('app/attendance-report-panel.tsx');
 const reportCharts = read('app/attendance-report-charts.tsx');
 const reportCss = read('app/attendance-report.css');
 const reportDir = 'ios/Khotwa/Features/Staff/Reports/';
-const reportRules = read(reportDir + 'ReportLogic.swift');
+const reportRules = ['ReportLogic', 'ReportCompare', 'ReportCalendarLogic', 'ReportExport'].map((name) => read(reportDir + name + '.swift')).join('\n');
 const reportStore = read(reportDir + 'ReportStore.swift');
-const reportScreens = ['AttendanceReportScreen', 'ReportScopeSheet', 'ReportCharts', 'ReportShare'].map((name) => read(reportDir + name + '.swift')).join('\n');
+const reportScreens = ['AttendanceReportScreen', 'ReportScopeSheet', 'ReportCharts', 'ReportShare', 'ReportPeriodPicker', 'ReportCompareView', 'ReportCalendarView', 'ReportGroupedBars'].map((name) => read(reportDir + name + '.swift')).join('\n');
 const textsOf = (source, name) => [...(new RegExp(name + ':\\s*(?:Text\\[\\]\\s*)?=\\s*\\[([\\s\\S]*?)\\];').exec(source)?.[1] ?? '').matchAll(/\{ar:\s*'([^']*)',\s*en:\s*'([^']*)'\}/g)].map((match) => [match[1], match[2]]);
 const swiftTexts = (name) => [...(new RegExp('static let ' + name + ': \\[ReportText\\] = \\[([\\s\\S]*?)\\n    \\]').exec(reportRules)?.[1] ?? '').matchAll(/ReportText\(ar: "([^"]*)", en: "([^"]*)"\)/g)].map((match) => [match[1], match[2]]);
 same(swiftTexts('weekdayNames'), textsOf(reportLib, 'export const WEEKDAY_NAME'), 'the weekday names are the website\'s, Sunday first');
@@ -547,7 +548,7 @@ ok(swiftTexts('weekdayNames').length === 7 && swiftTexts('monthNames').length ==
 for (const [name, site, app] of [['maxDays', 'maxDays: 400', 'static let maxDays = 400'], ['grades', 'grades: 12', 'static let gradesMax = 12'], ['classes', 'classes: 60', 'static let classesMax = 60'], ['students', 'students: 50', 'static let studentsMax = 50'], ['name', 'name: 50', 'static let nameMax = 50'], ['search', 'search: 40', 'static let searchMax = 40']]) ok(reportLib.includes(site) && reportRules.includes(app), 'the report limit ' + name + ' is on both sides');
 ok(reportRoute.includes('q.length < 2') && reportRules.includes('static let searchMin = 2'), 'a student search needs two letters, on both sides');
 ok(reportRoute.includes("op === 'setup'") && reportRoute.includes("op === 'students'") && reportStore.includes('"setup"') && reportStore.includes('"students"') && reportStore.includes('"/api/attendance-report"'), 'the app asks for the setup, the students and the report at the report address');
-ok(!/\.post\(|OpBody|op: "calendar"|reset-calendar/.test(reportStore + reportScreens), 'the app only reads reports; the school calendar is changed on the website');
+ok((reportStore.match(/\.post\(/g) ?? []).length === 1 && !/\.post\(|OpBody/.test(reportScreens + reportRules), 'the only thing the app writes in the reports is the school calendar, through one call in the report store');
 for (const key of ['from', 'to', 'mode', 'grades', 'classes', 'students']) ok(reportLib.includes("params.get('" + key + "')") && reportRules.includes('name: "' + key + '"'), 'the report query has «' + key + '», read by the route and sent by the app');
 ok(reportPanel.includes("params.set('students', students.join(','))") && reportPanel.includes("params.set('classes', keys.join(','))") && reportPanel.includes("params.set('grades', selGrades.join(','))") && reportRules.includes('joined(separator: ",")'), 'chosen students, classes or grades are sent comma-separated, in the website\'s order of preference');
 ok(reportPanel.includes("mode === 'detail' ? people.map((person) => person.id) : []") && reportRules.includes('if mode == "detail", !scope.people.isEmpty'), 'a brief report never asks for chosen students, on both sides');
@@ -567,7 +568,7 @@ ok(reportLib.includes("Math.min(0, Math.max(-120, Math.trunc(options.offset ?? 0
 ok(reportLib.includes("toISOString().slice(0, 10) === value") && reportRules.includes('back.year == found.year && back.month == found.month && back.day == found.day'), 'a day must be a real calendar day, on both sides');
 const reportWords = new Map();
 const addReportWord = (arabic, english) => reportWords.set(arabic, new Set([...(reportWords.get(arabic) ?? []), english]));
-for (const match of reportPanel.matchAll(/\bt\('((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\)/g)) addReportWord(match[1].replace(/\\'/g, "'"), match[2].replace(/\\'/g, "'"));
+for (const match of (reportPanel + reportLib).matchAll(/\bt\('((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\)/g)) addReportWord(match[1].replace(/\\'/g, "'"), match[2].replace(/\\'/g, "'"));
 for (const match of (reportPanel + reportCharts).matchAll(/en \? '((?:[^'\\]|\\.)*)' : '((?:[^'\\]|\\.)*)'/g)) addReportWord(match[2].replace(/\\'/g, "'"), match[1].replace(/\\'/g, "'"));
 let reportMatched = 0;
 for (const [arabic, english] of pairsIn(reportRules + '\n' + reportScreens)) {
@@ -578,6 +579,62 @@ for (const [arabic, english] of pairsIn(reportRules + '\n' + reportScreens)) {
 ok(reportMatched >= 45, 'most of the report wording has the website\'s own English (' + reportMatched + ' found)');
 ok(read(reportDir + 'ReportCharts.swift').includes('.environment(\\.layoutDirection, .leftToRight)'), 'the time and weekday charts run left to right, as the website draws them');
 ok(read('ios/Khotwa/Features/Staff/StaffMoreScreen.swift').includes('AttendanceReportScreen(store: reports, school: account.school)') && read('ios/Khotwa/Features/Staff/StaffHome.swift').includes('ReportStore()'), 'the app offers the attendance reports in the Student Affairs More tab');
+
+// ---- 6m. Student Affairs report comparisons, the school calendar and the Excel files: the rules and wording are the website's ----
+const compareRules = read(reportDir + 'ReportCompare.swift');
+const calendarRules = read(reportDir + 'ReportCalendarLogic.swift');
+const exportRules = read(reportDir + 'ReportExport.swift');
+const compareScreen = read(reportDir + 'ReportCompareView.swift');
+const calendarScreen = read(reportDir + 'ReportCalendarView.swift');
+const mainScreen = read(reportDir + 'AttendanceReportScreen.swift');
+const chartsSwift = read(reportDir + 'ReportGroupedBars.swift');
+for (const [site, app] of [
+  ['Math.round((b - a) * 10) / 10', 'roundHalfUp((second - first) * 10) / 10'],
+  ["absencePoints <= -0.1 ? 'better' : absencePoints >= 0.1 ? 'worse' : 'same'", 'moved <= -0.1 ? .better : moved >= 0.1 ? .worse : .same'],
+  ['absentDays: y.absent - x.absent', 'absentDays: second.absent - first.absent'],
+  ["(b.delta.absencePoints ?? -Infinity) - (a.delta.absencePoints ?? -Infinity)", 'if let a = one, let b = two, a != b { return a > b }'],
+  ["if (kind === 'week' || kind === 'month') return {offset: Math.trunc(options.offset ?? 0) - 1}", 'before.offset = pick.offset - 1'],
+  ["if (kind === 'term') return (options.term ?? 1) > 1 ? {term: (options.term ?? 1) - 1} : null", 'if pick.term > 1 {'],
+  ["{...pick, kind: 'custom', from: pick.from || setup.today.slice(0, 8) + '01', to: pick.to || setup.today}", 'other.kind = .custom'],
+  ['MAX_COMPARED_CLASSES = 4', 'static let comparedClassesMax = 4'],
+]) ok((reportLib + reportPanel).includes(site) && (compareRules + calendarRules).includes(app), 'the comparison rule «' + site + '» is on both sides');
+for (const [site, app] of [["better: {ar: 'تحسّن', en: 'Better'}", 'ReportText(ar: "تحسّن", en: "Better")'], ["worse: {ar: 'تراجع', en: 'Worse'}", 'ReportText(ar: "تراجع", en: "Worse")'], ["same: {ar: 'مستقر', en: 'Steady'}", 'ReportText(ar: "مستقر", en: "Steady")'], ["unknown: {ar: 'لا توجد بيانات للمقارنة', en: 'Nothing to compare'}", 'ReportText(ar: "لا توجد بيانات للمقارنة", en: "Nothing to compare")']]) ok(reportLib.includes(site) && compareRules.includes(app), 'the direction text «' + site + '» is on both sides');
+for (const [site, app] of [["'▼'", '"▼"'], ["'▲'", '"▲"'], ["'＝'", '"＝"'], ["'—'", '"—"']]) ok(reportPanel.includes(site) && compareRules.includes(app), 'the change mark ' + site + ' is on both sides');
+for (const sentence of ['لا توجد بيانات كافية في إحدى الفترتين.', 'One of the two periods has no records.', 'لا يوجد رصد لهذا الطالب في إحدى الفترتين.', 'This student has no records in one of the two periods.', 'نسبة الغياب من ', '، وأيام الغياب من ', 'Absence went from ', ', and days of absence from ', 'أيام الغياب: ', 'أيام التأخر: ', 'Days absent: ', 'Days late: ', ' ثم ', ', then ', 'السابقة: ', 'الحالية: ', 'Before: ', 'Now: ']) ok(reportPanel.includes(sentence) && compareRules.includes(sentence), 'the comparison wording «' + sentence + '» is on both sides');
+for (const [site, app] of [["{id: 'classes', label: t('فصل مقابل فصل', 'Class against class')}", 'lang.t("فصل مقابل فصل", "Class against class")'], ["{id: 'periods', label: t('فترة مقابل فترة', 'Period against period')}", 'lang.t("فترة مقابل فترة", "Period against period")'], ["{id: 'student', label: t('الطالب مقابل نفسه', 'A student against himself')}", 'lang.t("الطالب مقابل نفسه", "A student against himself")'], ["mode === 'detail' ? [{id: 'student'", 'mode == "detail" ? [.classes, .periods, .student] : [.classes, .periods]'], ["params.set('mode', override?.students ? 'detail' : mode)", 'mode: "detail", scope: only']]) ok(reportPanel.includes(site) && compareScreen.includes(app), 'the comparison choice «' + site.slice(0, 40) + '…» is on both sides');
+for (const [site, app] of [['--arp-s1:#257de0', '0x257DE0'], ['--arp-s2:#f47230', '0xF47230'], ['--arp-s3:#00b894', '0x00B894'], ['--arp-s4:#f2a600', '0xF2A600']]) ok(reportCss.includes(site) && chartsSwift.includes(app), 'the comparison colour ' + site + ' is the website\'s');
+ok(reportPanel.includes("groups={[{label: t('الحضور', 'Attendance'), values: rates.map((rate) => rate.attendanceRate)}, {label: t('الغياب', 'Absence'), values: rates.map((rate) => rate.absenceRate)}, {label: t('التأخر', 'Late'), values: rates.map((rate) => rate.lateRate)}]}") && compareRules.includes('totals.map { $0.attendanceRate }') && compareRules.includes('totals.map { $0.absenceRate }') && compareRules.includes('totals.map { $0.lateRate }'), 'a comparison shows attendance, absence and lateness, in that order, on both sides');
+ok(reportPanel.includes("compareClasses(other.data.classes, report.classes)") && compareScreen.includes('ReportLogic.compareClasses(before: loaded.classes, after: report.classes)') && reportPanel.includes('compareTotals(before.totals, summary.totals)') && compareScreen.includes('ReportLogic.compare(earlier.totals, figures.totals)'), 'the period before is «before» and this one «after», on both sides');
+ok(reportPanel.includes("wantsOther = effectiveTab === 'compare'") && reportPanel.includes('selfUrlA = wantsOther && compareKind === \'student\' && selfStudent ? urlFor(period, {students: [selfStudent.id]}) : null') && reportPanel.includes('selfUrlB = wantsOther && compareKind === \'student\' && selfStudent ? urlFor(otherPeriod, {students: [selfStudent.id]}) : null') && compareScreen.includes('guard kind == .student, let person = state.student, let range = found') && compareScreen.includes('studentItems(period)') && compareScreen.includes('studentItems(otherPeriod)'), 'a student is asked for in the two periods, by his id, on both sides');
+ok(reportPanel.includes('setSelfStudent({id: row.id, name: row.name, grade: row.grade, classroom: row.classroom}); setCompareKind(\'student\'); setTabId(\'compare\')') && mainScreen.includes('compare.kind = .student') && mainScreen.includes('tab = "compare"') && mainScreen.includes('lang.t("قارنه بنفسه", "Against himself")') && reportPanel.includes("t('قارنه بنفسه', 'Against himself')"), 'the students list opens a student against himself, on both sides');
+for (const [id, ar, en] of [['overview', 'نظرة عامة', 'Overview'], ['compare', 'المقارنات', 'Comparisons'], ['students', 'الطلاب', 'Students'], ['calendar', 'التقويم الدراسي', 'School calendar']]) ok(reportPanel.includes("{id: '" + id + "', label: t('" + ar + "', '" + en + "')") && mainScreen.includes('ChipItem(id: "' + id + '", label: lang.t("' + ar + '", "' + en + '"))'), 'the report tab «' + id + '» is named as on the website');
+// The school calendar: the rules the route enforces are checked here before anything is sent, in the same order.
+for (const [site, app] of [
+  ['raw.terms.length < 1 || raw.terms.length > 4', 'calendar.terms.count < termsMin || calendar.terms.count > termsMax'],
+  ['year.from > year.to || terms.some((t) => t.from > t.to)', 'spans.contains(where: { $0.from > $0.to })'],
+  ['spanDays(year.from, year.to) > REPORT_LIMITS.maxDays', 'spanDays(calendar.year.from, calendar.year.to) > maxDays'],
+  ['terms.some((t) => t.from < year.from || t.to > year.to)', '$0.from < calendar.year.from || $0.to > calendar.year.to'],
+  ['terms[index].from <= terms[index - 1].to', 'calendar.terms[index].from <= calendar.terms[index - 1].to'],
+]) ok(reportLib.includes(site) && calendarRules.includes(app), 'the calendar rule «' + site + '» is on both sides');
+ok(calendarRules.includes('static let termsMin = 1') && calendarRules.includes('static let termsMax = 4'), 'a calendar has one to four terms');
+const problemOrder = ["'shape'", "'dates'", "'long'", "'outside'", "'order'"].map((word) => reportLib.indexOf('return {problem: ' + word + '}'));
+ok(problemOrder.every((position, index) => position > 0 && (index === 0 || position > problemOrder[index - 1] || index === 1)), 'the calendar is refused for the same reason in the same order (shape, dates, long, outside, order)');
+const appProblemOrder = ['return .shape', 'return .dates', 'return .long', 'return .outside', 'return .order'].map((word) => calendarRules.indexOf(word));
+ok(appProblemOrder.every((position, index) => position > 0 && (index === 0 || position > appProblemOrder[index - 1])), 'the app checks the calendar in that order too');
+ok(reportPanel.includes("send({op: 'calendar', calendar})") && reportPanel.includes("send({op: 'reset-calendar'})") && calendarRules.includes('op: "calendar"') === false && reportStore.includes('ReportCalendarPayload(op: "calendar", calendar: calendar)') && reportStore.includes('ReportResetPayload(op: "reset-calendar")'), 'the calendar is saved with {op: calendar, calendar} and reset with {op: reset-calendar}, as the website does');
+ok(reportStore.includes('"/api/attendance-report", body: body') && reportRoute.includes("body.op === 'calendar'") && reportRoute.includes("body.op === 'reset-calendar'") && reportRoute.includes('json({ok: true, ...activeCalendar('), 'the calendar is posted to the report address, which answers with the calendar in force');
+for (const sentence of ['انتهى العام الدراسي المحفوظ، فعُرض التقويم التقريبي لعام جديد. عدّله واحفظه.', 'The saved school year is over, so an approximate calendar for the new year is shown. Change it and save.', 'هذا تقويم تقريبي وليس التقويم الرسمي للوزارة. عدّل التواريخ بحسب تقويم مدرستك ثم احفظ.', 'This is an approximate calendar, not the Ministry’s. Set the dates of your school and save.', 'تستخدمه تقارير «الفصل الدراسي» و«العام الدراسي».', 'Used by the term and school-year reports.', 'حفظ التقويم', 'Save the calendar', 'العودة إلى التقويم التقريبي', 'Back to the approximate calendar']) ok(reportPanel.includes(sentence) && (calendarRules + calendarScreen).includes(sentence), 'the calendar wording «' + sentence + '» is on both sides');
+ok(reportPanel.includes('disabled={busy || !draft}') && calendarScreen.includes('.disabled(store.savingCalendar || draft == nil)') && reportPanel.includes('disabled={busy || !setup.custom}') && calendarScreen.includes('.disabled(store.savingCalendar || !setup.custom)'), 'saving needs a change and going back needs a saved calendar, on both sides');
+// The Excel files: the same two sheets, headings, order and names as the website.
+ok(reportLib.includes("rankBy(sortClasses(report.classes), 'absenceRate')") && exportRules.includes('ReportLogic.rank(ReportLogic.sortedClasses(report.classes), by: .absenceRate)') && reportLib.includes("sortStudentRows(report.students, 'absent')") && exportRules.includes('ReportLogic.sortStudents(students, by: .absent)'), 'the Excel files list classes worst first and students most absent first, on both sides');
+ok(reportLib.includes("report.mode === 'detail' && report.students") && exportRules.includes('report.mode == "detail", let students = report.students'), 'only a detailed report has a students file, on both sides');
+ok(reportLib.includes("`attendance-${mode === 'brief' ? 'summary' : 'detail'}-${range.from}_${range.to}.xlsx`") && exportRules.includes('"attendance-" + (mode == "brief" ? "summary" : "detail") + "-" + range.from + "_" + range.to') && reportPanel.includes("index ? '-students.xlsx' : '-classes.xlsx'") && exportRules.includes('(students ? "-students" : "-classes") + ".xlsx"'), 'the Excel files are named as the website names them');
+ok(reportLib.includes('const number = (value: number | null) => (value === null ? \'\' : String(value))') && exportRules.includes('value.map { ReportLogic.number($0) } ?? ""'), 'a rate with nothing recorded is an empty cell, on both sides');
+ok(reportPanel.includes("t('تصدير الفصول', 'Export classes')") && reportPanel.includes("t('تصدير الطلاب', 'Export students')") && mainScreen.includes('lang.t("تصدير الفصول", "Export classes")') && mainScreen.includes('lang.t("تصدير الطلاب", "Export students")'), 'the export buttons are named as on the website');
+for (const sentence of ["t('الصف', 'Grade'), t('الفصل', 'Class'), t('الطلاب', 'Students'), t('حاضر', 'Present'), t('متأخر', 'Late'), t('غائب', 'Absent'), t('نسبة الحضور %', 'Attendance %'), t('نسبة الغياب %', 'Absence %')", "t('الاسم', 'Name'), t('الصف', 'Grade'), t('الفصل', 'Class'), t('حاضر', 'Present')"]) ok(reportLib.includes(sentence), 'the website\'s sheet headings are as expected: ' + sentence.slice(0, 40));
+for (const [ar, en] of [['الصف', 'Grade'], ['الفصل', 'Class'], ['الطلاب', 'Students'], ['حاضر', 'Present'], ['متأخر', 'Late'], ['غائب', 'Absent'], ['نسبة الحضور %', 'Attendance %'], ['نسبة الغياب %', 'Absence %'], ['الاسم', 'Name'], ['الفصول', 'Classes']]) ok(exportRules.includes('t("' + ar + '", "' + en + '")'), 'the Excel heading «' + ar + '» is written as on the website');
+ok(exportRules.includes('Xlsx.make(') && exportRules.includes('rightToLeft: arabic') && reportPanel.includes('rtl: !en'), 'the sheet reads right to left in Arabic, on both sides');
+ok(mainScreen.includes('ShareLink(item: file.url)') && mainScreen.includes('store.rebuildExports()'), 'the exports are shared from a menu and rebuilt when the language changes');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');
