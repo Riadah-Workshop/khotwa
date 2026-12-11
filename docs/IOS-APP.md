@@ -11,7 +11,7 @@ which account opens, and the app opens that account's home:
 
 | Account | Home in the app | Not in the app (use the website) |
 |---|---|---|
-| **Parent** | **My children**: every child across the city's schools, today's status, attendance counts, recent days, cases. **Leave**: send, follow and cancel leave requests, with the school's answer. **Account** | Cafeteria wallet and purchases, notifications page, password change |
+| **Parent** | **Home**: the chosen child's status today, what needs attention (unread messages, open cases, leave waiting, low cafeteria balance), shortcuts, the wallet, the latest messages. **Follow-up**: attendance as a month calendar with counts, the school's cases, leave requests (send, follow, cancel). **Cafeteria**: the wallet, the daily limit in one tap, adding credit (the cafeteria's bank details with copy, and the picture of the transfer sent as a receipt), the statement with each receipt, spending rules (daily and monthly limits, allowed products, purchases on or off), the child's QR card and cancelling a lost one. **Messages**: every notification, read and unread. **Account**: language, password change | Nothing the website's parent portal does is missing |
 | **School manager** | **School**: attendance rate, absences, students, open follow-ups, attendance bars, cases by type, students by grade, cases by month; period 7 / 30 / 90 days. **Account** | Reports, exports, printing |
 | **Absence officer** | **Today's roll**: today's classes with progress, each student marked present / late / absent, "finish class" (the rest are present), the 10:00 cut-off shown and enforced by the server. **Account** | Anything else (the officer's role is only this) |
 | **Student Affairs Agent** | **Today**: absent and late today, school figures. **Students**: find a student, attendance, cases, call the guardian. **Account** | Recording cases, attendance rounds, contacts, messages, imports, reports (read-only in the app) |
@@ -47,6 +47,7 @@ Safety rules (tested in `scripts/test-app-session.mjs`):
 * Sign-ins and sign-in failures never reach the change log (they leave the gateway before it).
 
 The routes the app reads and writes are the website's own, unchanged: `GET /api/parent/status`, `GET|POST /api/parent/leave`,
+`GET|POST /api/fushati` (a parent's wallet: `bootstrap`, `menu`, `history`, `qr`, `set-daily-limit`, `settings`, `rotate-card`), `GET|POST /api/fushati/receipts` (the transfer picture), `GET|POST /api/inbox`, `POST /api/parent/password`,
 `GET /api/manager/overview?from&to`, `GET|POST /api/absence-officer`, `GET /api/data` (Student Affairs). `scripts/test-ios-app.mjs` checks that every address the
 Swift code calls exists, that every field it decodes is one the server sends, that every role has a home, and that the way the app names itself
 (`KhotwaApp/<version> (ios)`, `X-Khotwa-App: ios/<version>`) is what the server reads.
@@ -142,7 +143,7 @@ which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a f
 ## Not in this version
 
 * Push notifications (needs APNs keys from the Apple account and a sender on the server), Face ID unlock, offline cache.
-* Cafeteria (Fushati) tools; Student Affairs writing (cases, rounds, contacts); a parent's password change and notifications page; manager reports and exports.
+* Cafeteria (Fushati) staff tools; Student Affairs writing (cases, rounds, contacts); manager reports and exports. (The parent's app is complete.)
 * The Student Affairs screens read the website's whole `/api/data` bundle (the same one the website loads), which is large for a big school; a lighter endpoint is the natural next step.
 * Android (same API; a Kotlin/Compose app or a shared plan can follow).
 * The app has not been run on a device by its author: it compiles and passes its tests on GitHub's macOS runner, and the first TestFlight build is the real check of layout and Arabic wording.

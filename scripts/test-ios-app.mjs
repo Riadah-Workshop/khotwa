@@ -110,15 +110,34 @@ const serverFor = {
   Account: ['lib/standalone-auth.ts'],
   ChoiceAccount: ['lib/standalone-auth.ts'],
   SessionAnswer: ['lib/standalone-auth.ts'],
+  CafeInfo: ['app/api/fushati/route.ts'],
+  CafeRecord: ['app/api/fushati/route.ts'],
+  CafeBootstrap: ['app/api/fushati/route.ts'],
+  MenuItem: ['app/api/fushati/route.ts'],
+  LedgerEntry: ['app/api/fushati/route.ts'],
+  TransferRow: ['app/api/fushati/route.ts'],
+  CafeAlert: ['app/api/fushati/route.ts'],
+  CafeHistory: ['app/api/fushati/route.ts'],
+  CardToken: ['app/api/fushati/route.ts'],
+  LimitSaved: ['app/api/fushati/route.ts'],
+  TransferSent: ['app/api/fushati/receipts/route.ts'],
+  PasswordChanged: ['app/api/parent/password/route.ts'],
+  InboxItem: ['app/api/inbox/route.ts'],
+  InboxList: ['app/api/inbox/route.ts'],
+  InboxFull: ['app/api/inbox/route.ts'],
+  InboxDetail: ['app/api/inbox/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
   const source = files.map(read).join('\n');
   const fields = [...body.matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]);
   ok(fields.length > 0, name + ' has fields');
-  for (const field of fields) ok(new RegExp('\\b' + field + '\\b').test(source), `${name}.${field} is not in ${files.join(' or ')}`);
+  for (const field of fields) {
+    const snake = field.replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase()); // the database columns the route passes through
+    ok(new RegExp('\\b(' + field + '|' + snake + ')\\b').test(source), `${name}.${field} is not in ${files.join(' or ')}`);
+  }
 }
 
 // ---- 6. What the app sends is what the routes read ----
@@ -129,6 +148,22 @@ for (const text of ["z.literal('set')", "z.literal('settle')", 'studentId', 'sta
 for (const text of ['identifier', 'password']) ok(authSource.includes('body.' + text), 'the app sign-in reads ' + text);
 ok(authSource.includes('body.index'), 'the account choice reads index');
 ok(swift.includes('"Origin"'), 'writes carry the Origin header the routes check');
+
+// ---- 6b. The cafeteria, the inbox and the password: what the app sends is what those routes read ----
+const cafeRoute = read('app/api/fushati/route.ts');
+for (const op of ['set-daily-limit', 'settings', 'rotate-card']) ok(cafeRoute.includes("op==='" + op + "'") && swift.includes('"' + op + '"'), 'the parent cafeteria operation ' + op + ' exists on both sides');
+for (const field of ['cafeteriaId', 'studentId', 'dailyLimit', 'monthlyLimit', 'allowedItemIds', 'active']) ok(cafeRoute.includes(field + ':') && swift.includes('let ' + field + ':'), 'the settings field ' + field + ' is read by the route and sent by the app');
+for (const query of ['bootstrap', 'menu', 'history', 'qr']) ok(cafeRoute.includes("op==='" + query + "'") && swift.includes('"' + query + '"'), 'the cafeteria read ' + query + ' exists on both sides');
+const receiptRoute = read('app/api/fushati/receipts/route.ts');
+for (const field of ['cafeteriaId', 'studentId', 'amount', 'reference', 'file']) ok(receiptRoute.includes("form.get('" + field + "')") && swift.includes('"' + field + '"'), 'the receipt form field ' + field + ' is read by the route and sent by the app');
+ok(receiptRoute.includes("startsWith('multipart/form-data')") && swift.includes('multipart/form-data; boundary='), 'the receipt goes up as multipart form data');
+ok(receiptRoute.includes('MAX_BYTES=4*1024*1024') && swift.includes('4 * 1024 * 1024'), 'the app keeps receipts under the 4 MB the route accepts');
+const inboxRoute = read('app/api/inbox/route.ts');
+for (const op of ['read', 'read-all']) ok(inboxRoute.includes("case '" + op + "'") && swift.includes('"' + op + '"'), 'the inbox operation ' + op + ' exists on both sides');
+ok(inboxRoute.includes('data.ids') && swift.includes('let ids: [String]'), 'marking read sends ids');
+const passwordRoute = read('app/api/parent/password/route.ts');
+for (const field of ['oldPassword', 'newPassword']) ok(passwordRoute.includes('v.' + field) && swift.includes('let ' + field + ':'), 'the password route reads ' + field);
+ok(authSource.includes("path==='/api/inbox'") || authSource.includes("path==='/api/inbox')"), 'every signed-in role may open the inbox (the app shows it to parents)');
 
 // ---- 7. The app is a separate build: the website image and the Docker context leave it out ----
 ok(read('.dockerignore').split('\n').includes('ios'), '.dockerignore leaves ios/ out of the website image');

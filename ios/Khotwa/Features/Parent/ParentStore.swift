@@ -6,14 +6,27 @@ final class ParentStore: RemoteStore {
     @Published var status: ParentStatus?
     @Published var leaves: LeaveList?
     @Published var sending = false
+    /// The child the tabs are showing (the key the server gives; two schools can share a student number).
+    @Published var selectedKey: String?
 
     var children: [Child] { status?.students ?? [] }
+
+    /// The chosen child, or the first one.
+    var selected: Child? {
+        if let key = selectedKey, let match = children.first(where: { $0.listID == key }) { return match }
+        return children.first
+    }
+
+    func select(_ child: Child) { selectedKey = child.listID }
 
     func load() async {
         loading = true
         loadError = nil
         defer { loading = false }
-        if let value = await run({ try await api.get(ParentStatus.self, "/api/parent/status") }) { status = value }
+        if let value = await run({ try await api.get(ParentStatus.self, "/api/parent/status") }) {
+            status = value
+            if let key = selectedKey, !value.students.contains(where: { $0.listID == key }) { selectedKey = nil }
+        }
         if loadError == nil, let value = await run({ try await api.get(LeaveList.self, "/api/parent/leave") }) { leaves = value }
     }
 
@@ -40,5 +53,12 @@ final class ParentStore: RemoteStore {
         defer { sending = false }
         _ = await run(asAction: true, { try await api.post(Done.self, "/api/parent/leave", body: LeaveCancel(id: request.id)) })
         await reloadLeaves()
+    }
+
+    /// Changes the password. The server ends every session of the account on success, so the caller signs out afterwards.
+    func changePassword(old: String, new: String) async -> Bool {
+        sending = true
+        defer { sending = false }
+        return await run(asAction: true, { try await api.post(PasswordChanged.self, "/api/parent/password", body: PasswordChange(oldPassword: old, newPassword: new)) }) != nil
     }
 }
