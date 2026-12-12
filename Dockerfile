@@ -39,6 +39,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 # Keep original static assets as a compatibility fallback for the Worker asset router.
 COPY --from=build /app/public ./public
 COPY --from=build /app/scripts/launch-vps-preview.mjs ./scripts/launch-vps-preview.mjs
+COPY --from=build /app/scripts/pre-migration-snapshot.mjs ./scripts/pre-migration-snapshot.mjs
 COPY --from=build /app/scripts/smtp-relay.mjs ./scripts/smtp-relay.mjs
 COPY --from=build /app/scripts/healthcheck-vps.mjs ./scripts/healthcheck-vps.mjs
 COPY --from=build /app/package.json ./package.json
