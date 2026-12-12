@@ -9,6 +9,7 @@ import {tableName} from '../../../lib/school-sql';
 import {parentPhone as normalizeParentPhone} from '../../../lib/parent-view';
 import {normalizeAgentIdentifier,normalizeContactPhone} from '../../../lib/fushati/identifiers';
 import {issueFushatiInvite} from '../../../lib/fushati/invitations';
+import {onlineTopupConfig} from '../../../lib/fushati/online-topup';
 import {barcodeMessage,barcodeProblem,normalizeBarcode} from '../../../lib/fushati/barcode';
 import {AGENT_DEFAULT_PERMISSIONS,cleanPermissions,grantAdministers,grantAllows,parsePermissions,type FushatiPermission} from '../../../lib/fushati/permissions';
 import {db,response,now,keyDate,mustChange,moneyMinor,moneySar,isCafeStaff,permittedCafeteria,cafeteriaGrants,permittedStudent,activeStudent,getOrCreateAccount,makePermanentCard,makeQrToken,readQrToken,audit} from '../../../lib/fushati/core';
@@ -83,7 +84,7 @@ export async function GET(req:Request){
  const search=new URL(req.url).searchParams,op=search.get('op')||'bootstrap';
  try{
   if(access.role==='parent'){
-   if(op==='bootstrap')return response({students:await parentBootstrap(access.parentPhone)});
+   if(op==='bootstrap')return response({students:await parentBootstrap(access.parentPhone),onlineTopup:onlineTopupConfig(env)});
    const cafeteriaId=id.parse(search.get('cafeteriaId')),studentId=id.parse(search.get('studentId'));
    const cafe=await db().prepare('SELECT id,school_id,active FROM fushati_cafeterias WHERE id=?').bind(cafeteriaId).first<any>();
    if(!cafe||!await permittedStudent(access.parentPhone,cafe.school_id,studentId))return err('لا تملك صلاحية الوصول إلى هذا الطالب',403);
@@ -276,7 +277,7 @@ export async function POST(req:Request){
   if(op==='delete-cafeteria'){
    const v=parse(data,z.object({id}));
    const cafe=await db().prepare('SELECT id FROM fushati_cafeterias WHERE id=?').bind(v.id).first();if(!cafe)return err('المقصف غير موجود',404);
-   const history=await db().prepare('SELECT 1 FROM fushati_transfers WHERE cafeteria_id=? LIMIT 1').bind(v.id).first() || await db().prepare('SELECT 1 FROM fushati_purchases WHERE cafeteria_id=? LIMIT 1').bind(v.id).first();
+   const history=await db().prepare('SELECT 1 FROM fushati_transfers WHERE cafeteria_id=? LIMIT 1').bind(v.id).first() || await db().prepare('SELECT 1 FROM fushati_purchases WHERE cafeteria_id=? LIMIT 1').bind(v.id).first() || await db().prepare('SELECT 1 FROM fushati_online_payments WHERE cafeteria_id=? LIMIT 1').bind(v.id).first();
    if(history)return err('المقصف يحتوي على سجلات مالية. أوقفه بدلاً من حذفه حفاظاً على معاملات أولياء الأمور. ولحذفه نهائياً مع سجلاته: لوحة النظام ثم المقاصف ثم حذف بيانات فسحتي.',409);
    await db().batch([
     db().prepare('DELETE FROM fushati_accounts WHERE cafeteria_id=?').bind(v.id),

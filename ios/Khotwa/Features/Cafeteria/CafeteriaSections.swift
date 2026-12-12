@@ -26,6 +26,9 @@ struct TopUpSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let config = cafe.onlineTopup {
+                OnlineTopUpCard(record: record, config: config, cafe: cafe)
+            }
             bankCard
             receiptCard
         }
@@ -58,7 +61,7 @@ struct TopUpSection: View {
                 }
                 .buttonStyle(SoftButtonStyle(tone: .blue))
             }
-            Label(lang.t("لا توجد مدفوعات داخل التطبيق: التحويل يتم مباشرة إلى بنك المقصف.", "No payments are made inside the app: the transfer goes straight to the cafeteria's bank."), systemImage: "lock.shield").font(.footnote).foregroundColor(.secondary)
+            Label(cafe.onlineTopup != nil ? lang.t("التحويل البنكي يتم مباشرة إلى بنك المقصف، ويراجعه مدير المقصف قبل إضافة الرصيد.", "A bank transfer goes straight to the cafeteria's bank and is checked by the cafeteria administrator before the credit is added.") : lang.t("لا توجد مدفوعات داخل التطبيق: التحويل يتم مباشرة إلى بنك المقصف.", "No payments are made inside the app: the transfer goes straight to the cafeteria's bank."), systemImage: "lock.shield").font(.footnote).foregroundColor(.secondary)
         }
         .card()
     }

@@ -107,7 +107,7 @@ for (const [action, [ar, english]] of Object.entries(CHANGE_OP_LABEL)) ok(ar && 
 const routes = [];
 const walk = (dir) => { for (const e of fs.readdirSync(dir, {withFileTypes: true})) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name === 'route.ts') routes.push(p); } };
 walk('app/api');
-const unnamed = routes.filter((file) => /export (?:async function (?:POST|PUT|PATCH|DELETE)|const (?:POST|PUT|PATCH|DELETE))/.test(read(file))).map((file) => '/' + path.dirname(file).split(path.sep).slice(1).join('/')).filter((route) => !CHANGE_ROUTE_LABEL[route] && !['/api/app/report', '/api/webhooks/resend', '/api/admin/change-log'].includes(route));
+const unnamed = routes.filter((file) => /export (?:async function (?:POST|PUT|PATCH|DELETE)|const (?:POST|PUT|PATCH|DELETE))/.test(read(file))).map((file) => '/' + path.dirname(file).split(path.sep).slice(1).join('/')).filter((route) => !CHANGE_ROUTE_LABEL[route] && !['/api/app/report', '/api/webhooks/resend', '/api/webhooks/moyasar', '/api/admin/change-log'].includes(route));
 assert.deepEqual(unnamed, [], 'every write route has a name in CHANGE_ROUTE_LABEL: ' + unnamed.join(', ')); checks++;
 
 // ---- the filter -----------------------------------------------------------------------------------------------------------------

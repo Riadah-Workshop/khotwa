@@ -6,6 +6,7 @@ import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
 import LeaveRequest from './leave-request';
+import {TopupReturn, WALLET_CHANGED} from './online-topup';
 import type {CafeteriaView} from './fushati-parent';
 import {Badge, Card, Chip, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
 import type {Tone} from '../ui/kx';
@@ -112,6 +113,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
       <PageHead icon={<Users size={26}/>} tone="green" title={t('متابعة حالة أبنائك', "Your children's school records")} description={t('اطلع على الحضور والغياب والتأخر والحالات المدرسية المسجلة. السجلات المدرسية للعرض فقط، ويمكنك إدارة مصروف الأبناء عبر فسحتي.', 'View attendance, absences, lateness and student cases. School records are read-only; manage spending through Fushati.')}/>
       {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
+      <TopupReturn language={language} onPaid={() => window.dispatchEvent(new Event(WALLET_CHANGED))}/>
 
       {inboxOpen
         ? <Card tone="green" icon={<Bell size={18}/>} title={t('الإشعارات', 'Notifications')} description={t('رسائل المدرسة عن أبنائك وإعلانات الإدارة. افتح أي إشعار لقراءة تفاصيله كاملة.', "Messages from your children's schools and announcements. Open any notification to read it in full.")} actions={<button type="button" className="kx-btn is-small" onClick={() => setInboxOpen(false)}><X size={16}/>{t('إغلاق', 'Close')}</button>}>

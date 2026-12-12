@@ -7,6 +7,8 @@ import {Badge, Card, Chip, ConfirmButton, Empty, Notice, Stat, TabPanel, Tabs} f
 import type {Tone} from '../ui/kx';
 import QuickLimit from './quick-limit';
 import TransferForm from './transfer-form';
+import OnlineTopup, {WALLET_CHANGED} from './online-topup';
+import type {OnlineTopupConfig} from './online-topup';
 
 type Cafe = {id: string; name: string; bank_name: string; iban: string; beneficiary: string; active: number};
 type FushatiRecord = {schoolId: string; schoolName: string; studentId: string; studentName: string; grade: string; cafeteria: Cafe; balanceMinor: number; dailyLimitMinor: number; monthlyLimitMinor: number; allowedItemIds: string[]; active: number; todaySpentMinor: number; monthSpentMinor: number};
@@ -39,6 +41,8 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [qrImage, setQrImage] = useState('');
+  // Offered only when the owner has switched online payment on (the server says so in the bootstrap).
+  const [online, setOnline] = useState<OnlineTopupConfig | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +51,7 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
       if (!r.ok) throw new Error(v.error);
       const list = ((v.students || []) as FushatiRecord[]).filter(x => x.schoolId === schoolId && x.studentId === studentId);
       setRecords(list);
+      setOnline(v.onlineTopup?.enabled ? (v.onlineTopup as OnlineTopupConfig) : null);
       setCafeteriaId(previous => (list.some(x => x.cafeteria.id === previous) ? previous : list[0]?.cafeteria.id || ''));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر تحميل فسحتي');
@@ -70,6 +75,12 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
     }
   }, [cafeteriaId, studentId]);
   useEffect(() => { loadDetails(); setQrImage(''); }, [loadDetails]);
+  // A payment that was just confirmed (the banner in the portal, or the card's own list) changes the balance and the history.
+  useEffect(() => {
+    const refresh = () => { void load(); void loadDetails(); };
+    window.addEventListener(WALLET_CHANGED, refresh);
+    return () => window.removeEventListener(WALLET_CHANGED, refresh);
+  }, [load, loadDetails]);
   useEffect(() => {
     if (record) {
       setAllowed(record.allowedItemIds || []);
@@ -178,6 +189,7 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
           ]}/>
 
           <TabPanel idPrefix="fsp" id="topup" active={view === 'topup'}>
+            {online && <OnlineTopup language={language} cafeteriaId={record.cafeteria.id} studentId={studentId} config={online} disabled={!record.cafeteria.active} />}
             <div className="kx-grid cols-2">
               <Card tourId="fsp-topup" tone="blue" icon={<Landmark size={18}/>} title={t('1. حوّل المبلغ إلى حساب المقصف', '1. Transfer to the cafeteria account')} description={t('حوّل من تطبيق بنكك ثم ارفع الإيصال في الخطوة التالية.', 'Transfer from your banking app, then upload the receipt in the next step.')}>
                 <dl className="fsp-bank">
@@ -186,7 +198,7 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
                   <div><dt>IBAN</dt><dd dir="ltr">{record.cafeteria.iban || notSet}</dd></div>
                 </dl>
                 {record.cafeteria.iban && <div className="kx-btn-row"><button type="button" className="kx-btn is-soft" data-tone="blue" onClick={() => copyIban(record.cafeteria.iban)}><Copy size={17}/>{t('نسخ رقم الآيبان', 'Copy IBAN')}</button></div>}
-                <Notice tone="slate" icon={<ShieldCheck size={18}/>}>{t('لا توجد مدفوعات داخل التطبيق: التحويل يتم مباشرة إلى بنك المقصف.', 'No payments are made inside the app: the transfer goes straight to the cafeteria bank.')}</Notice>
+                <Notice tone="slate" icon={<ShieldCheck size={18}/>}>{online ? t('التحويل البنكي يتم مباشرة إلى بنك المقصف، ويراجعه مدير المقصف قبل إضافة الرصيد.', 'A bank transfer goes straight to the cafeteria bank and is checked by the cafeteria administrator before the credit is added.') : t('لا توجد مدفوعات داخل التطبيق: التحويل يتم مباشرة إلى بنك المقصف.', 'No payments are made inside the app: the transfer goes straight to the cafeteria bank.')}</Notice>
               </Card>
               <Card tone="green" icon={<Receipt size={18}/>} title={t('2. ارفع إيصال التحويل', '2. Upload the transfer receipt')} description={t('يضاف الرصيد بعد أن يتحقق مدير المقصف من التحويل.', 'Credit is added once the cafeteria administrator verifies the transfer.')}>
                 <TransferForm language={language} cafeteriaId={record.cafeteria.id} studentId={studentId} disabled={!record.cafeteria.iban || !record.cafeteria.active} onSent={() => { void loadDetails(); }}/>

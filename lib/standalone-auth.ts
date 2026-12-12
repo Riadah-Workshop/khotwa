@@ -279,6 +279,8 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/healthz')return {response:Response.json({service:'khotwa',status:'up',auth_revision:AUTH_AUDIT_REVISION},{headers:{'Cache-Control':'no-store'}})};
  // Public webhook access is safe only because the route verifies the Resend Svix signature.
  if(path==='/api/webhooks/resend')return {request:new Request(request,{headers})};
+ // The payment provider's call that an invoice was paid: the route checks our own signature in the address and then asks the provider itself (app/api/webhooks/moyasar).
+ if(path==='/api/webhooks/moyasar'&&request.method==='POST')return {request:new Request(request,{headers})};
  // The app asks which version is current before anybody signs in; the answer holds nothing private (app/api/app/version).
  if(path==='/api/app/version'&&request.method==='GET')return {request:new Request(request,{headers})};
  // A school's visitor portal: whoever scans the QR code reaches the form and sends a request without an account. The route checks the school's
