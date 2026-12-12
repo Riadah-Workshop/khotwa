@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // The Android / iOS app shell is its own package with its own tooling.
     "mobile/**",
+    // Browser tests run by Playwright against a built container; installed on their own (docs/BROWSER-TESTS.md).
+    "e2e/**",
   ]),
 ]);
 

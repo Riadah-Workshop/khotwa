@@ -147,3 +147,7 @@ which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a f
 * The Student Affairs screens read the website's whole `/api/data` bundle (the same one the website loads), which is large for a big school; a lighter endpoint is the natural next step.
 * Android (same API; a Kotlin/Compose app or a shared plan can follow).
 * The app has not been run on a device by its author: it compiles and passes its tests on GitHub's macOS runner, and the first TestFlight build is the real check of layout and Arabic wording.
+
+## School data window
+
+The Student Affairs screens read `GET /api/data?days=21`, not the whole school: see `docs/DATA-WINDOW.md`. A student's attendance tiles show the server's totals; the list shows the recent days.

@@ -790,4 +790,16 @@ else {
   rmSync(dir, {recursive: true, force: true});
 }
 
+// ---- 6p. The staff app asks for a window of the day-by-day tables, not the whole school (lib/data-window.ts, docs/DATA-WINDOW.md) ----
+{
+  const store = read('ios/Khotwa/Features/Staff/StaffStore.swift');
+  const windowDays = Number(/static let windowDays = (\d+)/.exec(store)?.[1]);
+  ok(windowDays >= 7 && windowDays <= Number(/DATA_WINDOW_MAX_DAYS = (\d+)/.exec(read('lib/data-window.ts'))?.[1]), 'the app\'s window is a number of days the server accepts');
+  ok((store.match(/"\/api\/data\?days=\\\(StaffStore\.windowDays\)"/g) || []).length === 2, 'both reads of the school data (load and reload) ask for the window');
+  ok(!/api\.get\(StaffData\.self, "\/api\/data"\)/.test(store), 'no read of the whole school is left');
+  ok(dataRoute.includes("attendanceCounts:data[12]") && dataRoute.includes('window:{days,since') && dataRoute.includes("parseWindowDays("), 'the server sends the totals and the window the app decodes');
+  ok(/let attendanceCounts: \[StaffAttendanceCount\]\?/.test(read('ios/Khotwa/Core/Models.swift')) && /let window: StaffDataWindow\?/.test(read('ios/Khotwa/Core/Models.swift')), 'the app decodes both, optional so a whole-school answer still works');
+  ok(read('ios/Khotwa/Features/Staff/StaffHome.swift').includes('store.attendanceTotal(student.id, "absent", rows: rows)'), 'the student\'s totals come from the server\'s counts');
+}
+
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

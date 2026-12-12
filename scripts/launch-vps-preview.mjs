@@ -29,6 +29,13 @@ try {
 } catch(error){console.error('[khotwa-startup] Could not initialize runtime files or persisted storage:',error?.code||'error');process.exit(1);}
 const cli='./node_modules/wrangler/bin/wrangler.js';
 const config='dist/server/wrangler.json';
+// Before a migration changes a database that holds data, keep a copy of it (the newest three are kept). A failure here is reported, never hidden.
+try{
+ const {snapshotBeforeMigrations,directorySize}=await import('./pre-migration-snapshot.mjs');
+ const copy=await snapshotBeforeMigrations({stateDir:'/data/state',migrationsDir:'dist/server/migrations'});
+ if(copy.made)console.log('[khotwa-startup] Safety copy of the database made before migrating ('+Math.round(directorySize(copy.path)/1024)+' KB, '+copy.pending.length+' migration(s) pending, first: '+copy.pending[0]+'):',copy.path);
+ else console.log('[khotwa-startup] No safety copy needed ('+copy.reason+').');
+}catch(error){console.error('[khotwa-startup] WARNING: the safety copy of the database could not be made; migrating without it.',error?.code||error?.message||'error');}
 console.log('[khotwa-startup] Applying pending D1 migrations to /data/state (persistent data is preserved)...');
 const migrations=spawnSync(process.execPath,[cli,'d1','migrations','apply','DB','--local','--config',config,'--persist-to','/data/state'],{stdio:'inherit',env:{...process.env,CI:'true'}});
 if(migrations.error||migrations.signal||migrations.status!==0){
