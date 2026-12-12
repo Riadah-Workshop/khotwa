@@ -121,6 +121,40 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(data.attendance[0].status, "absent")
     }
 
+    func testStaffDataWindowDecodes() throws {
+        let plain = try decode(StaffData.self, Fixtures.staffData)
+        XCTAssertNil(plain.window, "a whole-school answer has no window")
+        XCTAssertNil(plain.attendanceCounts)
+        let windowed = try decode(StaffData.self, Fixtures.staffDataWindowed)
+        XCTAssertEqual(windowed.window, StaffDataWindow(days: 21, since: "2026-11-23"))
+        XCTAssertEqual(windowed.attendanceCounts?.count, 3)
+        XCTAssertEqual(windowed.attendanceCounts?.first(where: { $0.status == "absent" })?.count, 7)
+    }
+
+    @MainActor
+    func testAttendanceTotalsComeFromTheServerWhenWindowed() throws {
+        let store = StaffStore()
+        store.data = try decode(StaffData.self, Fixtures.staffDataWindowed)
+        let rows = store.attendanceByStudent["s1"] ?? []
+        XCTAssertEqual(rows.count, 2, "only the window's rows are held")
+        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: rows), 58, "the total is the server's, not the two rows")
+        XCTAssertEqual(store.attendanceTotal("s1", "late", rows: rows), 4)
+        XCTAssertEqual(store.attendanceTotal("s1", "absent", rows: rows), 7)
+        XCTAssertEqual(store.attendanceTotal("s1", "excused", rows: rows), 0, "a status the server did not count is none")
+    }
+
+    @MainActor
+    func testAttendanceTotalsFallBackToRowsWithoutAWindow() throws {
+        let store = StaffStore()
+        store.data = try decode(StaffData.self, Fixtures.staffData)
+        let rows = store.attendanceByStudent["s1"] ?? []
+        XCTAssertEqual(store.attendanceTotal("s1", "absent", rows: rows), 1)
+        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: rows), 0)
+        store.data = try decode(StaffData.self, Fixtures.staffDataWindowed)
+        store.data = try decode(StaffData.self, Fixtures.staffData)
+        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: store.attendanceByStudent["s1"] ?? []), 0, "totals of an earlier window are not kept")
+    }
+
     @MainActor
     func testStaffStoreIndexingAndSearch() throws {
         let store = StaffStore()
