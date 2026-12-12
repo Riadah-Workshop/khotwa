@@ -8,7 +8,13 @@
 //
 // What a push says is kept short on purpose. A lock screen can be read by anybody holding the phone, so a push never carries a child's name,
 // the reason for an absence or the text of a notice: it says that something is waiting and which kind, and the details are inside the app.
-import {parentPhone} from './parent-view.ts';
+// The one phone rule, copied here on purpose: this file is reached by routes whose tests load modules one by one without file extensions, and it is
+// also loaded directly by scripts/test-push.mjs, so it imports nothing. scripts/test-push.mjs checks that it gives the same answer as lib/parent-view.ts.
+export function pushPhone(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const p = v.replace(/[٠-٩]/g, (x) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[\s()+-]/g, '').replace(/^00966|^966/, '0');
+  return /^05\d{8}$/.test(p) ? p : '';
+}
 
 export const PUSH_LIMITS = {devicesPerParent: 8, perSend: 400, lookup: 50, keepSentDays: 14, relayTimeoutMs: 5000, broadcastPages: 25} as const;
 export type PushEnvironment = 'production' | 'sandbox';
@@ -178,7 +184,7 @@ export async function pushAbsences(env: PushEnv, tenant: D1Database, input: {sch
       const part = ids.slice(index, index + PUSH_LIMITS.lookup);
       const rows = (await tenant.prepare(`SELECT id, phone FROM students WHERE active = 1 AND id IN (${placeholders(part.length)})`).bind(...part).all<{id: string; phone: string}>()).results;
       for (const row of rows) {
-        const phone = parentPhone(row.phone);
+        const phone = pushPhone(row.phone);
         if (phone) phoneOf.set(row.id, phone);
       }
     }

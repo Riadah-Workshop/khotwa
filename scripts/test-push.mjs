@@ -13,8 +13,9 @@ import {generateKeyPairSync, verify} from 'node:crypto';
 import {runner} from './support/checks.mjs';
 import {
   PUSH_LIMITS, absencePush, announcementPush, broadcastPush, cleanAppVersion, cleanDeviceToken, claimOnce, isPushEnvironment, leavePush, noticePush, phonesWithDevices, pushAbsences,
-  pushRelayUrl, sendPush, sentKey,
+  pushPhone, pushRelayUrl, sendPush, sentKey,
 } from '../lib/push.ts';
+import {parentPhone} from '../lib/parent-view.ts';
 import {KINDS, apnsConfigFrom, apnsPayload, createApnsSender, providerToken} from './apns-sender.mjs';
 import {createRelayServer} from './smtp-relay.mjs';
 
@@ -30,6 +31,14 @@ await check('a device token is 64 to 200 hex characters, lower-cased and trimmed
   assert.equal(cleanDeviceToken('  ' + hex('AB').toUpperCase() + '\n'), hex('ab'));
   assert.equal(cleanDeviceToken('a'.repeat(200)), 'a'.repeat(200));
   for (const bad of ['', 'abc', 'a'.repeat(63), 'a'.repeat(201), 'g'.repeat(64), hex('ab') + ' x', null, undefined, 5, {}, ['a'.repeat(64)]]) assert.equal(cleanDeviceToken(bad), null, String(bad));
+});
+
+await check('the phone rule copied into lib/push.ts answers exactly like the website\'s own (lib/parent-view.ts)', () => {
+  for (const sample of ['0501111111', '0511111111', '٠٥٠١١١١١١١', '۰۵۰۱۱۱۱۱۱۱', '+966501111111', '00966501111111', '966 50 111 1111', '(05) 0111-1111', '0601111111', '05011111', '050111111111', '', null, undefined, 5, {}]) {
+    assert.equal(pushPhone(sample), parentPhone(sample), `pushPhone agrees with parentPhone for ${JSON.stringify(sample)}`);
+  }
+  assert.equal(pushPhone('٠٥٠١١١١١١١'), '0501111111');
+  assert.doesNotMatch(fs.readFileSync('lib/push.ts', 'utf8'), /^import /m, 'lib/push.ts imports nothing, so every loader can read it');
 });
 
 await check('the environment and the app version are closed or cleaned', () => {
