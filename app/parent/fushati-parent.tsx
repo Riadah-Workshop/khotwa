@@ -51,7 +51,9 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
       if (!r.ok) throw new Error(v.error);
       const list = ((v.students || []) as FushatiRecord[]).filter(x => x.schoolId === schoolId && x.studentId === studentId);
       setRecords(list);
-      setOnline(v.onlineTopup?.enabled ? (v.onlineTopup as OnlineTopupConfig) : null);
+      // `v` is read untyped in this function (as before); the cast keeps this line from adding a type error.
+      const flag = (v as {onlineTopup?: OnlineTopupConfig}).onlineTopup;
+      setOnline(flag?.enabled ? flag : null);
       setCafeteriaId(previous => (list.some(x => x.cafeteria.id === previous) ? previous : list[0]?.cafeteria.id || ''));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذر تحميل فسحتي');

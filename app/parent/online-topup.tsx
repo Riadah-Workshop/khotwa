@@ -2,7 +2,7 @@
 // Pay the cafeteria wallet online (docs/ONLINE-TOPUP.md). The parent picks an amount, we ask the server for the payment provider's page and send the
 // parent there (mada, Apple Pay, STC Pay or a card are chosen on the provider's page: no card number ever touches this site). When the parent comes back
 // (/parent?topup=<id>) TopupReturn asks the server, which asks the provider, and tells the parent what happened. The wallet is credited by the server only.
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Check, Clock, CreditCard, ShieldCheck, X} from 'lucide-react';
 import '../ui/kx.css';
 import {Badge, Card, Notice} from '../ui/kx';
@@ -28,19 +28,24 @@ export default function OnlineTopup({language, cafeteriaId, studentId, config, d
   const waiting = useRef<Set<string>>(new Set());
   const locale = language === 'en' ? 'en-GB' : 'ar-SA';
 
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/fushati/topup?cafeteriaId=${encodeURIComponent(cafeteriaId)}&studentId=${encodeURIComponent(studentId)}`, {cache: 'no-store'});
-      const body = (await response.json().catch(() => ({}))) as {payments?: Payment[]};
-      if (!response.ok) return;
-      const list = body.payments ?? [];
-      setPayments(list);
-      // Asking the server settles the open ones: when one that was waiting is now paid, the balance changed.
-      if (list.some((payment) => payment.status === 'paid' && waiting.current.has(payment.id))) window.dispatchEvent(new Event(WALLET_CHANGED));
-      waiting.current = new Set(list.filter((payment) => payment.status === 'created').map((payment) => payment.id));
-    } catch { /* the list is a convenience; paying does not depend on it */ }
+  // The list is read inside the effect, like the return banner below, and only applied while the screen still wants it.
+  useEffect(() => {
+    let stopped = false;
+    const look = async () => {
+      try {
+        const response = await fetch(`/api/fushati/topup?cafeteriaId=${encodeURIComponent(cafeteriaId)}&studentId=${encodeURIComponent(studentId)}`, {cache: 'no-store'});
+        const body = (await response.json().catch(() => ({}))) as {payments?: Payment[]};
+        if (stopped || !response.ok) return;
+        const list = body.payments ?? [];
+        setPayments(list);
+        // Asking the server settles the open ones: when one that was waiting is now paid, the balance changed.
+        if (list.some((payment) => payment.status === 'paid' && waiting.current.has(payment.id))) window.dispatchEvent(new Event(WALLET_CHANGED));
+        waiting.current = new Set(list.filter((payment) => payment.status === 'created').map((payment) => payment.id));
+      } catch { /* the list is a convenience; paying does not depend on it */ }
+    };
+    void look();
+    return () => { stopped = true; };
   }, [cafeteriaId, studentId]);
-  useEffect(() => { void load(); }, [load]);
 
   async function pay() {
     setError('');
