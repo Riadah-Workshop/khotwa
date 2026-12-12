@@ -149,10 +149,11 @@ final class ModelsTests: XCTestCase {
         store.data = try decode(StaffData.self, Fixtures.staffData)
         let rows = store.attendanceByStudent["s1"] ?? []
         XCTAssertEqual(store.attendanceTotal("s1", "absent", rows: rows), 1)
-        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: rows), 0)
+        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: rows), 1, "counted from the rows")
+        XCTAssertEqual(store.attendanceTotal("s1", "late", rows: rows), 0)
         store.data = try decode(StaffData.self, Fixtures.staffDataWindowed)
         store.data = try decode(StaffData.self, Fixtures.staffData)
-        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: store.attendanceByStudent["s1"] ?? []), 0, "totals of an earlier window are not kept")
+        XCTAssertEqual(store.attendanceTotal("s1", "present", rows: store.attendanceByStudent["s1"] ?? []), 1, "totals of an earlier window are not kept (that was 58)")
     }
 
     @MainActor
