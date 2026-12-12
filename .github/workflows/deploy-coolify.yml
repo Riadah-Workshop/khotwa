@@ -1,0 +1,87 @@
+name: Deploy to Coolify
+
+# OFF until the owner turns it on. Nothing here runs a deployment on its own until the repository variable COOLIFY_AUTO_DEPLOY is "true"
+# and the Coolify settings below exist. How to set it up, and how to go back: docs/RELEASES.md.
+#
+#   Repository variables:  COOLIFY_URL (https://your-coolify-host), COOLIFY_APP_UUID, COOLIFY_AUTO_DEPLOY ("true" to deploy after every green merge)
+#   Repository secret:     COOLIFY_API_TOKEN (a Coolify API token that may deploy)
+#
+# Two ways to run it:
+#   * automatically, after the CI workflow finished green on a push to main (only when COOLIFY_AUTO_DEPLOY is "true"); and
+#   * by hand from the Actions tab ("Run workflow", main only), at a time of your choosing, with or without the variable.
+# An automatic deployment is held back during school hours (Sunday to Thursday, 06:00 to 15:00 Saudi time), because a restart takes the
+# site and the cafeteria tills offline for a few minutes. It is not queued: run the workflow by hand after school. Set
+# COOLIFY_DEPLOY_ANYTIME to "true" to switch the hold off.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# This workflow only calls Coolify. It does not read, write or build the repository.
+permissions: {}
+
+# One deployment request at a time; a second one waits instead of being dropped.
+concurrency:
+  group: deploy-coolify
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Ask Coolify to deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.repository == 'Riadah-Workshop/khotwa' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' && vars.COOLIFY_AUTO_DEPLOY == 'true' &&
+         github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'main')
+      )
+    steps:
+      - name: Hold an automatic deployment back during school hours
+        id: hours
+        env:
+          EVENT: ${{ github.event_name }}
+          ANYTIME: ${{ vars.COOLIFY_DEPLOY_ANYTIME }}
+        run: |
+          set -euo pipefail
+          day="$(TZ=Asia/Riyadh date +%u)"   # 1 = Monday ... 7 = Sunday
+          now="$(TZ=Asia/Riyadh date +%H%M)"
+          school_day=false
+          case "$day" in 7|1|2|3|4) school_day=true ;; esac
+          if [ "$EVENT" = "workflow_run" ] && [ "$ANYTIME" != "true" ] && [ "$school_day" = "true" ] && [ "$now" -ge 0600 ] && [ "$now" -lt 1500 ]; then
+            echo "hold=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Deployment held back: it is school hours in Riyadh (now $now). Run 'Deploy to Coolify' by hand after school."
+            echo "Held back during school hours. Run this workflow by hand after school (Actions > Deploy to Coolify > Run workflow)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "hold=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Ask Coolify to deploy
+        if: steps.hours.outputs.hold != 'true'
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_APP_UUID: ${{ vars.COOLIFY_APP_UUID }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${COOLIFY_API_TOKEN:-}" ]; then echo "::error::The secret COOLIFY_API_TOKEN is not set."; exit 1; fi
+          echo "::add-mask::$COOLIFY_API_TOKEN"
+          case "${COOLIFY_URL:-}" in https://*) ;; *) echo "::error::The variable COOLIFY_URL must start with https://"; exit 1 ;; esac
+          if ! printf '%s' "${COOLIFY_APP_UUID:-}" | grep -Eq '^[A-Za-z0-9]{8,40}$'; then echo "::error::The variable COOLIFY_APP_UUID is missing or is not a Coolify resource id."; exit 1; fi
+          base="${COOLIFY_URL%/}"
+          url="$base/api/v1/deploy?uuid=$COOLIFY_APP_UUID"
+          out="$(mktemp)"
+          # Coolify documents POST; some versions only answer GET, so a 405 is retried once as GET.
+          code="$(curl -sS -o "$out" -w '%{http_code}' -X POST -H "Authorization: Bearer $COOLIFY_API_TOKEN" -H 'Accept: application/json' "$url" || true)"
+          if [ "$code" = "405" ]; then
+            code="$(curl -sS -o "$out" -w '%{http_code}' -X GET -H "Authorization: Bearer $COOLIFY_API_TOKEN" -H 'Accept: application/json' "$url" || true)"
+          fi
+          case "$code" in
+            2??) echo "Coolify accepted the deployment request (HTTP $code)."; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); [print(x.get('message',''), x.get('deployment_uuid','')) for x in d.get('deployments',[])]" "$out" || true ;;
+            401|403) echo "::error::Coolify refused the token (HTTP $code). Create a new API token in Coolify."; exit 1 ;;
+            *) echo "::error::Coolify answered HTTP $code."; python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('message',''))" "$out" || true; exit 1 ;;
+          esac
+          echo "Deployment requested for the application. Watch it in Coolify; the database is copied and migrated by the container at start (docs/RELEASES.md)." >> "$GITHUB_STEP_SUMMARY"
