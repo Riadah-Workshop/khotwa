@@ -596,4 +596,21 @@ struct StaffData: Codable, Equatable {
     let absenceFollowups: [StaffAbsenceFollow]?
     /// The school's settings by key («school», «schoolStartTime», …).
     let settings: [String: String]?
+    /// Every attendance mark ever saved, by student and status. The server sends it only with a window (`?days=`), when `attendance` holds
+    /// just the recent days; the student's totals then come from here.
+    let attendanceCounts: [StaffAttendanceCount]?
+    /// Present when the server sent a window of the day-by-day tables instead of all of them.
+    let window: StaffDataWindow?
+}
+
+struct StaffAttendanceCount: Codable, Equatable {
+    let studentId: String
+    let status: String
+    let count: Int
+}
+
+struct StaffDataWindow: Codable, Equatable {
+    let days: Int
+    /// The first day inside the window (YYYY-MM-DD, Saudi time).
+    let since: String
 }

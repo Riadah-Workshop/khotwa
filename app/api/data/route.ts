@@ -21,6 +21,7 @@ import {z} from 'zod';
 import {ATTENDANCE_NOTIFICATION_KINDS} from '../../../lib/attendance-notifications';
 import {ORIGIN_SQL} from '../../../lib/student-cleanup';
 import {jsonNoStore as json} from '../../../lib/api-response';
+import {parseWindowDays,windowSince} from '../../../lib/data-window';
 export const dynamic='force-dynamic';
 const types=CASE_TYPES;
 const str=z.string().trim().max(3000), id=z.string().min(1).max(100);
@@ -28,7 +29,23 @@ const studentSchema=z.object({id:id.optional(),name:str.min(2).max(150),grade:st
 const caseSchema=z.object({studentId:id,type:z.enum(types),occurredAt:z.string().datetime(),details:str.min(1),action:str.min(1),extra:caseExtraSchema.default({}),followStatus:z.enum(['none','open','done']).default('none')});
 // Who added a student (for the administrator's delete tool, docs/STUDENT-DELETE.md). After the student is saved; never blocks saving.
 async function recordStudentOrigin(studentId:string,actorId:string,actorName:string){try{const access=await getKhotwaAccess();if(!access)return;await getTenantDb().prepare(ORIGIN_SQL).bind(access.schoolId,'manual','','',actorId.slice(0,100),actorName.slice(0,120),studentId).run();}catch{console.error('khotwa_student_origin_failed');}}
-export async function GET(){try{const user=await getChatGPTUser();if(!user)return json({error:'يرجى تسجيل الدخول'},401);const db=getDb();const data=await Promise.all([db.select().from(students),db.select().from(cases),db.select().from(contacts),db.select().from(followups),db.select().from(settings),db.select().from(attendance),db.select().from(attendanceRounds),db.select().from(attendanceAudit),db.select().from(absenceFollowups),db.select().from(absenceEvents),db.select().from(caseRevisions),db.select().from(deskClosures)]);return json(registrarDisplay({students:data[0],cases:data[1],contacts:data[2],followups:data[3],settings:Object.fromEntries(data[4].map(x=>[x.id,x.value])),attendance:data[5],attendanceRounds:data[6],attendanceAudit:data[7],absenceFollowups:data[8],absenceEvents:data[9],caseRevisions:data[10],deskClosures:data[11],user:{name:registrarName(user.displayName,user.email),email:user.email}}));}catch{return json({error:'تعذر تحميل البيانات. أعد المحاولة.'},500);}}
+export async function GET(req?:Request){try{const user=await getChatGPTUser();if(!user)return json({error:'يرجى تسجيل الدخول'},401);const db=getDb();
+ // «?days=N» (the phone app): only the last N days of the day-by-day tables. Without it the answer is exactly what it always was.
+ const days=parseWindowDays(req?new URL(req.url).searchParams.get('days'):null);if(days==='invalid')return json({error:'قيمة days غير صحيحة'},400);
+ const display={name:registrarName(user.displayName,user.email),email:user.email};
+ if(days===null){const data=await Promise.all([db.select().from(students),db.select().from(cases),db.select().from(contacts),db.select().from(followups),db.select().from(settings),db.select().from(attendance),db.select().from(attendanceRounds),db.select().from(attendanceAudit),db.select().from(absenceFollowups),db.select().from(absenceEvents),db.select().from(caseRevisions),db.select().from(deskClosures)]);return json(registrarDisplay({students:data[0],cases:data[1],contacts:data[2],followups:data[3],settings:Object.fromEntries(data[4].map(x=>[x.id,x.value])),attendance:data[5],attendanceRounds:data[6],attendanceAudit:data[7],absenceFollowups:data[8],absenceEvents:data[9],caseRevisions:data[10],deskClosures:data[11],user:display}));}
+ // Older days still send every «absent» mark (so «accumulated» and «consecutive» absence, which look at all days, stay exact) and the rounds those marks belong to.
+ // A student has one mark per day (unique index attendance_student_date_unique), so no other mark of such a day can be left out.
+ const since=windowSince(days);
+ const data=await Promise.all([db.select().from(students),db.select().from(cases),db.select().from(contacts),db.select().from(followups),db.select().from(settings),
+  db.select().from(attendance).where(sql`${attendance.date} >= ${since} OR ${attendance.status} = 'absent'`),
+  db.select().from(attendanceRounds).where(sql`${attendanceRounds.date} >= ${since} OR ${attendanceRounds.id} IN (SELECT round_id FROM attendance WHERE status = 'absent')`),
+  db.select().from(attendanceAudit).where(sql`${attendanceAudit.savedAt} >= ${since}`),
+  db.select().from(absenceFollowups),db.select().from(absenceEvents),
+  db.select().from(caseRevisions).where(sql`${caseRevisions.createdAt} >= ${since}`),
+  db.select().from(deskClosures).where(sql`${deskClosures.createdAt} >= ${since}`),
+  db.select({studentId:attendance.studentId,status:attendance.status,count:sql<number>`count(*)`}).from(attendance).groupBy(attendance.studentId,attendance.status)]);
+ return json(registrarDisplay({students:data[0],cases:data[1],contacts:data[2],followups:data[3],settings:Object.fromEntries(data[4].map(x=>[x.id,x.value])),attendance:data[5],attendanceRounds:data[6],attendanceAudit:data[7],absenceFollowups:data[8],absenceEvents:data[9],caseRevisions:data[10],deskClosures:data[11],attendanceCounts:data[12],window:{days,since,counts:'attendanceCounts holds every mark ever saved, by student and status'},user:display}));}catch{return json({error:'تعذر تحميل البيانات. أعد المحاولة.'},500);}}
 export async function POST(req:Request){const denied=await denyReadOnlyWrite();if(denied)return denied;let operation='unknown';try{
  const user=await getChatGPTUser();if(!user)return json({error:'يرجى تسجيل الدخول'},401);
  const origin=req.headers.get('origin');if(!trustedBrowserOrigin(req,env.KHOTWA_PUBLIC_ORIGINS,true))return json({error:'طلب غير مسموح'},403);
