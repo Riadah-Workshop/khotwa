@@ -1,4 +1,4 @@
-import {getTenantDb} from '../../../lib/school-tenancy';
+import {getSchoolContext,getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {withLateMinutes} from '../../../lib/late-minutes';
 import {movementBackup} from '../../../lib/student-movements';
@@ -21,6 +21,7 @@ import {z} from 'zod';
 import {ATTENDANCE_NOTIFICATION_KINDS} from '../../../lib/attendance-notifications';
 import {ORIGIN_SQL} from '../../../lib/student-cleanup';
 import {jsonNoStore as json} from '../../../lib/api-response';
+import {pushAbsences} from '../../../lib/push';
 export const dynamic='force-dynamic';
 const types=CASE_TYPES;
 const str=z.string().trim().max(3000), id=z.string().min(1).max(100);
@@ -83,6 +84,8 @@ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeri
  const followSync=sqlDb.prepare(`INSERT INTO absence_followups (student_id,status,total_count,last_absent,contact_status,notes,actor,updated_at) SELECT a.student_id,'open',a.cnt,a.last,'none','',?,? FROM (SELECT student_id,COUNT(*) AS cnt,MAX(date) AS last FROM attendance WHERE status='absent' GROUP BY student_id HAVING ${absenceQualificationSql('attendance.student_id')}) a WHERE a.student_id IN (SELECT student_id FROM attendance WHERE round_id=?) AND EXISTS(SELECT 1 FROM attendance_rounds WHERE id=? AND commit_token=?) ON CONFLICT(student_id) DO UPDATE SET total_count=excluded.total_count,last_absent=excluded.last_absent,status=CASE WHEN (excluded.last_absent>absence_followups.last_absent OR excluded.total_count>absence_followups.total_count) THEN 'open' ELSE absence_followups.status END,contact_status=CASE WHEN (excluded.last_absent>absence_followups.last_absent OR excluded.total_count>absence_followups.total_count) THEN 'none' ELSE absence_followups.contact_status END,actor=CASE WHEN excluded.total_count>absence_followups.total_count THEN excluded.actor ELSE absence_followups.actor END,updated_at=CASE WHEN excluded.total_count>absence_followups.total_count THEN excluded.updated_at ELSE absence_followups.updated_at END`).bind(actor,now,rid,rid,token);
  const correctFollow=sqlDb.prepare(`UPDATE absence_followups SET total_count=(SELECT COUNT(*) FROM attendance WHERE student_id=absence_followups.student_id AND status='absent'),last_absent=COALESCE((SELECT MAX(date) FROM attendance WHERE student_id=absence_followups.student_id AND status='absent'),last_absent),actor=CASE WHEN total_count<>(SELECT COUNT(*) FROM attendance WHERE student_id=absence_followups.student_id AND status='absent') THEN ? ELSE actor END,updated_at=CASE WHEN total_count<>(SELECT COUNT(*) FROM attendance WHERE student_id=absence_followups.student_id AND status='absent') THEN ? ELSE updated_at END,status=CASE WHEN (SELECT COUNT(*) FROM attendance WHERE student_id=absence_followups.student_id AND status='absent')<3 THEN 'done' ELSE status END WHERE student_id IN (SELECT student_id FROM attendance WHERE round_id=?) AND EXISTS(SELECT 1 FROM attendance_rounds WHERE id=? AND commit_token=?)`).bind(actor,now,rid,rid,token);
  const result=await sqlDb.batch([claim,...writes,finish,followSync,correctFollow,audit]);if(result[0].meta.changes!==1)return json({error:'تغير الحصر أثناء الحفظ. أعد تحميل البيانات وحاول مرة أخرى.'},409);
+ // Parents of children newly marked absent today are told on their phones (lib/push.ts). The attendance is saved; a push that fails changes nothing.
+ await pushAbsences(env,sqlDb,{schoolId:getSchoolContext().schoolId,day:v.date,today,studentIds:v.records.filter(r=>r.status==='absent'&&prior.find(p=>p.studentId===r.studentId)?.status!=='absent').map(r=>r.studentId)});
  return json({ok:true,scanned:body.op==='attendance-scan',name:body.op==='attendance-scan'?scannedName:undefined,total:v.records.length,present:v.records.filter(r=>isPresent(r.status)).length,late:v.records.filter(r=>r.status==='late').length,absent:v.records.filter(r=>r.status==='absent').length});
  }
 

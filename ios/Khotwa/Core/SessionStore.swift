@@ -32,10 +32,18 @@ final class SessionStore: ObservableObject {
 
     private let api: APIClient
     private let lang: LanguageStore
+    /// Nil in the unit tests that do not look at push notifications.
+    private var push: PushRegistration?
 
-    nonisolated init(api: APIClient = .shared, lang: LanguageStore) {
+    nonisolated init(api: APIClient = .shared, lang: LanguageStore, push: PushRegistration? = nil) {
         self.api = api
         self.lang = lang
+        self.push = push
+    }
+
+    /// The app turns push notifications on for parents (the unit tests leave them off).
+    func enablePush() {
+        if push == nil { push = PushRegistration.shared }
     }
 
     /// At launch: does the saved cookie still open an account? The server decides (it re-checks the account every time).
@@ -115,6 +123,7 @@ final class SessionStore: ObservableObject {
 
     func signOut() async {
         busy = true
+        await push?.parentSignedOut()
         await api.endSession()
         busy = false
         errorText = nil
@@ -135,6 +144,7 @@ final class SessionStore: ObservableObject {
         case "ready":
             if let account = answer.account {
                 phase = account.kind == .mainAdmin ? .unsupported(account.role) : .signedIn(account)
+                if account.kind == .parent, let push = push { Task { await push.parentSignedIn() } }
             } else {
                 phase = .signedOut
             }

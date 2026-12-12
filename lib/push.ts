@@ -1,0 +1,196 @@
+// Push notifications for parents (docs/PUSH-NOTIFICATIONS.md).
+//
+// The rules and the sender in one place. A parent's phone registers its Apple token once (app/api/parent/push); when the school writes something
+// a parent should see (a notice from Student Affairs, the answer to a leave request, an announcement, a child marked absent) the site asks the
+// private relay (scripts/smtp-relay.mjs, the same local process that sends the invitation e-mails) to hand a short message to Apple. The relay
+// holds the Apple key; the website never sees it. Every function that sends is best-effort: a push that cannot be sent never fails the work it
+// reports (the notice, the answer, the attendance), and it never throws.
+//
+// What a push says is kept short on purpose. A lock screen can be read by anybody holding the phone, so a push never carries a child's name,
+// the reason for an absence or the text of a notice: it says that something is waiting and which kind, and the details are inside the app.
+import {parentPhone} from './parent-view.ts';
+
+export const PUSH_LIMITS = {devicesPerParent: 8, perSend: 400, lookup: 50, keepSentDays: 14, relayTimeoutMs: 5000, broadcastPages: 25} as const;
+export type PushEnvironment = 'production' | 'sandbox';
+export type PushKind = 'notice' | 'leave' | 'announcement' | 'absence';
+export type PushMessage = {title: string; body: string; kind: PushKind; notificationId?: string};
+export type PushResult = {devices: number; sent: number; removed: number; failed: number};
+export type PushEnv = {DB?: D1Database; KHOTWA_PUSH_RELAY_URL?: string; KHOTWA_SMTP_RELAY_URL?: string; KHOTWA_SMTP_RELAY_TOKEN?: string};
+
+const NOTHING: PushResult = {devices: 0, sent: 0, removed: 0, failed: 0};
+
+/** Apple's device token: 32 bytes written as hex today (64 characters); the longer limit leaves room if Apple makes it longer. */
+export function cleanDeviceToken(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const token = value.trim().toLowerCase();
+  return /^[0-9a-f]{64,200}$/.test(token) ? token : null;
+}
+export const isPushEnvironment = (value: unknown): value is PushEnvironment => value === 'production' || value === 'sandbox';
+/** The app version is only shown to the administrator when something goes wrong; it is plain, short and never trusted. */
+export const cleanAppVersion = (value: unknown): string => (typeof value === 'string' ? value.replace(/[^0-9A-Za-z._-]/g, '').slice(0, 20) : '');
+
+// ---- what each push says ----------------------------------------------------------------------------------------------------------------
+
+const OPEN = 'افتح تطبيق خطوة للاطلاع على التفاصيل.';
+/** Student Affairs wrote to the parent. Every category gets the same words: a lock screen must not say "behaviour" or "health" about a child. */
+export function noticePush(notificationId?: string): PushMessage {
+  return {title: 'إشعار من المدرسة', body: `لديك إشعار جديد من المدرسة. ${OPEN}`, kind: 'notice', notificationId};
+}
+export function leavePush(notificationId?: string): PushMessage {
+  return {title: 'طلب الاستئذان', body: `تم الرد على طلب الاستئذان. ${OPEN}`, kind: 'leave', notificationId};
+}
+export function announcementPush(notificationId?: string): PushMessage {
+  return {title: 'إعلان جديد', body: `لديك إعلان جديد من خطوة. ${OPEN}`, kind: 'announcement', notificationId};
+}
+/** Said plainly because it is what a parent wants to know at once; it still names no child. */
+export function absencePush(): PushMessage {
+  return {title: 'الحضور والغياب', body: `تم تسجيل غياب أحد أبنائك اليوم. ${OPEN}`, kind: 'absence'};
+}
+
+// ---- the relay --------------------------------------------------------------------------------------------------------------------------
+
+/** Where the relay's push door is: set on its own, or next to the mail door of the same private relay. Nothing is sent when neither is set. */
+export function pushRelayUrl(env: PushEnv): string | null {
+  const own = env.KHOTWA_PUSH_RELAY_URL;
+  if (own && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/internal\/push$/.test(own)) return own;
+  const mail = env.KHOTWA_SMTP_RELAY_URL;
+  if (mail && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/internal\/mail$/.test(mail)) return mail.replace(/\/internal\/mail$/, '/internal/push');
+  return null;
+}
+
+type Device = {token: string; environment: PushEnvironment};
+type DeviceResult = {token: string; status: 'sent' | 'gone' | 'failed'};
+
+const placeholders = (count: number) => Array.from({length: count}, () => '?').join(',');
+
+/** The phones (of the ones asked about) that have at least one switched-on device. */
+export async function phonesWithDevices(db: D1Database, phones: readonly string[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  const list = [...new Set(phones.filter(Boolean))];
+  for (let index = 0; index < list.length; index += PUSH_LIMITS.lookup) {
+    const part = list.slice(index, index + PUSH_LIMITS.lookup);
+    const rows = (await db.prepare(`SELECT DISTINCT parent_phone FROM khotwa_push_devices WHERE disabled_at IS NULL AND parent_phone IN (${placeholders(part.length)})`).bind(...part).all<{parent_phone: string}>()).results;
+    for (const row of rows) found.add(row.parent_phone);
+  }
+  return found;
+}
+
+/** Hand one batch of devices to the relay and switch off the ones Apple says are gone. Never throws. */
+async function deliver(env: PushEnv, devices: readonly Device[], message: PushMessage): Promise<PushResult> {
+  try {
+    const url = pushRelayUrl(env);
+    const db = env.DB;
+    const token = env.KHOTWA_SMTP_RELAY_TOKEN;
+    if (!url || !db || !token || !devices.length) return NOTHING;
+    const answer = await fetch(url, {
+      method: 'POST',
+      headers: {'content-type': 'application/json', 'x-khotwa-relay-token': token},
+      body: JSON.stringify({devices, message: {title: message.title, body: message.body, kind: message.kind, notificationId: message.notificationId ?? ''}}),
+      signal: AbortSignal.timeout(PUSH_LIMITS.relayTimeoutMs),
+    });
+    if (!answer.ok) return {...NOTHING, devices: devices.length, failed: devices.length};
+    const data = (await answer.json()) as {results?: DeviceResult[]};
+    const results = Array.isArray(data.results) ? data.results : [];
+    const gone = results.filter((result) => result.status === 'gone' && typeof result.token === 'string').map((result) => result.token);
+    if (gone.length) {
+      const now = new Date().toISOString();
+      for (let index = 0; index < gone.length; index += PUSH_LIMITS.lookup) {
+        const part = gone.slice(index, index + PUSH_LIMITS.lookup);
+        await db.prepare(`UPDATE khotwa_push_devices SET disabled_at = ? WHERE token IN (${placeholders(part.length)})`).bind(now, ...part).run();
+      }
+    }
+    return {
+      devices: devices.length,
+      sent: results.filter((result) => result.status === 'sent').length,
+      removed: gone.length,
+      failed: results.filter((result) => result.status === 'failed').length,
+    };
+  } catch (error) {
+    console.error('khotwa_push_failed', error instanceof Error ? error.name : 'unknown');
+    return NOTHING;
+  }
+}
+
+/**
+ * Send one message to every switched-on device of the given parents (by phone). Best-effort: it returns what happened and never throws.
+ * A device Apple says is gone is switched off, so it is not tried again.
+ */
+export async function sendPush(env: PushEnv, phones: readonly string[], message: PushMessage): Promise<PushResult> {
+  try {
+    const db = env.DB;
+    if (!db || !pushRelayUrl(env) || !phones.length) return NOTHING;
+    const devices: Device[] = [];
+    const list = [...new Set(phones.filter(Boolean))];
+    for (let index = 0; index < list.length && devices.length < PUSH_LIMITS.perSend; index += PUSH_LIMITS.lookup) {
+      const part = list.slice(index, index + PUSH_LIMITS.lookup);
+      const rows = (await db.prepare(`SELECT token, environment FROM khotwa_push_devices WHERE disabled_at IS NULL AND parent_phone IN (${placeholders(part.length)}) ORDER BY last_seen_at DESC LIMIT ?`).bind(...part, PUSH_LIMITS.perSend - devices.length).all<Device>()).results;
+      devices.push(...rows);
+    }
+    return await deliver(env, devices, message);
+  } catch (error) {
+    console.error('khotwa_push_failed', error instanceof Error ? error.name : 'unknown');
+    return NOTHING;
+  }
+}
+
+/** Every switched-on device of the parents of the given schools (all schools when none is named), in pages of PUSH_LIMITS.perSend. */
+export async function broadcastPush(env: PushEnv, schoolIds: readonly string[], message: PushMessage): Promise<PushResult> {
+  const total: PushResult = {devices: 0, sent: 0, removed: 0, failed: 0};
+  try {
+    const db = env.DB;
+    if (!db || !pushRelayUrl(env)) return total;
+    const scope = schoolIds.length ? ` AND parent_phone IN (SELECT phone FROM khotwa_parent_memberships WHERE enabled = 1 AND school_id IN (${placeholders(schoolIds.length)}))` : '';
+    let after = '';
+    for (let page = 0; page < PUSH_LIMITS.broadcastPages; page++) {
+      const rows = (await db.prepare(`SELECT token, environment FROM khotwa_push_devices WHERE disabled_at IS NULL AND token > ?${scope} ORDER BY token LIMIT ?`).bind(after, ...schoolIds, PUSH_LIMITS.perSend).all<Device>()).results;
+      if (!rows.length) break;
+      const result = await deliver(env, rows, message);
+      total.devices += result.devices; total.sent += result.sent; total.removed += result.removed; total.failed += result.failed;
+      after = rows[rows.length - 1].token;
+      if (rows.length < PUSH_LIMITS.perSend) break;
+    }
+  } catch (error) {
+    console.error('khotwa_push_failed', error instanceof Error ? error.name : 'unknown');
+  }
+  return total;
+}
+
+/** The day's alert for one child is sent once: true for the first caller, false for every later one. */
+export async function claimOnce(db: D1Database, key: string): Promise<boolean> {
+  const done = await db.prepare('INSERT OR IGNORE INTO khotwa_push_sent(dedupe_key, created_at) VALUES(?, ?)').bind(key, new Date().toISOString()).run();
+  return done.meta.changes === 1;
+}
+
+export const sentKey = (schoolId: string, studentId: string, day: string): string => `absent:${schoolId}:${studentId}:${day}`;
+
+/**
+ * Tell the parents of children newly marked absent TODAY. `tenant` is the school's own database (the parents' phones are on the student records),
+ * `studentIds` are the children whose mark just became "absent". A child is announced once per day, and only to a parent who has a device.
+ * Best-effort, like every push: it never throws and never delays the save by more than the relay's time limit.
+ */
+export async function pushAbsences(env: PushEnv, tenant: D1Database, input: {schoolId: string; day: string; today: string; studentIds: readonly string[]}): Promise<PushResult> {
+  try {
+    const db = env.DB;
+    if (!db || !pushRelayUrl(env) || input.day !== input.today || !input.studentIds.length) return NOTHING;
+    const phoneOf = new Map<string, string>();
+    const ids = [...new Set(input.studentIds)].slice(0, 500);
+    for (let index = 0; index < ids.length; index += PUSH_LIMITS.lookup) {
+      const part = ids.slice(index, index + PUSH_LIMITS.lookup);
+      const rows = (await tenant.prepare(`SELECT id, phone FROM students WHERE active = 1 AND id IN (${placeholders(part.length)})`).bind(...part).all<{id: string; phone: string}>()).results;
+      for (const row of rows) {
+        const phone = parentPhone(row.phone);
+        if (phone) phoneOf.set(row.id, phone);
+      }
+    }
+    const reachable = await phonesWithDevices(db, [...phoneOf.values()]);
+    const phones = new Set<string>();
+    for (const [studentId, phone] of phoneOf) {
+      if (!reachable.has(phone)) continue;
+      if (await claimOnce(db, sentKey(input.schoolId, studentId, input.day))) phones.add(phone);
+    }
+    return phones.size ? await sendPush(env, [...phones], absencePush()) : NOTHING;
+  } catch (error) {
+    console.error('khotwa_push_absence_failed', error instanceof Error ? error.name : 'unknown');
+    return NOTHING;
+  }
+}

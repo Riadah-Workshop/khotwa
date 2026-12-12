@@ -9,6 +9,7 @@ import {
 import type {Audience, Kind, Priority} from '../../../lib/notifications';
 import {activeAbsenceOfficerCount} from '../../../lib/absence-officer-account';
 import {jsonNoSniff as json, errorResponder} from '../../../lib/api-response';
+import {announcementPush, broadcastPush, noticePush, sendPush} from '../../../lib/push';
 
 // One inbox for every signed-in role (see drizzle/0036_notifications.sql and lib/notifications.ts).
 //   GET                      the account's own notifications (newest first) and how many are unread
@@ -305,6 +306,8 @@ async function sendToParents(me: Me, data: Record<string, unknown>) {
     for (const row of (await E.DB.prepare(`SELECT phone FROM khotwa_parent_identities WHERE phone IN (${placeholders(part.length)})`).bind(...part).all<{phone: string}>()).results) accounts.add(row.phone);
   }
   for (const student of toSend) if (!accounts.has(student.phone)) withoutAccount += 1;
+  // The parents' phones are told there is something to read (lib/push.ts). The notices are already saved; a push that fails changes nothing.
+  await sendPush(env, phones, noticePush());
   return json({ok: true, sent: toSend.length, withoutAccount, skipped});
 }
 
@@ -332,5 +335,7 @@ async function sendAnnouncement(me: Me, data: Record<string, unknown>) {
      VALUES(?, 'announcement', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, draft.category, draft.priority, draft.title, draft.body, me.uid, me.role, me.name.slice(0, 120), JSON.stringify(audience.roles), JSON.stringify(audience.schools), expiresAt, new Date().toISOString()).run();
   const counts = await reach(audience);
+  // Parents in the audience get a push as well (the announcement is already saved; a push that fails changes nothing).
+  if (audience.roles.includes('parent')) await broadcastPush(env, audience.schools, announcementPush(id));
   return json({ok: true, id, counts, total: Object.values(counts).reduce((sum, n) => sum + n, 0)});
 }
