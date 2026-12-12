@@ -41,19 +41,27 @@ test('the administrator makes a school, switches into it and adds a student', as
   expect(problems).toEqual([]);
 });
 
-test('the school dashboard opens and shows the student', async ({page, baseURL}) => {
+test('the school dashboard opens with the school\'s name, and the students screen opens', async ({page, baseURL}, info) => {
   test.skip(!schoolId, 'the school was not made');
   const problems = watch(page, baseURL);
   await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
   expect((await api(page, '/api/admin', {op: 'switch-school', data: {schoolId}})).status).toBe(200);
-  await page.goto('/#search');
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('main[role="alert"].app-error'), 'the crash page is not showing').toHaveCount(0);
+  await expect(page.locator('body'), 'the school the administrator switched into is the one on screen').toContainText(SCHOOL);
+  // The first visit opens a guided tour over the page; a person skips it.
+  const skip = page.getByRole('button', {name: 'تخطي'});
+  if (await skip.count()) await skip.first().click();
+  const screens = dashboardScreens();
+  const studentsScreen = screens.find((screen) => /student/.test(screen));
+  expect(studentsScreen, 'the dashboard has a students screen').toBeTruthy();
+  await page.goto(`/?screen=${studentsScreen}#${studentsScreen}`);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('main[role="alert"].app-error')).toHaveCount(0);
-  const box = page.locator('input[type="search"], input[type="text"]').first();
-  if (await box.count()) {
-    await box.fill(STUDENT.slice(0, 12));
-    await expect(page.getByText(STUDENT).first()).toBeVisible();
-  }
+  expect((await page.locator('body').innerText()).trim().length, 'the students screen shows something').toBeGreaterThan(100);
+  // The student list is a grade / class / student finder, so the name is not always on the page: this is recorded, not required (the API check is in the test before).
+  info.annotations.push({type: 'student name on the students screen', description: String(await page.getByText(STUDENT).count())});
   expect(problems).toEqual([]);
 });
 
@@ -101,7 +109,8 @@ test('a parent signs in with the temporary password and reaches the parent page'
   await parent.waitForLoadState('networkidle');
   expect(new URL(parent.url()).pathname, 'the parent lands on the parent page').toMatch(/\/parent|\/gateway/);
   await expect(parent.locator('main[role="alert"].app-error')).toHaveCount(0);
-  const own = await parent.evaluate(() => fetch('/api/data').then((response) => response.status));
+  // Asked from outside the page (the page's own security policy may refuse a script's request, which would prove nothing), with the parent's cookies.
+  const own = (await context.request.get('/api/data', {failOnStatusCode: false, maxRedirects: 0})).status();
   expect(own, 'a parent can not read the school\'s data').not.toBe(200);
   expect(problems).toEqual([]);
   await context.close();
