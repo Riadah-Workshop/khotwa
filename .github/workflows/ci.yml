@@ -161,6 +161,14 @@ jobs:
           E2E_ADMIN_EMAIL: e2e@example.invalid
         working-directory: e2e
         run: npm test
+      - name: What the browser saw when a test failed
+        if: failure()
+        working-directory: e2e
+        run: |
+          # Playwright writes a text snapshot of the page for every failed test; printing it here is the only way to see the page without an upload action.
+          for file in $(find test-results -name error-context.md 2>/dev/null | sort | head -n 4); do
+            echo "::group::$file"; head -n 140 "$file"; echo "::endgroup::"
+          done
       - name: Container logs
         if: always()
         run: docker logs khotwa-e2e 2>&1 | tail -n 120 || true

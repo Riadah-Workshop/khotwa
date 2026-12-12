@@ -42,8 +42,9 @@ test('a wrong password shows the sign-in page again with a message, and signs no
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('#password')).toBeVisible();
   await expect(page.locator('.error')).toBeVisible();
-  const data = await page.evaluate(() => fetch('/api/data').then((response) => response.status));
-  expect(data, 'school data is still closed').not.toBe(200);
+  // From the browser's own cookie jar but outside the page, because the sign-in page's content-security-policy closes the page's own fetch.
+  const data = await page.request.get('/api/data', {failOnStatusCode: false, maxRedirects: 0});
+  expect(data.status(), 'school data is still closed').not.toBe(200);
 });
 
 test('the security headers are on a real page', async ({page}) => {
