@@ -27,6 +27,7 @@ One box, read every way it could be meant: an e-mail (administrator, Student Aff
 * The Switch link reads a plain marker cookie (`khotwa_portals=1`, not HttpOnly). It holds no secret and grants nothing; it only decides whether the link is shown.
 * Signing in with a single account removes an old list; signing out removes the session, the list and the marker.
 * Each account that is started leaves its normal sign-in stamp (`khotwa_login_stamps`): time, who, school, website or app, nothing about place.
+* Absence officers are stamped too. Migration `0043_login_stamps_absence_officer.sql` widens the role list of the stamp table (it was limited to six roles by `0033`, so an officer's stamp was refused and silently dropped). It rebuilds the table and keeps every stored row; a redeploy applies it by itself.
 
 ## Assumptions to check
 

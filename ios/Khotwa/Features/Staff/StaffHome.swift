@@ -340,9 +340,9 @@ struct StudentDetailView: View {
         return VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: lang.t("الحضور", "Attendance"))
             HStack(spacing: 8) {
-                tile("present", lang.t("حضور", "Present"), rows)
-                tile("late", lang.t("تأخر", "Late"), rows)
-                tile("absent", lang.t("غياب", "Absent"), rows)
+                tile("present", lang.t("حضور", "Present"), store.attendanceTotal(student.id, "present", rows: rows))
+                tile("late", lang.t("تأخر", "Late"), store.attendanceTotal(student.id, "late", rows: rows))
+                tile("absent", lang.t("غياب", "Absent"), store.attendanceTotal(student.id, "absent", rows: rows))
             }
             if !rows.isEmpty {
                 VStack(spacing: 0) {
@@ -361,9 +361,9 @@ struct StudentDetailView: View {
         }
     }
 
-    private func tile(_ status: String, _ title: String, _ rows: [StaffAttendance]) -> some View {
+    private func tile(_ status: String, _ title: String, _ count: Int) -> some View {
         VStack(spacing: 2) {
-            Text("\(StaffFigures.count(rows, status))").font(.title3.weight(.bold)).foregroundColor(AttendanceStyle.tone(status).ink).monospacedDigit()
+            Text("\(count)").font(.title3.weight(.bold)).foregroundColor(AttendanceStyle.tone(status).ink).monospacedDigit()
             Text(title).font(.caption).foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)

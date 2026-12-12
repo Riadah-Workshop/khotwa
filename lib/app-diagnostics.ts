@@ -178,7 +178,7 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['fushati_visits', 'arrival_logged_at'],
   ['fushati_visits', 'departure_logged_at'],
   ['fushati_cafeterias', 'latitude'],
-  // Every table that a migration from 0034 on creates, so «Server health» names a migration that was not applied (0035 to 0042).
+  // Every table that a migration from 0034 on creates, so «Server health» names a migration that was not applied (0035 to 0043).
   ['fushati_subscription_settings'],
   ['fushati_subscriptions'],
   ['fushati_subscription_payments'],

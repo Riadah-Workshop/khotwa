@@ -1,0 +1,12 @@
+{
+  "name": "khotwa-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests for a running Khotwa container (docs/BROWSER-TESTS.md). Installed on its own so the site's lockfile is not touched.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

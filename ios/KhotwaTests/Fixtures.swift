@@ -51,6 +51,18 @@ enum Fixtures {
      "settings":{},"contacts":[],"followups":[],"user":{"name":"وكيل","email":"x@y.z"}}
     """#
 
+    // GET /api/data?days=21: only the recent marks (and every older absent one), with each student's totals and the window.
+    static let staffDataWindowed = #"""
+    {"students":[
+       {"id":"s1","name":"سارة أحمد","grade":"الصف الأول","classroom":"أ","guardian":"أحمد","phone":"0501234567","notes":"","active":1,"createdAt":"x","updatedAt":"x"}],
+     "cases":[],
+     "attendance":[{"id":"a1","roundId":"r","studentId":"s1","date":"2026-12-10","status":"absent"},
+                   {"id":"a2","roundId":"r","studentId":"s1","date":"2026-12-09","status":"present"}],
+     "attendanceCounts":[{"studentId":"s1","status":"present","count":58},{"studentId":"s1","status":"late","count":4},{"studentId":"s1","status":"absent","count":7}],
+     "window":{"days":21,"since":"2026-11-23","counts":"attendanceCounts holds every mark ever saved, by student and status"},
+     "settings":{},"contacts":[],"followups":[],"user":{"name":"وكيل","email":"x@y.z"}}
+    """#
+
     // Student Affairs with cases, contacts and settings, shaped like GET /api/data (drizzle camelCase rows).
     static let staffCases = #"""
     {"students":[

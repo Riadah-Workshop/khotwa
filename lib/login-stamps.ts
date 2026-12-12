@@ -10,7 +10,7 @@
 export type LoginChannel = 'web' | 'android' | 'ios';
 export type StampClaim = {uid: string; role: string; sid: string};
 
-const ROLES = new Set(['main_admin', 'manager', 'deputy', 'parent', 'fushati_admin', 'fushati_agent']);
+const ROLES = new Set(['main_admin', 'manager', 'deputy', 'absence_officer', 'parent', 'fushati_admin', 'fushati_agent']);
 export const STAMP_RETENTION_DAYS = 180;
 
 /** Which channel signed in, from the app's own user-agent tag. Anything else is the website. */
@@ -55,7 +55,7 @@ export function maskPhone(phone: string): string {
 
 /** Readable names for accounts, looked up in a few queries. Parents are masked, the system administrator has no name. */
 export async function labelAccounts(db: D1Database, rows: {role: string; account_key: string; school_id: string}[]): Promise<{name: (row: {role: string; account_key: string}) => string; school: (row: {school_id: string}) => string}> {
-  const accountIds = [...new Set(rows.filter((row) => row.role === 'deputy' || row.role === 'manager').map((row) => row.account_key))];
+  const accountIds = [...new Set(rows.filter((row) => row.role === 'deputy' || row.role === 'manager' || row.role === 'absence_officer').map((row) => row.account_key))];
   const fushatiIds = [...new Set(rows.filter((row) => row.role === 'fushati_admin' || row.role === 'fushati_agent').map((row) => row.account_key))];
   const schoolIds = [...new Set(rows.map((row) => row.school_id).filter(Boolean))];
   const names = new Map<string, string>();

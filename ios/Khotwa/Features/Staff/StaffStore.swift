@@ -7,6 +7,8 @@ final class StaffStore: RemoteStore {
         didSet { if let value = data { index(value) } }
     }
     private(set) var attendanceByStudent: [String: [StaffAttendance]] = [:]
+    /// The server's totals per student and status (only when the data came as a window).
+    private(set) var attendanceTotals: [String: [String: Int]] = [:]
     private(set) var casesByStudent: [String: [StaffCase]] = [:]
     private(set) var contactsByCase: [String: [StaffContact]] = [:]
     private(set) var studentsByID: [String: StaffStudent] = [:]
@@ -17,11 +19,21 @@ final class StaffStore: RemoteStore {
     /// Goes up every time fresh data arrives, so a screen that keeps a draft can tell when to look at the data again.
     @Published private(set) var dataVersion = 0
 
+    /// The server sends the day-by-day tables for this many days (today included), plus every older day on which a student was absent, and
+    /// each student's totals. The whole school's history is never downloaded: it grows all year.
+    static let windowDays = 21
+
     func load() async {
         loading = true
         loadError = nil
         defer { loading = false }
-        if let value = await run({ try await api.get(StaffData.self, "/api/data") }) { data = value }
+        if let value = await run({ try await api.get(StaffData.self, "/api/data?days=\(StaffStore.windowDays)") }) { data = value }
+    }
+
+    /// How many marks of this status a student has ever had: the server's totals when it sent a window, otherwise a count of the rows.
+    func attendanceTotal(_ studentID: String, _ status: String, rows: [StaffAttendance]) -> Int {
+        if let totals = attendanceTotals[studentID] { return totals[status] ?? 0 }
+        return StaffFigures.count(rows, status)
     }
 
     private func index(_ value: StaffData) {
@@ -30,6 +42,9 @@ final class StaffStore: RemoteStore {
         var cases: [String: [StaffCase]] = [:]
         for row in value.cases where (row.deletedAt ?? "").isEmpty { cases[row.studentId, default: []].append(row) }
         attendanceByStudent = attendance.mapValues { $0.sorted { $0.date > $1.date } }
+        var totals: [String: [String: Int]] = [:]
+        for row in value.attendanceCounts ?? [] { totals[row.studentId, default: [:]][row.status] = row.count }
+        attendanceTotals = totals
         casesByStudent = cases.mapValues { $0.sorted { ($0.occurredAt ?? "") > ($1.occurredAt ?? "") } }
         var contacts: [String: [StaffContact]] = [:]
         for row in value.contacts ?? [] { contacts[row.caseId, default: []].append(row) }
@@ -213,7 +228,7 @@ final class StaffStore: RemoteStore {
 
     /// A reload after a change: quiet (no spinner), and a failure keeps what is on screen.
     func reload() async {
-        if let value = await run(asAction: false, { try await api.get(StaffData.self, "/api/data") }) { data = value }
+        if let value = await run(asAction: false, { try await api.get(StaffData.self, "/api/data?days=\(StaffStore.windowDays)") }) { data = value }
         loadError = nil
     }
 
