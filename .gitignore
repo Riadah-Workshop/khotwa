@@ -25,3 +25,8 @@ Thumbs.db
 
 # Release archives belong in GitHub Releases, not in the repository
 *.zip
+
+# Browser tests: their own packages and reports
+e2e/test-results/
+e2e/playwright-report/
+e2e/package-lock.json
