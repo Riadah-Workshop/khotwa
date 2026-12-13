@@ -1,5 +1,5 @@
 // One entry for the trip and activity consents (C1 of docs/DUPLICATES-AUDIT.md). «موافقات أولياء الأمور» (`activities`) and
-// «موافقات الرحلات والأنشطة» (`trip-consents`) opened the same screen; now there is one, named «موافقات الرحلات والأنشطة», and the old
+// «موافقات الرحلات والأنشطة» (`trip-consents`) opened the same screen; now there is one, named «الرحلات والأنشطة» (it was «موافقات الرحلات والأنشطة» until the names were shortened), and the old
 // link, the old favourite and the old search words all still lead to it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,7 @@ function load(file) {
 }
 const catalog = load('lib/service-catalog.ts');
 const nav = load('lib/navigation.ts');
-const NAME = 'موافقات الرحلات والأنشطة';
+const NAME = 'الرحلات والأنشطة';
 
 // --- the catalog (service search, favourites) ---------------------------------------------------------------------------------
 eq(catalog.SERVICE_CATALOG.filter((item) => item.id === 'trip-consents').length, 0, 'no second entry');

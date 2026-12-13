@@ -2,20 +2,20 @@ import {UI_EN} from './ui-translations';
 import {WORKSPACE_GROUPS} from './navigation';
 export const SERVICE_CATALOG=[
  {id:'student-movements',label:'القبول والنقل',keywords:'قبول الطلاب الجدد نقل من إلى المدرسة admissions incoming outgoing transfer'},
- {id:'compatibility',label:'اختبارات توافق خطوة',keywords:'iPhone Safari iOS Apple اختبار توافق مخاطر طباعة'},
- {id:'platform-papers',label:'متابعة أوراق عدم التفاعل بالمنصة',keywords:'منصة أوراق توقيع موقعة أعيدت لم تعد متابعة'},
- {id:'incidents',label:'سجل الوقائع والإسعافات',keywords:'سقوط إصابة حادث إسعاف هلال أحمر مستشفى محضر واقعة incident injury first aid'},
- {id:'activities',label:'موافقات الرحلات والأنشطة',keywords:'الأنشطة وتقارير الإنجاز موافقات أولياء الأمور موافقات رحلة نشاط ولي أمر طباعة موافق غير موافق whatsapp trip consent permission print مشروع مشاركة تنفيذ إنجاز تقرير شواهد صور activities projects trips achievement report'},
- {id:'evidence',label:'ملف الشواهد',keywords:'شواهد مرفقات مستندات صور تقارير ملف إنجاز evidence portfolio attachments documents'},
+ {id:'compatibility',label:'توافق الأجهزة',keywords:'iPhone Safari iOS Apple اختبار توافق مخاطر طباعة'},
+ {id:'platform-papers',label:'أوراق عدم التفاعل',keywords:'منصة أوراق توقيع موقعة أعيدت لم تعد متابعة'},
+ {id:'incidents',label:'الوقائع والإسعافات',keywords:'سقوط إصابة حادث إسعاف هلال أحمر مستشفى محضر واقعة incident injury first aid'},
+ {id:'activities',label:'الرحلات والأنشطة',keywords:'الأنشطة وتقارير الإنجاز موافقات أولياء الأمور موافقات رحلة نشاط ولي أمر طباعة موافق غير موافق whatsapp trip consent permission print مشروع مشاركة تنفيذ إنجاز تقرير شواهد صور activities projects trips achievement report'},
+ {id:'evidence',label:'الشواهد',keywords:'شواهد مرفقات مستندات صور تقارير ملف إنجاز evidence portfolio attachments documents'},
  {id:'home',label:'الرئيسية',keywords:'ملخص مؤشرات اليوم'},
  {id:'desk',label:'مساعد الوكيل',keywords:'تنبيهات مهام متابعة لم تعالج معلق'},
  {id:'search',label:'البحث عن طالب',keywords:'ملف الطالب اسم جوال'},
  {id:'students',label:'دليل الطلاب',keywords:'إدارة إضافة تعديل بيانات ارشفة'},
- {id:'file-cards',label:'ملصقات ملفات الطلاب',keywords:'اسم مدرسة طباعة ستيكر'},
+ {id:'file-cards',label:'ملصقات الملفات',keywords:'اسم مدرسة طباعة ستيكر'},
  {id:'barcodes',label:'بطاقات الباركود',keywords:'كود بطاقة حضور طباعة'},
  {id:'attendance',label:'الحضور والغياب',keywords:'حصر غائبون تأخر رصد مسح باركود إشعار'},
- {id:'attendance-reports',label:'تقارير الحضور والغياب',keywords:'تقرير إحصاءات رسوم بيانية مقارنة أسبوع شهر فصل دراسي عام نسبة الغياب الحضور مختصر تفصيلي attendance report statistics chart compare term year'},
- {id:'class-late',label:'التأخر عن دخول الحصة',keywords:'إذن دخول حصص طباعة'},
+ {id:'attendance-reports',label:'تقارير الحضور',keywords:'تقرير إحصاءات رسوم بيانية مقارنة أسبوع شهر فصل دراسي عام نسبة الغياب الحضور مختصر تفصيلي attendance report statistics chart compare term year'},
+ {id:'class-late',label:'تأخر الحصص',keywords:'إذن دخول حصص طباعة'},
  {id:'repeated-absence',label:'متكررو الغياب',keywords:'تكرار غائب متابعة'},
  {id:'absence-officers',label:'مسؤولو الغياب',keywords:'مسؤول غياب صلاحية حساب تسجيل الغياب نور تقرير نور absence officer permission account noor'},
  {id:'case',label:'تسجيل حالة',keywords:'استئذان إذن خروج تأخر صباحي مخالفة سلوك إيجابي تعهد تواصل'},
@@ -23,8 +23,8 @@ export const SERVICE_CATALOG=[
  {id:'today',label:'حالات اليوم',keywords:'يومية اجراءات'},
  {id:'follow',label:'متابعة الطلاب',keywords:'نتيجة معالجة إغلاق إجراء'},
  {id:'repeated',label:'متكررو الحالات',keywords:'تكرار سلوك مخالفة الأكثر استئذان تأخر صباحي تواصل ترتيب مستقل ranking leave late behavior contact'},
- {id:'messages',label:'رسائل أولياء الأمور',keywords:'شكاوى استفسارات طلبات ردود واتساب تواصل'},
- {id:'notifications',label:'إشعارات أولياء الأمور',keywords:'إشعار تنبيه ولي الأمر التطبيق إعلان صندوق الوارد توجيه رسالة notification inbox announcement alert parents'},
+ {id:'messages',label:'رسائل الأولياء',keywords:'شكاوى استفسارات طلبات ردود واتساب تواصل'},
+ {id:'notifications',label:'إشعارات الأولياء',keywords:'إشعار تنبيه ولي الأمر التطبيق إعلان صندوق الوارد توجيه رسالة notification inbox announcement alert parents'},
  {id:'leave-requests',label:'طلبات الاستئذان',keywords:'استئذان ولي الأمر موافقة رفض خروج اذن leave permission request parent approve decline'},
  {id:'visitors',label:'زوار المدرسة',keywords:'زيارة بوابة استقبال ولي الأمر رمز QR تسجيل زائر'},
  {id:'parents',label:'بوابة ولي الأمر',keywords:'حسابات أسرة تفعيل أبناء'},
@@ -32,7 +32,7 @@ export const SERVICE_CATALOG=[
  {id:'harvest',label:'حصاد خطوة',keywords:'إنجاز أعمال ملخص'},
  {id:'honor',label:'مرشحو التكريم',keywords:'شهادة طلاب منتظمون وسام أوسمة الحضور الانضباط'},
  {id:'improvement',label:'بطل التحسّن',keywords:'تحسن شهادة تشجيع'},
- {id:'settings',label:'الإعدادات والنسخ الاحتياطي',keywords:'استعادة نسخة مدرسة مستخدم تطبيق'},
+ {id:'settings',label:'الإعدادات',keywords:'استعادة نسخة مدرسة مستخدم تطبيق'},
 ] as const;
 export type ServiceId=typeof SERVICE_CATALOG[number]['id'];
 export type TextSize='normal'|'medium'|'large';
@@ -49,4 +49,4 @@ export function parsePreferences(raw:string|null):WorkspacePreferences{
 }
 export function recentWithVisit(recent:ServiceId[],page:string):ServiceId[]{return serviceById(page)?[page as ServiceId,...recent.filter(id=>id!==page)].slice(0,3):recent;}
 
-const SERVICE_EN_KEYWORDS:Record<string,string>={case:'leave permission early departure late morning behavior undertaking warning contact incident',attendance:'absence absent attendance register scan barcode late',desk:'tasks notifications pending followup assistant schedule due appointment overdue موعد مواعيد متابعة',messages:'complaints inquiries questions reply whatsapp parent',notifications:'notify notification alert announcement inbox app push parent message category',settings:'restore backup language school settings',parents:'family children login accounts password',honor:'awards medal badge attendance conduct certificate recognition',improvement:'progress improvement punctuality',visitors:'visitor visit entry exit gate reception qr code portal register'};
+const SERVICE_EN_KEYWORDS:Record<string,string>={activities:'trip trips activity activities consent consents parent permission print achievement report',case:'leave permission early departure late morning behavior undertaking warning contact incident',attendance:'absence absent attendance register scan barcode late',desk:'tasks notifications pending followup assistant schedule due appointment overdue موعد مواعيد متابعة',messages:'complaints inquiries questions reply whatsapp parent',notifications:'notify notification alert announcement inbox app push parent message category',settings:'restore backup language school settings',parents:'family children login accounts password',honor:'awards medal badge attendance conduct certificate recognition',improvement:'progress improvement punctuality',visitors:'visitor visit entry exit gate reception qr code portal register'};
