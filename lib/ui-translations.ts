@@ -2096,3 +2096,13 @@ Object.assign(UI_EN,{
  'اختر الصف ثم الفصل لتظهر قائمة الطلاب، أو اكتب اسم الطالب في خانة البحث.':'Choose a grade, then a class, to list the students, or type a student name in the search box.',
  'جرّب فصلًا آخر أو غيّر كلمة البحث.':'Try another class or change the search word.',
 });
+Object.assign(UI_EN,{
+ 'بطاقة':'cards',
+ 'ورقة A4':'A4 sheets',
+ '١٦ ملصقًا في الورقة • عمودان × ٨ صفوف • ١٠٥ × ٣٧ مم':'16 labels per sheet • 2 columns × 8 rows • 105 × 37 mm',
+ 'ملف PDF':'PDF file',
+ 'إرشادات الطباعة':'Printing tips',
+ 'محدد':'selected',
+ 'معاينة الملصقات':'Sticker preview',
+ 'من الجوال: اضغط «ملف PDF» لفتح الملف في صفحة مستقلة، ثم اختر المشاركة لحفظه أو طباعته. لطباعة الملصقات اختر ملف PDF وورق A4 طولي، والحجم الفعلي ١٠٠٪ دون «ملاءمة للصفحة». لطباعة المتصفح اختر أيضًا هوامش «بلا» وأوقف رؤوس الصفحات وتذييلاتها. جرّب ورقة عادية أولًا وطابقها فوق ورقة الملصقات أمام الضوء.':'On a phone: tap “PDF file” to open it on its own page, then use Share to save or print it. For stickers choose the PDF, A4 portrait and actual size 100% (no “fit to page”). When printing from the browser also choose margins “None” and turn off headers and footers. Try plain paper first and hold it over the sticker sheet against the light.',
+});
