@@ -175,7 +175,7 @@ export async function POST(req:Request){
     db.prepare('DELETE FROM khotwa_parent_memberships WHERE phone=? AND school_id=?').bind(phone,v.schoolId)
    ]);
    const linked=await db.prepare('SELECT 1 AS found FROM khotwa_parent_memberships WHERE phone=? LIMIT 1').bind(phone).first();
-   if(!linked)await db.prepare('DELETE FROM khotwa_parent_identities WHERE phone=?').bind(phone).run();
+   if(!linked)await db.batch([db.prepare('DELETE FROM khotwa_parent_identities WHERE phone=?').bind(phone),db.prepare('DELETE FROM khotwa_push_devices WHERE parent_phone=?').bind(phone)]);
    await completeAudit();
    return json({ok:true});
   }

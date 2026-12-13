@@ -25,8 +25,8 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** Roles the gateway signs in (lib/standalone-auth.ts). A request from anything else is not logged. */
 export const CHANGE_ROLES = ['main_admin', 'manager', 'deputy', 'absence_officer', 'parent', 'fushati_admin', 'fushati_agent'] as const;
 const KNOWN_ROLES = new Set<string>(CHANGE_ROLES);
-/** Writes that are not changes of the school's data: telemetry from the apps, and marking an inbox message as read. */
-const QUIET: Record<string, true | Set<string>> = {'/api/app/report': true, '/api/inbox': new Set(['read', 'read-all'])};
+/** Writes that are not changes of the school's data: telemetry from the apps, a phone registering for notifications (every launch), and marking an inbox message as read. */
+const QUIET: Record<string, true | Set<string>> = {'/api/app/report': true, '/api/parent/push': true, '/api/inbox': new Set(['read', 'read-all'])};
 /** The only fields read from a request: id-like or short enumerated values. Everything else in a body is ignored. */
 const TARGET_KEYS = ['id', 'studentId', 'caseId', 'accountId', 'userId', 'schoolId', 'cafeteriaId', 'menuId', 'itemId', 'roundId', 'familyId', 'siblingId', 'visitId', 'paperId', 'templateId', 'transferId', 'messageId', 'recordId', 'table', 'key', 'date', 'day', 'status', 'type', 'kind', 'role', 'active', 'stage'];
 const COUNT_KEYS = ['ids', 'studentIds', 'students', 'rows', 'items', 'cases', 'records', 'recipients'];
@@ -255,7 +255,7 @@ export const CHANGE_ROUTE_LABEL: Record<string, [string, string]> = {
   '/api/account/profile': ['حساب المستخدم', 'User account'], '/api/fushati': ['فسحتي (المقصف)', 'Fushati (cafeteria)'], '/api/fushati/presence': ['حضور فسحتي', 'Cafeteria presence'],
   '/api/fushati/inventory': ['مخزون المقصف', 'Cafeteria stock'], '/api/fushati/subscription': ['اشتراك المقصف', 'Cafeteria subscription'], '/api/fushati/receipts': ['إيصالات التحويل', 'Transfer receipts'],
   '/api/inbox': ['الإشعارات', 'Notifications'], '/api/parents': ['حسابات أولياء الأمور', 'Parent accounts'], '/api/parent/password': ['كلمة مرور ولي الأمر', 'Parent password'],
-  '/api/parent/leave': ['استئذان ولي الأمر', 'Parent leave request'], '/api/leave': ['الاستئذان', 'Leave requests'], '/api/absence-officer': ['تحضير مسؤول الغياب', 'Absence officer roll'],
+  '/api/parent/leave': ['استئذان ولي الأمر', 'Parent leave request'], '/api/parent/push': ['إشعارات هاتف ولي الأمر', 'Parent phone notifications'], '/api/leave': ['الاستئذان', 'Leave requests'], '/api/absence-officer': ['تحضير مسؤول الغياب', 'Absence officer roll'],
   '/api/absence-officers': ['مسؤولو الغياب', 'Absence officers'], '/api/attendance-report': ['تقويم الحضور', 'Attendance calendar'], '/api/siblings': ['الإخوة', 'Siblings'],
   '/api/student-care': ['رعاية الطلاب', 'Student care'], '/api/student-care/import': ['استيراد الرعاية', 'Care import'], '/api/student-import': ['استيراد الطلاب', 'Student import'],
   '/api/student-movements': ['حركة الطلاب', 'Student movements'], '/api/school-work': ['أعمال المدرسة', 'School work'], '/api/reply-templates': ['قوالب الرد', 'Reply templates'],

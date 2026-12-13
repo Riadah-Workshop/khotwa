@@ -31,6 +31,12 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         # The address of the school platform the app talks to. Only the host is kept here: "//" is a comment in build-setting files.
         KHOTWA_HOST: khotwa-ksa.com
+    # Push notifications: the permission the app asks Apple for. "development" here becomes "production" when Xcode signs for TestFlight or the
+    # App Store. The App ID com.riadah.khotwa needs the Push Notifications capability (docs/PUSH-NOTIFICATIONS.md).
+    entitlements:
+      path: Khotwa/Khotwa.entitlements
+      properties:
+        aps-environment: development
     info:
       path: Khotwa/Info.plist
       properties:
