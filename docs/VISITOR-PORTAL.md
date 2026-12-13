@@ -13,15 +13,17 @@ Tests: `scripts/test-visitor-portal.mjs`.
 
 ## For the school
 
-1. Open **Visitors** and press **Turn on the visitor portal** (once). The screen then shows the school's link and the
-   **QR code — print A4** button.
+1. Open **Visitors** and press **Turn the portal on** in the portal row (once). The row then shows the school's link, the
+   **Print the QR code** button and **Open the form**.
 2. Print the sheet and put it at the gate. Visitors scan it, choose a reason and send.
-3. Requests arrive in the Visitors screen as **waiting**. **Confirm entry** when the person is at the gate and has shown an ID;
-   then **met**, then **left**. A request that is not wanted can be **cancelled** while it still waits. Nothing is ever
+3. Requests arrive in the Visitors screen as one card each, marked **waiting**; the chips at the top filter by state and show
+   the counts. Each card has one main button for the next step: **Confirm entry** when the person is at the gate and has
+   shown an ID, then **met**, then **left**. The three-dot menu of the card holds the rest (view and notes, guidance card /
+   WhatsApp, leave straight from inside, and **cancel the request** while it still waits, which asks yes / no first). Nothing is ever
    allowed or refused by the form itself: the sheet and the form both say that registering is not permission to enter or to
    take a student out.
-4. **Replace the code** if the printed sheet leaks or is vandalised: the old QR stops working at once and the screen shows the
-   new one. **Turn the portal off** to close the form completely (the visits already registered stay). Turning it on again
+4. **Renew the code** (portal row, three dots) if the printed sheet leaks or is vandalised: the old QR stops working at once and the screen shows the
+   new one. **Turn the portal off** (same menu) to close the form completely (the visits already registered stay). Turning it on again
    brings the same link back.
 5. **Register a visitor at the gate** still works for somebody who walks up to Student Affairs (a phone number is optional
    there). Those visits are marked "registered at the gate", the others "registered by QR".

@@ -1978,6 +1978,26 @@ Object.assign(UI_EN,{
  'ما يحتاج انتباهك الآن، وأسرع طريق لما تفعله كل يوم.':'What needs your attention now, and the quickest way to what you do every day.',
  'لا توجد حالات تنتظر المتابعة.':'No cases are waiting for follow-up.','إدارة المدارس':'Manage schools','خروج':'Sign out',
 });
+Object.assign(UI_EN,{
+ 'تسجيل زائر':'Register a visitor',
+ 'تفعيل البوابة':'Turn the portal on',
+ 'طباعة رمز QR':'Print the QR code',
+ 'فتح النموذج':'Open the form',
+ 'الزيارات':'Visits',
+ 'تفاصيل الزائر:':'Visitor details:',
+ 'المزيد':'More',
+ 'طباعة الكشف / PDF':'Print the report / PDF',
+ 'نسخة احتياطية':'Backup',
+ 'مفعّلة':'On',
+ 'متوقفة':'Off',
+ 'خيارات البوابة':'Portal options',
+ 'تمت مطابقة الطالب':'Student matched',
+ 'يحتاج مطابقة':'Needs matching',
+ 'خيارات الزيارة':'Visit options',
+ 'عرض الزيارة والملاحظات':'View the visit and notes',
+ 'إلغاء طلب هذا الزائر؟':'Cancel this visitor\'s request?',
+ 'نعم، إلغاء':'Yes, cancel',
+});
 
 // The school's own visitor portal (docs/VISITOR-PORTAL.md): the portal controls on the Visitors screen and what its route says back.
 Object.assign(UI_EN,{
