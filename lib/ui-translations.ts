@@ -1978,6 +1978,26 @@ Object.assign(UI_EN,{
  'ما يحتاج انتباهك الآن، وأسرع طريق لما تفعله كل يوم.':'What needs your attention now, and the quickest way to what you do every day.',
  'لا توجد حالات تنتظر المتابعة.':'No cases are waiting for follow-up.','إدارة المدارس':'Manage schools','خروج':'Sign out',
 });
+Object.assign(UI_EN,{
+ 'تسجيل زائر':'Register a visitor',
+ 'تفعيل البوابة':'Turn the portal on',
+ 'طباعة رمز QR':'Print the QR code',
+ 'فتح النموذج':'Open the form',
+ 'الزيارات':'Visits',
+ 'تفاصيل الزائر:':'Visitor details:',
+ 'المزيد':'More',
+ 'طباعة الكشف / PDF':'Print the report / PDF',
+ 'نسخة احتياطية':'Backup',
+ 'مفعّلة':'On',
+ 'متوقفة':'Off',
+ 'خيارات البوابة':'Portal options',
+ 'تمت مطابقة الطالب':'Student matched',
+ 'يحتاج مطابقة':'Needs matching',
+ 'خيارات الزيارة':'Visit options',
+ 'عرض الزيارة والملاحظات':'View the visit and notes',
+ 'إلغاء طلب هذا الزائر؟':'Cancel this visitor\'s request?',
+ 'نعم، إلغاء':'Yes, cancel',
+});
 
 // The school's own visitor portal (docs/VISITOR-PORTAL.md): the portal controls on the Visitors screen and what its route says back.
 Object.assign(UI_EN,{
@@ -2114,4 +2134,14 @@ Object.assign(UI_EN,{
  'اختر فصلًا، أو «كل فصول الصف» لعرض طلاب الصف كاملًا.':'Choose a class, or “All classes of the grade” to list the whole grade.',
  'اختر الصف ثم الفصل لتظهر قائمة الطلاب، أو اكتب اسم الطالب في خانة البحث.':'Choose a grade, then a class, to list the students, or type a student name in the search box.',
  'جرّب فصلًا آخر أو غيّر كلمة البحث.':'Try another class or change the search word.',
+});
+Object.assign(UI_EN,{
+ 'بطاقة':'cards',
+ 'ورقة A4':'A4 sheets',
+ '١٦ ملصقًا في الورقة • عمودان × ٨ صفوف • ١٠٥ × ٣٧ مم':'16 labels per sheet • 2 columns × 8 rows • 105 × 37 mm',
+ 'ملف PDF':'PDF file',
+ 'إرشادات الطباعة':'Printing tips',
+ 'محدد':'selected',
+ 'معاينة الملصقات':'Sticker preview',
+ 'من الجوال: اضغط «ملف PDF» لفتح الملف في صفحة مستقلة، ثم اختر المشاركة لحفظه أو طباعته. لطباعة الملصقات اختر ملف PDF وورق A4 طولي، والحجم الفعلي ١٠٠٪ دون «ملاءمة للصفحة». لطباعة المتصفح اختر أيضًا هوامش «بلا» وأوقف رؤوس الصفحات وتذييلاتها. جرّب ورقة عادية أولًا وطابقها فوق ورقة الملصقات أمام الضوء.':'On a phone: tap “PDF file” to open it on its own page, then use Share to save or print it. For stickers choose the PDF, A4 portrait and actual size 100% (no “fit to page”). When printing from the browser also choose margins “None” and turn off headers and footers. Try plain paper first and hold it over the sticker sheet against the light.',
 });
