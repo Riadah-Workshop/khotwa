@@ -1,16 +1,17 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
 import LeaveRequest from './leave-request';
 import {TopupReturn, WALLET_CHANGED} from './online-topup';
 import type {CafeteriaView} from './fushati-parent';
-import {Badge, Card, Chip, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
+import {Badge, Card, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
+import {ActionMenu} from '../ui/action-menu';
 import type {Tone} from '../ui/kx';
-import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
+import {GuidedTour, tourHelpLabel, useTour} from '../ui/tour';
 import InboxPanel from '../inbox/inbox-panel';
 import {useInboxCount} from '../inbox/use-inbox-count';
 
@@ -100,17 +101,19 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
     <header className="kx-topbar">
       <div className="kx-brand"><span className="kx-brand-mark"><GraduationCap size={26}/></span><div><strong>{t('خطوة | بوابة ولي الأمر', 'Khotwa | Parent Portal')}</strong><small>{t('جميع المدارس المرتبطة', 'All linked schools')}</small></div></div>
       <div className="kx-topbar-actions" data-tour="tools">
-        <button type="button" className="kx-btn" onClick={toggleLanguage} aria-label={language === 'en' ? 'العربية' : 'English'}><Languages size={18}/><span className="kx-btn-text">{language === 'en' ? 'العربية' : 'English'}</span></button>
-        <TourHelpButton language={language} onClick={tour.start}/>
-        <button type="button" className="kx-btn" onClick={() => load()} disabled={loading} aria-label={t('تحديث', 'Refresh')}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>
         <button type="button" className="kx-btn" onClick={() => setInboxOpen(x => !x)} aria-label={t('الإشعارات', 'Notifications')} aria-expanded={inboxOpen}><Bell size={18}/><span className="kx-btn-text">{t('الإشعارات', 'Notifications')}</span>{unread > 0 && <span className="ibx-count" role="status" aria-label={t(`${unread} غير مقروء`, `${unread} unread`)}>{unread}</span>}</button>
-        <button type="button" className="kx-btn" onClick={() => setPasswordPanel(x => !x)} aria-label={t('كلمة المرور', 'Password')} aria-expanded={passwordPanel}><LockKeyhole size={18}/><span className="kx-btn-text">{t('كلمة المرور', 'Password')}</span></button>
-        <a className="kx-btn" href="/logout" aria-label={t('خروج', 'Sign out')}><LogOut size={18}/><span className="kx-btn-text">{t('خروج', 'Sign out')}</span></a>
+        <ActionMenu label={t('المزيد', 'More')} className="parent-menu" actions={[
+          {label: language === 'en' ? 'العربية' : 'English', icon: <Languages size={18}/>, onSelect: toggleLanguage},
+          {label: t('تحديث', 'Refresh'), icon: <RefreshCw size={18}/>, disabled: loading, onSelect: () => { void load(); }},
+          {label: t('كلمة المرور', 'Password'), icon: <LockKeyhole size={18}/>, onSelect: () => setPasswordPanel(x => !x)},
+          {label: tourHelpLabel(language), icon: <CircleHelp size={18}/>, onSelect: tour.start, separatorBefore: true},
+          {label: t('خروج', 'Sign out'), icon: <LogOut size={18}/>, tone: 'red', href: '/logout', separatorBefore: true},
+        ]}/>
       </div>
     </header>
 
-    <main className="kx-page">
-      <PageHead icon={<Users size={26}/>} tone="green" title={t('متابعة حالة أبنائك', "Your children's school records")} description={t('اطلع على الحضور والغياب والتأخر والحالات المدرسية المسجلة. السجلات المدرسية للعرض فقط، ويمكنك إدارة مصروف الأبناء عبر فسحتي.', 'View attendance, absences, lateness and student cases. School records are read-only; manage spending through Fushati.')}/>
+    <main className="kx-page parent-page">
+      <PageHead icon={<Users size={26}/>} tone="green" title={t('متابعة أبنائك', 'Your children')} description={t('الحضور والحالات للعرض فقط. المصروف من المقصف.', 'Attendance and cases are read-only. Spending is in the cafeteria tab.')}/>
       {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
       <TopupReturn language={language} onPaid={() => window.dispatchEvent(new Event(WALLET_CHANGED))}/>
@@ -138,23 +141,27 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
         : !result?.students.length
           ? <Card tone="slate" icon={<ShieldCheck size={18}/>} title={t('لا توجد بيانات متاحة لهذا الحساب', 'No student records available for this account')}><Empty icon={<Users size={24}/>}>{t('راجع وكيل شؤون الطلاب لتفعيل أبناء حسابك.', 'Contact the Student Affairs Agent to link your children.')}</Empty></Card>
           : <>
-            <div className="kx-grid">
-              <h2 className="parent-section-label">{t(`أبنائي (${result.students.length})`, `My children (${result.students.length})`)}</h2>
-              <div className="parent-children" data-tour="children">
-                {result.students.map((s, index) => {
-                  const latest = [...s.attendance].sort((a, b) => b.date.localeCompare(a.date))[0];
-                  const tone = AVATAR_TONES[index % AVATAR_TONES.length];
-                  return <button key={s.key} type="button" className="parent-child" data-tone={tone} aria-pressed={selected === s.key} onClick={() => setSelected(s.key)}>
-                    <span className="parent-child-avatar" aria-hidden="true">{s.name.trim().charAt(0)}</span>
-                    <span className="parent-child-body"><strong>{s.name}</strong><small><Building2 size={13} style={{verticalAlign: '-2px'}}/> {s.schoolName}</small><small>{s.grade} / {s.classroom}</small>
-                      {latest && <span className="parent-child-meta"><Badge tone={ATTENDANCE_TONE[latest.status] || 'slate'} icon={attendanceIcon(latest.status)}>{attendanceLabel[latest.status] || latest.status}</Badge></span>}</span>
-                  </button>;
-                })}
-              </div>
-            </div>
+            {result.students.length > 1 && <div className="parent-switcher" data-tour="children" role="group" aria-label={t(`أبنائي (${result.students.length})`, `My children (${result.students.length})`)}>
+              {result.students.map((s, index) => {
+                const latest = [...s.attendance].sort((a, b) => b.date.localeCompare(a.date))[0];
+                return <button key={s.key} type="button" className="parent-pill" data-tone={AVATAR_TONES[index % AVATAR_TONES.length]} aria-pressed={selected === s.key} title={`${s.name} — ${s.schoolName}`} onClick={() => setSelected(s.key)}>
+                  <span className="parent-pill-avatar" aria-hidden="true">{s.name.trim().charAt(0)}</span>
+                  <span className="parent-pill-name">{s.name.trim().split(/\s+/)[0]}</span>
+                  {latest && <span className="parent-pill-state" data-tone={ATTENDANCE_TONE[latest.status] || 'slate'} role="img" aria-label={attendanceLabel[latest.status] || latest.status}>{attendanceIcon(latest.status)}</span>}
+                </button>;
+              })}
+            </div>}
 
             {child && <>
-              <div className="parent-child-head"><Chip icon={<GraduationCap size={26}/>} tone="green" size="large"/><div><h2>{child.name}</h2><p>{child.schoolName} — {child.grade} / {child.classroom}</p></div><button type="button" className="kx-btn is-solid parent-leave-button" data-tone="amber" data-tour="leave-button" onClick={() => setSection('leave')}><DoorOpen size={18}/>{t('طلب استئذان', 'Request leave')}</button></div>
+              <section className="parent-hero" data-tone="green" data-tour={result.students.length > 1 ? undefined : 'children'}>
+                <span className="parent-hero-avatar" aria-hidden="true">{child.name.trim().charAt(0)}</span>
+                <div className="parent-hero-text">
+                  <h2>{child.name}</h2>
+                  <p><Building2 size={14}/> {child.schoolName} • {child.grade} / {child.classroom}</p>
+                  {sortedAttendance[0] && <p className="parent-hero-state"><span>{t('آخر تسجيل', 'Last record')}</span><Badge tone={ATTENDANCE_TONE[sortedAttendance[0].status] || 'slate'} icon={attendanceIcon(sortedAttendance[0].status)}>{attendanceLabel[sortedAttendance[0].status] || sortedAttendance[0].status}</Badge></p>}
+                </div>
+                <button type="button" className="kx-btn is-solid parent-leave-button" data-tone="amber" data-tour="leave-button" onClick={() => setSection('leave')}><DoorOpen size={18}/>{t('طلب استئذان', 'Request leave')}</button>
+              </section>
               <Tabs idPrefix="portal" label={t('أقسام بيانات الابن', "Sections of the child's information")} value={section} onChange={id => setSection(id as Section)} rtl={rtl} tourId="sections" items={[
                 {id: 'overview', label: t('نظرة عامة', 'Overview'), icon: <LayoutGrid size={18}/>, tone: 'green'},
                 {id: 'attendance', label: t('الحضور والغياب', 'Attendance'), icon: <CalendarDays size={18}/>, tone: 'teal'},
@@ -174,10 +181,10 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
                   <button type="button" className="kx-btn is-small" data-tone="amber" onClick={() => setSection('cases')}>{t('عرض الحالات', 'View cases')}</button>
                 </Notice>}
                 <div className="kx-grid cols-2">
-                  <Card tone="green" icon={<CalendarCheck2 size={18}/>} title={t('توزيع أيام الدراسة', 'School days breakdown')} description={t('الحضور والتأخر والغياب المسجّل.', 'Recorded present, late and absent days.')}>
+                  <Card tone="green" icon={<CalendarCheck2 size={18}/>} title={t('توزيع أيام الدراسة', 'School days breakdown')}>
                     <Meter label={t('توزيع الحضور', 'Attendance breakdown')} segments={[{tone: 'green', value: counts.present || 0, label: t('حاضر', 'Present')}, {tone: 'amber', value: counts.late || 0, label: t('متأخر', 'Late')}, {tone: 'red', value: counts.absent || 0, label: t('غائب', 'Absent')}]}/>
                   </Card>
-                  <Card tone="teal" icon={<CalendarDays size={18}/>} title={t('آخر السجلات', 'Latest records')} description={t('آخر خمسة أيام مسجّلة.', 'The five most recent days.')} actions={<button type="button" className="kx-btn is-small" data-tone="teal" onClick={() => setSection('attendance')}>{t('الكل', 'All')}</button>}>
+                  <Card tone="teal" icon={<CalendarDays size={18}/>} title={t('آخر 5 أيام', 'Last 5 days')} actions={<button type="button" className="kx-btn is-small" data-tone="teal" onClick={() => setSection('attendance')}>{t('الكل', 'All')}</button>}>
                     {sortedAttendance.length
                       ? <ul className="kx-list">{sortedAttendance.slice(0, 5).map(a => <li key={a.id}><span dir="ltr">{a.date}</span><Badge tone={ATTENDANCE_TONE[a.status] || 'slate'} icon={attendanceIcon(a.status)}>{attendanceLabel[a.status] || a.status}</Badge></li>)}</ul>
                       : <Empty icon={<CalendarDays size={24}/>}>{t('لا توجد سجلات حضور بعد', 'No attendance records yet')}</Empty>}
@@ -186,7 +193,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
               </TabPanel>
 
               <TabPanel idPrefix="portal" id="attendance" active={section === 'attendance'}>
-                <Card tourId="attendance-list" tone="teal" icon={<CalendarDays size={18}/>} title={t('سجل الحضور والغياب', 'Attendance history')} description={t('السجل للعرض فقط. للاستفسار تواصل مع المدرسة.', 'Read-only. Contact the school with any question.')}>
+                <Card tourId="attendance-list" tone="teal" icon={<CalendarDays size={18}/>} title={t('سجل الحضور والغياب', 'Attendance history')}>
                   {sortedAttendance.length
                     ? <div className="kx-table-wrap"><table className="kx-table"><thead><tr><th>{t('التاريخ', 'Date')}</th><th>{t('الحالة', 'Status')}</th></tr></thead><tbody>{sortedAttendance.map(a => <tr key={a.id}><td dir="ltr">{a.date}</td><td><Badge tone={ATTENDANCE_TONE[a.status] || 'slate'} icon={attendanceIcon(a.status)}>{attendanceLabel[a.status] || a.status}</Badge></td></tr>)}</tbody></table></div>
                     : <Empty icon={<CalendarDays size={24}/>}>{t('لا توجد سجلات حضور بعد', 'No attendance records yet')}</Empty>}
@@ -194,7 +201,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
               </TabPanel>
 
               <TabPanel idPrefix="portal" id="cases" active={section === 'cases'}>
-                <Card tourId="cases-list" tone="blue" icon={<ShieldCheck size={18}/>} title={t('الحالات والمتابعة', 'Student cases and follow-ups')} description={t('الحالات المسجلة على الطالب وحالة متابعتها.', 'Cases recorded for the student and where their follow-up stands.')}>
+                <Card tourId="cases-list" tone="blue" icon={<ShieldCheck size={18}/>} title={t('الحالات والمتابعة', 'Student cases and follow-ups')}>
                   {sortedCases.length
                     ? <div className="kx-table-wrap"><table className="kx-table"><thead><tr><th>{t('التاريخ', 'Date')}</th><th>{t('الحالة', 'Case')}</th><th>{t('المتابعة', 'Follow-up')}</th></tr></thead><tbody>{sortedCases.map(c => <tr key={c.id}>
                       <td>{new Date(c.date).toLocaleDateString(locale)}</td>

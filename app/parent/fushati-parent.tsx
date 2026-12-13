@@ -193,7 +193,7 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
           <TabPanel idPrefix="fsp" id="topup" active={view === 'topup'}>
             {online && <OnlineTopup language={language} cafeteriaId={record.cafeteria.id} studentId={studentId} config={online} disabled={!record.cafeteria.active} />}
             <div className="kx-grid cols-2">
-              <Card tourId="fsp-topup" tone="blue" icon={<Landmark size={18}/>} title={t('1. حوّل المبلغ إلى حساب المقصف', '1. Transfer to the cafeteria account')} description={t('حوّل من تطبيق بنكك ثم ارفع الإيصال في الخطوة التالية.', 'Transfer from your banking app, then upload the receipt in the next step.')}>
+              <Card tourId="fsp-topup" tone="blue" icon={<Landmark size={18}/>} title={t('1. حوّل المبلغ إلى حساب المقصف', '1. Transfer to the cafeteria account')}>
                 <dl className="fsp-bank">
                   <div><dt>{t('البنك', 'Bank')}</dt><dd>{record.cafeteria.bank_name || notSet}</dd></div>
                   <div><dt>{t('المستفيد', 'Beneficiary')}</dt><dd>{record.cafeteria.beneficiary || notSet}</dd></div>
@@ -210,13 +210,13 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
 
           <TabPanel idPrefix="fsp" id="statement" active={view === 'statement'}>
             <div className="kx-grid cols-2" data-tour="fsp-statement">
-              <Card tone="slate" icon={<RefreshCcw size={18}/>} title={t('السجل المالي', 'Financial history')} description={t('عمليات الشراء والشحن على حساب الطالب.', 'Purchases and top-ups on the student account.')}>
+              <Card tone="slate" icon={<RefreshCcw size={18}/>} title={t('السجل المالي', 'Financial history')}>
                 {history.ledger.length ? <ul className="kx-list">{history.ledger.map((entry, i) => <li key={i}>
                   <span className="fsp-row"><Chip tone={entry.amount_minor > 0 ? 'green' : 'amber'} size="small" icon={entry.amount_minor > 0 ? <Plus size={16}/> : <ShoppingBasket size={16}/>}/><span>{entry.description}<small className="fsp-sub">{new Date(entry.created_at).toLocaleString(locale)}</small></span></span>
                   <strong className="fsp-amount" data-sign={entry.amount_minor > 0 ? 'plus' : 'minus'} dir="ltr">{entry.amount_minor > 0 ? '+' : entry.amount_minor < 0 ? '−' : ''}{money(Math.abs(entry.amount_minor), language)}</strong>
                 </li>)}</ul> : <Empty icon={<RefreshCcw size={24}/>}>{t('لا توجد عمليات شحن أو شراء بعد.', 'No transactions recorded yet.')}</Empty>}
               </Card>
-              <Card tone="blue" icon={<Receipt size={18}/>} title={t('الحوالات', 'Transfers')} description={t('حالة كل إيصال رفعته.', 'The state of every receipt you uploaded.')}>
+              <Card tone="blue" icon={<Receipt size={18}/>} title={t('الحوالات', 'Transfers')}>
                 {history.transfers.length ? <ul className="kx-list">{history.transfers.map(row => <li key={row.id}>
                   <span><Badge tone={TRANSFER_TONE[row.status] || 'slate'} icon={row.status === 'approved' ? <Check size={13}/> : row.status === 'rejected' ? <X size={13}/> : <Clock size={13}/>}>{transferLabel[row.status] || row.status}</Badge>
                     <small className="fsp-sub">{t('رقم المرجع:', 'Reference:')} {row.bank_reference}{row.review_note ? ' · ' + row.review_note : ''}</small></span>
@@ -227,7 +227,7 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
           </TabPanel>
 
           <TabPanel idPrefix="fsp" id="rules" active={view === 'rules'}>
-            <Card tourId="fsp-rules" tone="violet" icon={<Settings size={18}/>} title={t('إدارة مصروف الطالب', 'Manage student allowance')} description={t('حدود الصرف والمنتجات المسموحة.', 'Spending limits and allowed products.')}>
+            <Card tourId="fsp-rules" tone="violet" icon={<Settings size={18}/>} title={t('إدارة مصروف الطالب', 'Manage student allowance')}>
               <form className="kx-grid" onSubmit={e => { e.preventDefault(); post('settings', {cafeteriaId, studentId, dailyLimit: daily, monthlyLimit: monthly, allowedItemIds: allowed, active}); }}>
                 <div className="kx-form-grid">
                   <label className="kx-field">{t('الحد اليومي (ر.س)', 'Daily limit (SAR)')}<input className="kx-input" inputMode="decimal" value={daily} onChange={e => setDaily(e.target.value)}/></label>
@@ -245,7 +245,7 @@ export default function FushatiParent({schoolId, studentId, language = 'ar', stu
           </TabPanel>
 
           <TabPanel idPrefix="fsp" id="card" active={view === 'card'}>
-            <Card tourId="fsp-card" tone="teal" icon={<ScanLine size={18}/>} title={t('رمز الطالب للمقصف', 'Student cafeteria card')} description={t('رمز QR دائم يمكن طباعته كالبطاقة المدرسية.', 'A permanent QR code that can be printed as a school card.')}>
+            <Card tourId="fsp-card" tone="teal" icon={<ScanLine size={18}/>} title={t('رمز الطالب للمقصف', 'Student cafeteria card')}>
               <p className="fsp-help">{t('إذا فُقدت البطاقة، ألغها وأصدر أخرى، فتتوقف البطاقة القديمة عن العمل فوراً.', 'If the card is lost, cancel it and issue a new one; the old card stops working immediately.')}</p>
               <div className="kx-btn-row">
                 <button type="button" className="kx-btn is-solid" data-tone="teal" onClick={generateQr} disabled={busy || !record.cafeteria.active}><ScanLine size={18}/>{t('عرض البطاقة الدائمة', 'Show permanent card')}</button>
