@@ -17,8 +17,8 @@ if(hashParts.length!==4||hashParts[0]!=='pbkdf2-sha256'||!/^\d+$/.test(hashParts
   console.error('Invalid KHOTWA_ADMIN_PASSWORD_HASH: expected PBKDF2 record with literal dollar-sign separators. Check Coolify literal variable / Docker Compose interpolation.');
   process.exit(1);
 }
-const runtimeEnv={...process.env, KHOTWA_SMTP_RELAY_TOKEN:randomBytes(32).toString('hex'), KHOTWA_SMTP_RELAY_URL:'http://127.0.0.1:3765/internal/mail'};
-const vars=[...required,'KHOTWA_SMTP_RELAY_TOKEN','KHOTWA_SMTP_RELAY_URL','KHOTWA_PUBLIC_ORIGINS','KHOTWA_APP_URL','KHOTWA_FROM_EMAIL','KHOTWA_SMTP_HOST','KHOTWA_SMTP_PORT','KHOTWA_SMTP_USER','KHOTWA_SMTP_PASSWORD','RESEND_API_KEY','RESEND_WEBHOOK_SECRET','VISITOR_PORTAL_URL','VISITOR_ADMIN_KEY','MOYASAR_SECRET_KEY','PARENT_SERVICE_KEY','BACKUP_EXPORT_KEY','BACKUP_EXPORT_EXPIRES_AT','CARE_IMPORT_KEY'];
+const runtimeEnv={...process.env, KHOTWA_SMTP_RELAY_TOKEN:randomBytes(32).toString('hex'), KHOTWA_SMTP_RELAY_URL:'http://127.0.0.1:3765/internal/mail', KHOTWA_PUSH_RELAY_URL:'http://127.0.0.1:3765/internal/push'};
+const vars=[...required,'KHOTWA_SMTP_RELAY_TOKEN','KHOTWA_SMTP_RELAY_URL','KHOTWA_PUSH_RELAY_URL','KHOTWA_PUBLIC_ORIGINS','KHOTWA_APP_URL','KHOTWA_FROM_EMAIL','KHOTWA_SMTP_HOST','KHOTWA_SMTP_PORT','KHOTWA_SMTP_USER','KHOTWA_SMTP_PASSWORD','RESEND_API_KEY','RESEND_WEBHOOK_SECRET','VISITOR_PORTAL_URL','VISITOR_ADMIN_KEY','MOYASAR_SECRET_KEY','PARENT_SERVICE_KEY','BACKUP_EXPORT_KEY','BACKUP_EXPORT_EXPIRES_AT','CARE_IMPORT_KEY'];
 const file='dist/server/.dev.vars';
 try {mkdirSync('dist/server',{recursive:true});} catch(error){console.error('[khotwa-startup] Cannot create Wrangler runtime directory:',error?.code||'error');process.exit(1);}
 // Wrangler reads vars for the Worker from the same directory as its config.

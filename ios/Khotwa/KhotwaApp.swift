@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct KhotwaApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var language: LanguageStore
     @StateObject private var session: SessionStore
 
@@ -22,7 +23,10 @@ struct KhotwaApp: App {
                     .environmentObject(session)
                     .environment(\.layoutDirection, language.language.layoutDirection)
                     .environment(\.locale, language.language.locale)
-                    .task { await session.restore() }
+                    .task {
+                        await session.enablePush()
+                        await session.restore()
+                    }
             }
         }
     }

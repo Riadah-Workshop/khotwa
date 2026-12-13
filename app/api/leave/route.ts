@@ -14,6 +14,7 @@ import {parentKey} from '../../../lib/notifications';
 import {LEAVE_LIMITS, LEAVE_PROBLEMS, cleanLeaveText, decisionNotice, isLeaveDecision, isLeaveStatus, staffLeaveView} from '../../../lib/leave-requests';
 import type {LeaveRow} from '../../../lib/leave-requests';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
+import {leavePush, sendPush} from '../../../lib/push';
 
 export const dynamic = 'force-dynamic';
 const refuse = problemResponder(json, LEAVE_PROBLEMS);
@@ -95,6 +96,8 @@ export async function POST(request: Request) {
         ).bind(notificationId, notice.title, notice.body, access.schoolId, school?.name ?? '', row.student_id, row.student_name, user.userId, access.role, name, now),
         env.DB!.prepare('INSERT INTO khotwa_notification_recipients(notification_id, recipient, created_at) VALUES(?, ?, ?)').bind(notificationId, parentKey(row.parent_phone), now),
       ]);
+      // The parent's phone is told the answer is in (lib/push.ts); the answer and the notice are saved whether or not the push goes out.
+      await sendPush(env, [row.parent_phone], leavePush(notificationId));
     } catch (error) {
       notified = false;
       console.error('khotwa_leave_notice_failed', error instanceof Error ? error.name : 'unknown');

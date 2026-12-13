@@ -7,6 +7,7 @@ import http from 'node:http';
 import tls from 'node:tls';
 import {randomUUID, timingSafeEqual} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {apnsConfigFrom,createApnsSender,KINDS} from './apns-sender.mjs';
 
 const BIND = '127.0.0.1';
 const DEFAULT_PORT = 3765;
@@ -124,13 +125,43 @@ function tokenEquals(a,b){
   const aa=Buffer.from(a),bb=Buffer.from(b);
   return aa.length===bb.length&&timingSafeEqual(aa,bb);
 }
-export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,deliver=sendViaNodeTls}={}){
+// Push notifications: the sender is made the first time one is asked for, from the Apple settings in the environment (scripts/apns-sender.mjs).
+// When those settings are missing the answer is {configured:false} and nothing is sent.
+let defaultPush;
+function defaultPushSender(){
+  if(defaultPush===undefined){const config=apnsConfigFrom(process.env);defaultPush=config?createApnsSender({config}):null;}
+  return defaultPush;
+}
+const PUSH_TOKEN=/^[0-9a-f]{64,200}$/;
+const validPush=body=>{
+  if(!body||typeof body!=='object'||!Array.isArray(body.devices)||body.devices.length<1||body.devices.length>400)return false;
+  if(!body.devices.every(d=>d&&typeof d.token==='string'&&PUSH_TOKEN.test(d.token)&&(d.environment==='production'||d.environment==='sandbox')))return false;
+  const m=body.message;
+  return Boolean(m)&&typeof m==='object'&&typeof m.title==='string'&&m.title.length>0&&m.title.length<=200&&typeof m.body==='string'&&m.body.length>0&&m.body.length<=400&&KINDS.has(m.kind)&&typeof m.notificationId==='string'&&m.notificationId.length<=80;
+};
+export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,deliver=sendViaNodeTls,push=null}={}){
   if(!token||token.length<32)throw new Error('Missing internal relay authorization token');
   return http.createServer(async(req,res)=>{
     const reply=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
     if(req.url==='/internal/health'&&req.method==='GET')return reply(200,{ok:true});
-    if(req.url!=='/internal/mail'||req.method!=='POST')return reply(404,{code:'NOT_FOUND'});
+    if((req.url!=='/internal/mail'&&req.url!=='/internal/push')||req.method!=='POST')return reply(404,{code:'NOT_FOUND'});
     if(!tokenEquals(req.headers['x-khotwa-relay-token'],token))return reply(401,{code:'UNAUTHORIZED'});
+    if(req.url==='/internal/push'){
+      let size=0;const chunks=[];
+      try {
+        for await(const chunk of req){size+=chunk.length;if(size>MAX_REQUEST)return reply(413,{code:'PAYLOAD_TOO_LARGE'});chunks.push(chunk);}
+        const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if(!validPush(body))return reply(400,{code:'INVALID_PUSH'});
+        const sender=push||defaultPushSender();
+        if(!sender)return reply(200,{configured:false,results:[]});
+        const results=await sender.send(body.devices.map(d=>({token:d.token,environment:d.environment})),{title:body.message.title,body:body.message.body,kind:body.message.kind,notificationId:body.message.notificationId});
+        return reply(200,{configured:true,results});
+      }catch{
+        // Nothing about the devices or the message is logged: a token is an address, and the message belongs to a family.
+        console.error('khotwa_local_push_relay_failed');
+        return reply(502,{code:'PUSH_FAILED'});
+      }
+    }
     let size=0;const chunks=[];
     try {
       for await(const chunk of req){size+=chunk.length;if(size>MAX_REQUEST)return reply(413,{code:'PAYLOAD_TOO_LARGE'});chunks.push(chunk);}

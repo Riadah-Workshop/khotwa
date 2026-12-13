@@ -59,6 +59,7 @@ POLICY['/api/account/profile'] = ['deputy', 'deputyDefault'];
 POLICY['/api/manager/overview'] = ['admin', 'adminInSchool', 'manager']; // managers: GET only (checked below)
 POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
+POLICY['/api/parent/push'] = ['parent']; // a parent's phone registers for push notifications (checked in test-push-routes.mjs)
 POLICY['/api/parent/leave'] = ['parent']; // a parent's leave requests (checked in test-leave-requests.mjs)
 POLICY['/api/leave'] = STAFF; // the school's leave requests: the Student Affairs Agent and the administrator (checked in test-leave-requests.mjs)
 POLICY['/api/attendance-report'] = STAFF; // attendance and absence reports, and the school calendar: the Student Affairs Agent and the administrator (checked in test-attendance-reports.mjs)

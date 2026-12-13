@@ -11,7 +11,7 @@
 import {env} from 'cloudflare:workers';
 import {z} from 'zod';
 import {getChatGPTUser, getKhotwaAccess} from '../../chatgpt-auth';
-import {getTenantDb} from '../../../lib/school-tenancy';
+import {getSchoolContext, getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {roundId} from '../../../lib/attendance';
 import {roundStatements} from '../../../lib/attendance-round-write';
@@ -20,6 +20,7 @@ import {sortStudents} from '../../../lib/student-import';
 import {CUTOFF_TEXT, OFFICER_LIMITS, OFFICER_PROBLEMS, changeStatus, countStatuses, editWindow, isOfficerStatus, officerStatus, settleClass} from '../../../lib/absence-officer';
 import type {OfficerClass, OfficerStudent} from '../../../lib/absence-officer';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
+import {pushAbsences} from '../../../lib/push';
 
 export const dynamic = 'force-dynamic';
 const refuse = problemResponder(json, OFFICER_PROBLEMS);
@@ -119,6 +120,8 @@ async function writeClass(day: string, grade: string, classroom: string, actor: 
     });
     const result = await (db).batch(batch);
     if (result[0].meta.changes !== 1) return refuse('busy', 409);
+    // Parents of children the officer just marked absent are told on their phones (lib/push.ts; today only, once per child). The class is saved; a push that fails changes nothing.
+    await pushAbsences(env, db, {schoolId: getSchoolContext().schoolId, day, today: day, studentIds: after.filter((student) => student.status === 'absent' && before.get(student.id)?.status !== 'absent').map((student) => student.id)});
     return json({ok: true, revision: (round?.revision ?? 0) + 1, students: after, counts: countStatuses(after)});
   }
   return refuse('busy', 409);

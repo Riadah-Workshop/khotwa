@@ -197,6 +197,8 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['fushati_online_payments'],
   ['khotwa_reset_limits'],
   ['khotwa_change_log'],
+  ['khotwa_push_devices'],
+  ['khotwa_push_sent'],
 ];
 
 export async function schemaMissing(db: D1Database): Promise<string[]> {

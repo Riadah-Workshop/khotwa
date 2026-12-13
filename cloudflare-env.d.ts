@@ -15,6 +15,9 @@ declare namespace Cloudflare {
     KHOTWA_SMTP_PORT?: string;
     KHOTWA_SMTP_USER?: string;
     KHOTWA_SMTP_PASSWORD?: string;
+    KHOTWA_SMTP_RELAY_URL?: string;
+    KHOTWA_SMTP_RELAY_TOKEN?: string;
+    KHOTWA_PUSH_RELAY_URL?: string;
     RESEND_WEBHOOK_SECRET?: string;
   }
 }

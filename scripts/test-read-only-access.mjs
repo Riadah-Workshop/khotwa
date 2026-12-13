@@ -69,6 +69,7 @@ const OWN_PROTECTION={
  'fushati/route.ts':'cafeteria roles are checked per operation inside the route',
  'parent/password/route.ts':'parent changes the own password only',
  'parent/leave/route.ts':'a parent asks for her own children and takes back her own requests only; the gateway keeps every other role out of /api/parent/',
+ 'parent/push/route.ts':'a parent registers and removes her own phone for notifications only; the gateway keeps every other role out of /api/parent/',
  'absence-officer/route.ts':'the one write the absence officer has: the route serves the absence officer only (checked inside), only today and only until 10:00 Riyadh time, and only the three attendance statuses; the gateway keeps every other role out and the officer in',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',
  'visit/route.ts':'public visitor form, no session: only a school\'s secret link opens it, and it only ever adds one waiting request (rate-limited per visitor address and per school, browser origin checked); it reads no school records (scripts/test-visitor-portal.mjs)',
