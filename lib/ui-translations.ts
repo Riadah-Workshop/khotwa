@@ -2014,7 +2014,6 @@ Object.assign(UI_EN,{
 Object.assign(UI_EN,{
  'القبول والنقل':'Admissions and transfers',
  'طلبات الاستئذان':'Leave requests',
- 'توافق الأجهزة':'Device compatibility',
  'أوراق عدم التفاعل':'Platform papers',
  'الشواهد':'Evidence',
  'تأخر الحصص':'Class lateness',
@@ -2144,4 +2143,16 @@ Object.assign(UI_EN,{
  'محدد':'selected',
  'معاينة الملصقات':'Sticker preview',
  'من الجوال: اضغط «ملف PDF» لفتح الملف في صفحة مستقلة، ثم اختر المشاركة لحفظه أو طباعته. لطباعة الملصقات اختر ملف PDF وورق A4 طولي، والحجم الفعلي ١٠٠٪ دون «ملاءمة للصفحة». لطباعة المتصفح اختر أيضًا هوامش «بلا» وأوقف رؤوس الصفحات وتذييلاتها. جرّب ورقة عادية أولًا وطابقها فوق ورقة الملصقات أمام الضوء.':'On a phone: tap “PDF file” to open it on its own page, then use Share to save or print it. For stickers choose the PDF, A4 portrait and actual size 100% (no “fit to page”). When printing from the browser also choose margins “None” and turn off headers and footers. Try plain paper first and hold it over the sticker sheet against the light.',
+});
+// Report centre: the grouped chooser and the case report's period buttons.
+Object.assign(UI_EN,{
+ 'الحالات':'Cases',
+ 'الحضور':'Attendance',
+ 'الغياب':'Absence',
+ 'الصحية والأسرية':'Health & family',
+ 'اختر التقرير ثم الفترة، وبعدها اعرضه أو اطبعه.':'Pick the report, then the period, then view or print it.',
+ 'كل طالب لديه غياب يوم واحد فأكثر':'Every student with one or more days of absence',
+ 'كل استئذانات الطلاب منذ بداية البرنامج':'All student early leaves since the programme began',
+ 'مسح التصفية':'Clear filters',
+ 'تقرير الاستئذان المنفذ':'Completed early-leave report',
 });

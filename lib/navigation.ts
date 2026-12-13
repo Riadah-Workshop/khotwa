@@ -6,7 +6,7 @@ export const WORKSPACE_GROUPS = [
  {id:'cases',label:'الحالات والمتابعة',description:'تسجيل الحالات ومتابعتها',defaultPage:'case',pages:['case','platform-papers','incidents','batch-cases','today','follow','repeated']},
  {id:'communication',label:'التواصل والزوار',description:'الرسائل والزوار وحسابات الأولياء',defaultPage:'messages',pages:['messages','group-message','notifications','leave-requests','visitors','parents']},
  {id:'activities',label:'الرحلات والأنشطة',description:'موافقات الأولياء بأسماء الطلاب',defaultPage:'activities',pages:['activities']},
- {id:'reports',label:'التقارير',description:'التقارير والحصاد والتكريم',defaultPage:'reports',pages:['compatibility','reports','harvest','honor','improvement','evidence']},
+ {id:'reports',label:'التقارير',description:'التقارير والحصاد والتكريم',defaultPage:'reports',pages:['reports','harvest','honor','improvement','evidence']},
 ] as const;
 export function workspaceGroup(page:string,studentProfile=false){
  if(page==='trip-consents')page='activities';
