@@ -802,4 +802,21 @@ else {
   ok(read('ios/Khotwa/Features/Staff/StaffHome.swift').includes('store.attendanceTotal(student.id, "absent", rows: rows)'), 'the student\'s totals come from the server\'s counts');
 }
 
+// Sign-in screen and Face ID: two fields and nothing about the accounts; the details are saved only behind Face ID, on this phone.
+{
+  const signIn = read('ios/Khotwa/Features/Gateway/SignInView.swift');
+  const vault = read('ios/Khotwa/Core/LoginVault.swift');
+  const session = read('ios/Khotwa/Core/SessionStore.swift');
+  ok(signIn.includes('"البريد الإلكتروني أو رقم الجوال أو الإقامة", "Email, mobile number or Iqama"'), 'the sign-in box says email, mobile number or Iqama');
+  for (const gone of ['يفتح التطبيق الصفحة المناسبة', 'The app opens the right home', 'منصة المدرسة: شؤون الطلاب', 'The school platform: students']) ok(!signIn.includes(gone), 'the sign-in screen no longer explains the accounts: ' + gone);
+  ok((signIn.match(/TextField\(|SecureField\(/g) || []).length === 3, 'the sign-in form has the identifier and the password only (the password box has a plain and a hidden form)');
+  ok(read('ios/project.yml').includes('NSFaceIDUsageDescription'), 'the Face ID permission text is declared');
+  ok(vault.includes('.biometryCurrentSet') && vault.includes('kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly'), 'the saved details open only with the current face, only on this phone');
+  ok(!vault.includes('kSecAttrSynchronizable') && !vault.includes('UserDefaults'), 'the saved details never go to iCloud or to the plain preferences');
+  ok(/signInWithBiometrics\(automatic: true\)/.test(signIn), 'the sign-in screen opens the Face ID check by itself');
+  ok(/if account\.kind == \.mainAdmin \{ discardPendingLogin\(\) \} else \{ commitPendingLogin\(\) \}/.test(session), 'the system administrator\'s details are never saved');
+  ok(/skipAutomaticBiometrics = true/.test(session) && /skipAutomaticBiometrics = false/.test(session), 'signing out on purpose does not sign back in; an ended session does');
+  ok(read('ios/Khotwa/KhotwaApp.swift').includes('session.enableSavedLogin()'), 'the app turns the saved sign-in on');
+}
+
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

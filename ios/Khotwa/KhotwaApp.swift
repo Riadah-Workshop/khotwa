@@ -25,6 +25,7 @@ struct KhotwaApp: App {
                     .environment(\.locale, language.language.locale)
                     .task {
                         await session.enablePush()
+                        await session.enableSavedLogin()
                         await session.restore()
                     }
             }

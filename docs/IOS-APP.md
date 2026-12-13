@@ -46,6 +46,23 @@ Safety rules (tested in `scripts/test-app-session.mjs`):
 * Writes (leave requests, marks) send `Origin: https://<site>` like a browser, because the routes check where a write comes from.
 * Sign-ins and sign-in failures never reach the change log (they leave the gateway before it).
 
+### The sign-in screen and Face ID
+
+The screen asks for two things only: **email, mobile number or Iqama**, and the **password**. It does not describe the accounts or say which page opens
+(the server decides, as on the website). On an iPhone with Face ID (or Touch ID) set up there is one more line, a switch **«Save sign-in with Face ID»**
+(on by default).
+
+* **Saving.** After the account is really open (after choosing one, if the details open several), the typed email/mobile/Iqama and password are kept in the
+  iPhone **Keychain** (`ios/Khotwa/Core/LoginVault.swift`): protected by the *current* face or fingerprint (`biometryCurrentSet`), only while a passcode is set,
+  **only on this phone** (`ThisDeviceOnly`: never in iCloud or a backup), never in the plain preferences. If the faces on the phone change, the item stops
+  opening and the person types the password again. Switching the line off at the next sign-in, or **«Use another account»**, forgets the saved details.
+  The system administrator's details are never saved (the app does not open that account).
+* **Using.** When the sign-in screen appears because the session ended or the app was opened again, Face ID is asked for once by itself; a **«Sign in with Face ID»**
+  button is also on the screen. Signing out on purpose, or going back from the account list, does **not** open Face ID by itself (it would sign the person straight back in).
+* **Safety nets.** If the saved password no longer works (it was changed) the saved copy is dropped and the person is told to type the password. Cancelling the Face ID
+  sheet signs nothing in and shows no error.
+* The app declares why it uses Face ID (`NSFaceIDUsageDescription`, Arabic and English, in `project.yml`). `ios/KhotwaTests/SavedLoginTests.swift` runs the rules with an in-memory vault.
+
 The routes the app reads and writes are the website's own, unchanged: `GET /api/parent/status`, `GET|POST /api/parent/leave`,
 `GET|POST /api/fushati` (a parent's wallet: `bootstrap`, `menu`, `history`, `qr`, `set-daily-limit`, `settings`, `rotate-card`; cafeteria staff: `bootstrap`, `lookup`, `balances`, `export`, `purchase`, `create-menu`, `edit-menu`, `delete-menu`, `stock-adjust`, `review-transfer`, `change-password`), `GET|POST /api/fushati/receipts` (the transfer picture), `GET|POST /api/fushati/topup` (paying the wallet online: the provider's page opens in a sheet, [ONLINE-TOPUP.md](ONLINE-TOPUP.md)), `GET|POST /api/inbox`, `POST /api/parent/password`,
 `GET /api/manager/overview?from&to`, `GET|POST /api/absence-officer`, `GET /api/data` (Student Affairs). `scripts/test-ios-app.mjs` checks that every address the
@@ -69,7 +86,7 @@ Swift code calls exists, that every field it decodes is one the server sends, th
 ios/project.yml                  XcodeGen spec: targets, iOS 16, version, the website host (KHOTWA_HOST)
 ios/Khotwa/                      the app (PrivacyInfo.xcprivacy: the privacy declaration Apple requires)
   KhotwaApp.swift                entry point
-  Core/                          AppConfig, APIClient (cookies, Origin, errors), SessionStore (the gateway state), Models, Theme, Language, DateText
+  Core/                          AppConfig, APIClient (cookies, Origin, errors), SessionStore (the gateway state), LoginVault (Face ID), Models, Theme, Language, DateText
   Features/Gateway/              sign-in, account list, "administrator is on the website", RoleRouter
   Features/Parent|Manager|Absence|Staff/   the role homes (a store for the data, the screens)
   Features/Common/               account screen, shared styles, RemoteStore (one place that turns failures into messages)

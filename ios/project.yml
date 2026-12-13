@@ -53,6 +53,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: "تستخدم خطوة الكاميرا لمسح بطاقة الطالب وباركود المنتج في المقصف. Khotwa uses the camera to scan the student's card and product barcodes at the cafeteria."
+        NSFaceIDUsageDescription: "تستخدم خطوة بصمة الوجه لفتح حسابك المحفوظ بسرعة وأمان. Khotwa uses Face ID to open your saved account quickly and safely."
         KhotwaHost: $(KHOTWA_HOST)
   KhotwaTests:
     type: bundle.unit-test
