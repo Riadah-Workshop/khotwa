@@ -17,21 +17,22 @@ async function shot(page, name) {
 }
 async function skipTour(page) {
   const skip = page.getByRole('button', {name: 'تخطي'});
-  if (await skip.count()) await skip.first().click().catch(() => {});
+  if (await skip.count()) await skip.first().click({timeout: 8000}).catch(() => {});
 }
 
 test('screenshots of the report centre', async ({page}) => {
-  test.setTimeout(5 * 60_000);
+  test.setTimeout(2 * 60_000);
   await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
   const made = await api(page, '/api/admin', {op: 'create-school', data: {name: `مدرسة التقارير ${stamp}`, region: 'riyadh', city: 'riyadh', stage: 'general'}});
   await api(page, '/api/admin', {op: 'switch-school', data: {schoolId: made.json.schoolId}});
   for (const [i, name] of ['سلطان العتيبي', 'ريم الدوسري', 'عبدالله القحطاني'].entries()) await api(page, '/api/data', {op: 'student', data: {name, grade: 'الصف الأول', classroom: i % 2 ? 'ب' : 'أ', guardian: 'ولي أمر', phone: '055500010' + i, notes: ''}});
-  await page.goto('/?screen=reports#reports'); await page.waitForLoadState('networkidle'); await skipTour(page); await page.waitForTimeout(800);
+  await page.goto('/'); await page.waitForLoadState('networkidle'); await skipTour(page);
+  await page.goto('/?screen=reports#reports'); await page.waitForLoadState('networkidle'); await skipTour(page); await page.waitForTimeout(1200);
   await shot(page, 'reports-cases');
-  await page.locator('[data-report="absence-students"]').first().click().catch(() => {});
+  await page.locator('[data-report="absence-students"]').first().click({timeout: 8000}).catch(() => {});
   await page.waitForTimeout(600);
   await shot(page, 'reports-absence-students');
-  await page.locator('[data-report="visitors"]').first().click().catch(() => {});
+  await page.locator('[data-report="visitors"]').first().click({timeout: 8000}).catch(() => {});
   await page.waitForTimeout(800);
   await shot(page, 'reports-visitors');
 });
