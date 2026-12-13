@@ -2145,3 +2145,14 @@ Object.assign(UI_EN,{
  'معاينة الملصقات':'Sticker preview',
  'من الجوال: اضغط «ملف PDF» لفتح الملف في صفحة مستقلة، ثم اختر المشاركة لحفظه أو طباعته. لطباعة الملصقات اختر ملف PDF وورق A4 طولي، والحجم الفعلي ١٠٠٪ دون «ملاءمة للصفحة». لطباعة المتصفح اختر أيضًا هوامش «بلا» وأوقف رؤوس الصفحات وتذييلاتها. جرّب ورقة عادية أولًا وطابقها فوق ورقة الملصقات أمام الضوء.':'On a phone: tap “PDF file” to open it on its own page, then use Share to save or print it. For stickers choose the PDF, A4 portrait and actual size 100% (no “fit to page”). When printing from the browser also choose margins “None” and turn off headers and footers. Try plain paper first and hold it over the sticker sheet against the light.',
 });
+// Notice dialog of a case: send to the parent's app (a phone alert), besides WhatsApp.
+Object.assign(UI_EN,{
+ 'إرسال إلى التطبيق':'Send to the app',
+ 'جارٍ الإرسال…':'Sending…',
+ 'الإرسال إلى التطبيق يصل ولي الأمر كإشعار على جواله، حتى لو كان التطبيق مغلقًا والشاشة مقفلة.':"Sending to the app reaches the parent as an alert on their phone, even if the app is closed and the screen is locked.",
+ 'وصل الإشعار إلى صندوق ولي الأمر، لكن ليس لديه حساب في التطبيق بعد؛ أرسله أيضًا عبر واتساب.':'The notice is in the parent’s inbox, but they have no app account yet; send it by WhatsApp too.',
+ 'أُرسل الإشعار نفسه قبل لحظات.':'The same notice was sent a moment ago.',
+ 'الطالب غير نشط.':'The student is not active.',
+ 'لم يُرسل الإشعار. حاول مرة أخرى.':'The notice was not sent. Please try again.',
+ 'تعذر الإرسال':'Could not send',
+});

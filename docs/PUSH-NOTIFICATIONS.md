@@ -7,6 +7,7 @@ A parent no longer has to open the app, or wait for a WhatsApp message, to learn
 | What happened | Who is told | What the lock screen says |
 | --- | --- | --- |
 | Student Affairs sends an in-app notice about a child (any category) | the child's parent | «إشعار من المدرسة» – a new notice is waiting |
+| Student Affairs presses **«Send to the app»** in a case's notice dialog (an early leave, a late arrival, a visit…) | the child's parent | the same «إشعار من المدرسة»: the case type decides the notice category inside the app (an early leave is an *exit* notice), the lock screen says no more |
 | Student Affairs answers a leave request (Istithan) | the parent who asked | «طلب الاستئذان» – the request was answered |
 | The system administrator sends an announcement to parents | every parent in the audience (all, or the chosen schools) | «إعلان جديد» |
 | A child is marked **absent today** (by Student Affairs or by the absence officer) | the child's parent | «الحضور والغياب» – one of your children was marked absent today |
