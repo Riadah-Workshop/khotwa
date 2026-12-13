@@ -1,0 +1,52 @@
+/*
+ * School visitors screen (app/visitors-panel.tsx): a head with the state chips and dates, one row for the visitor portal,
+ * and one card per visit. Screen only; printing keeps the rules in globals.css (the QR poster, the guidance card and
+ * the visitors report are drawn only while printing). The tones are the design kit's (app/ui/kx.css), copied here
+ * because this screen is not wrapped in .kx-scope.
+ */
+@media screen{
+ .visitor-area [data-tone=amber]{--t-bg:#fdf0d8;--t-ink:#7a4800;--t-line:#f3d79b;--t-solid:#a95a05}
+ .visitor-area [data-tone=green]{--t-bg:#e5f4ec;--t-ink:#0c5a43;--t-line:#bfe3d1;--t-solid:#13775a}
+ .visitor-area [data-tone=blue]{--t-bg:#e5eefb;--t-ink:#1c4a8c;--t-line:#bcd2f1;--t-solid:#2563a8}
+ .visitor-area [data-tone=red]{--t-bg:#fde8e8;--t-ink:#9b1c1c;--t-line:#f5bcbc;--t-solid:#c53030}
+ .visitor-area [data-tone=slate]{--t-bg:#edf0f3;--t-ink:#394655;--t-line:#d3dae1;--t-solid:#475569}
+
+ .visitor-head-actions{display:flex;gap:8px;align-items:center}
+ .visitor-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:thin}
+ .visitor-chip{flex:none;display:inline-flex;gap:8px;align-items:center;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--t-line);background:var(--t-bg);color:var(--t-ink);font:inherit;font-weight:700;cursor:pointer}
+ .visitor-chip b{min-width:26px;padding:0 8px;border-radius:999px;background:#fff;color:var(--t-ink);text-align:center}
+ .visitor-chip[aria-pressed=true]{background:var(--t-solid);border-color:var(--t-solid);color:#fff}
+ .visitor-chip[aria-pressed=true] b{background:rgba(255,255,255,.24);color:#fff}
+ .visitor-chip:focus-visible{outline:3px solid #1d6fd6;outline-offset:2px}
+ .visitor-dates{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+ .visitor-dates label{display:grid;gap:4px;margin:0;font-size:13px;color:#4f6159}
+ .visitor-dates input{min-height:40px;padding:6px 10px;border:1px solid #d3dcd7;border-radius:10px;background:#fff;font:inherit}
+
+ .visitor-portal{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 18px}
+ .visitor-portal.is-off{border-style:dashed}
+ .visitor-portal-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:#e5f4ec;color:#0c5a43}
+ .visitor-portal.is-off .visitor-portal-icon{background:#edf0f3;color:#394655}
+ .visitor-portal-text p{margin:2px 0 0}
+ .visitor-portal-url{overflow-wrap:anywhere;color:#4f6159}
+ .visitor-portal-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+ .visitor-state{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--t-bg);color:var(--t-ink);border:1px solid var(--t-line);font-size:12.5px;font-weight:700;white-space:nowrap}
+
+ .visit-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;margin-top:10px;padding:14px 16px;border:1px solid #e1e8e5;border-inline-start:5px solid var(--t-solid);border-radius:14px;background:#fff}
+ .visit-title{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+ .visit-title b{font-size:1.05em}
+ .visit-meta,.visit-reason,.visit-notes{margin:3px 0}
+ .visit-meta{color:#4f6159;font-size:.92em}
+ .visit-reason{font-weight:600}
+ .visit-notes{padding:6px 10px;border-radius:10px;background:#f4f8f6}
+ .visit-times{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:.88em;color:#33473e}
+ .visit-times small{display:inline;color:#4f6159}
+ .visit-actions{display:flex;gap:8px;align-items:center}
+
+ @media(max-width:760px){
+  .visitor-portal{grid-template-columns:auto minmax(0,1fr)}
+  .visitor-portal-actions{grid-column:1/-1;justify-content:flex-start}
+  .visit-card{grid-template-columns:minmax(0,1fr)}
+  .visit-actions{justify-content:space-between}
+  .visitor-head-actions .primary{min-height:44px}
+ }
+}
