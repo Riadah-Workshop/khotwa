@@ -15,6 +15,8 @@ export const BACKUP_TABLES: Record<string, {include: string[]; leftOut: string[]
   fushati_stock_movements: {include: ['id', 'menu_item_id', 'delta', 'reason', 'kind', 'note', 'unit_cost_minor', 'reference_id', 'actor_id', 'created_at'], leftOut: []},
   fushati_accounts: {include: ['id', 'school_id', 'cafeteria_id', 'student_id', 'balance_minor', 'daily_limit_minor', 'monthly_limit_minor', 'allowed_item_ids', 'active', 'spent_day_minor', 'spent_month_minor', 'day_key', 'month_key', 'created_at'], leftOut: ['card_nonce']},
   fushati_transfers: {include: ['id', 'account_id', 'cafeteria_id', 'parent_phone', 'amount_minor', 'bank_reference', 'destination_iban', 'receipt_key', 'receipt_mime', 'status', 'review_note', 'reviewed_by', 'reviewed_at', 'created_at'], leftOut: []},
+  // Online top-ups. The checkout address is a one-hour payment page that is useless later, so it is not kept.
+  fushati_online_payments: {include: ['id', 'account_id', 'cafeteria_id', 'school_id', 'parent_phone', 'amount_minor', 'currency', 'provider', 'provider_ref', 'status', 'note', 'created_at', 'paid_at'], leftOut: ['checkout_url']},
   fushati_purchases: {include: ['id', 'account_id', 'cafeteria_id', 'agent_id', 'items_json', 'total_minor', 'day_key', 'month_key', 'posted', 'created_at'], leftOut: []},
   fushati_ledger: {include: ['id', 'account_id', 'amount_minor', 'entry_type', 'reference_id', 'description', 'day_key', 'month_key', 'created_at'], leftOut: []},
   fushati_attendance_alerts: {include: ['id', 'cafeteria_id', 'school_id', 'student_id', 'parent_phone', 'agent_id', 'day_key', 'detail', 'created_at'], leftOut: []},

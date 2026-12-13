@@ -46,6 +46,7 @@ export const ACCOUNT_STEPS: readonly Step[] = [
   {table: 'fushati_ledger', where: `account_id IN ${IDS}`, ar: 'قيود الرصيد', en: 'Balance entries'},
   {table: 'fushati_purchases', where: `account_id IN ${IDS}`, ar: 'المشتريات', en: 'Purchases'},
   {table: 'fushati_transfers', where: `account_id IN ${IDS}`, ar: 'حوالات الأهل وإيصالاتها', en: 'Parents\' bank transfers and their receipts', file: 'receipt_key'},
+  {table: 'fushati_online_payments', where: `account_id IN ${IDS}`, ar: 'عمليات الشحن الإلكتروني', en: 'Online top-ups'},
   {table: 'fushati_attendance_alerts', where: `EXISTS (SELECT 1 FROM fushati_accounts a WHERE a.cafeteria_id = fushati_attendance_alerts.cafeteria_id AND a.student_id = fushati_attendance_alerts.student_id AND a.id IN ${IDS})`, ar: 'تنبيهات الغياب', en: 'Absence alerts'},
   {table: 'fushati_accounts', where: `id IN ${IDS}`, ar: 'حسابات الطلاب في المقصف', en: 'Students\' cafeteria accounts', primary: true},
 ];
@@ -55,6 +56,7 @@ export const CAFETERIA_STEPS: readonly Step[] = [
   {table: 'fushati_ledger', where: 'account_id IN (SELECT id FROM fushati_accounts WHERE cafeteria_id = ?)', ar: 'قيود الرصيد', en: 'Balance entries'},
   {table: 'fushati_purchases', where: 'cafeteria_id = ?', ar: 'المشتريات', en: 'Purchases'},
   {table: 'fushati_transfers', where: 'cafeteria_id = ?', ar: 'حوالات الأهل وإيصالاتها', en: 'Parents\' bank transfers and their receipts', file: 'receipt_key'},
+  {table: 'fushati_online_payments', where: 'cafeteria_id = ?', ar: 'عمليات الشحن الإلكتروني', en: 'Online top-ups'},
   {table: 'fushati_attendance_alerts', where: 'cafeteria_id = ?', ar: 'تنبيهات الغياب', en: 'Absence alerts'},
   {table: 'fushati_accounts', where: 'cafeteria_id = ?', ar: 'حسابات الطلاب في المقصف', en: 'Students\' cafeteria accounts'},
   {table: 'fushati_visits', where: 'cafeteria_id = ?', ar: 'زيارات الموظفين', en: 'Staff visits'},
@@ -101,13 +103,14 @@ export function moneySql(kind: Kind): {balance: string; transfers: string} | nul
   if (kind === 'accounts') {
     return {
       balance: `SELECT COALESCE(SUM(balance_minor), 0) AS n FROM fushati_accounts WHERE id IN ${IDS}`,
-      transfers: `SELECT COALESCE(SUM(amount_minor), 0) AS n FROM fushati_transfers WHERE status = 'approved' AND account_id IN ${IDS}`,
+      // `?1` is the one value bound by the caller, used twice: what parents paid in is the approved bank transfers plus the online payments that were credited.
+      transfers: "SELECT COALESCE(SUM(amount_minor), 0) + (SELECT COALESCE(SUM(amount_minor), 0) FROM fushati_online_payments WHERE status = 'paid' AND account_id IN (SELECT value FROM json_each(?1))) AS n FROM fushati_transfers WHERE status = 'approved' AND account_id IN (SELECT value FROM json_each(?1))",
     };
   }
   if (kind === 'cafeteria') {
     return {
       balance: 'SELECT COALESCE(SUM(balance_minor), 0) AS n FROM fushati_accounts WHERE cafeteria_id = ?',
-      transfers: "SELECT COALESCE(SUM(amount_minor), 0) AS n FROM fushati_transfers WHERE status = 'approved' AND cafeteria_id = ?",
+      transfers: "SELECT COALESCE(SUM(amount_minor), 0) + (SELECT COALESCE(SUM(amount_minor), 0) FROM fushati_online_payments WHERE status = 'paid' AND cafeteria_id = ?1) AS n FROM fushati_transfers WHERE status = 'approved' AND cafeteria_id = ?1",
     };
   }
   return null;

@@ -17,6 +17,7 @@ All of these are set in Coolify under *Environment Variables*, never in GitHub, 
 | `RECOVERY_EXPORT_KEY` (+ `RECOVERY_EXPORT_EXPIRES_AT`) | Key-based recovery export | Same as above. |
 | `CARE_IMPORT_KEY` (+ `CARE_IMPORT_EXPIRES_AT`) | Key-based import of student care data | Same as above. |
 | `TRIP_PURGE_KEY` (+ `TRIP_PURGE_ID`, `TRIP_PURGE_EXPIRES_AT`) | One-off trip data cleanup | Remove when not in use. |
+| `MOYASAR_SECRET_KEY` | Secret key (`sk_test_…` / `sk_live_…`) of the payment provider for online wallet top-ups ([ONLINE-TOPUP.md](ONLINE-TOPUP.md)) | Create a new key in the provider's dashboard, put it here, then delete the old key there. Remove it here to switch online payment off at once. |
 | `PARENT_SERVICE_KEY`, `VISITOR_ADMIN_KEY` | Shared keys with the external parent/visitor services | New value on both sides; coordinate the switch. |
 
 Not secrets (safe to keep as they are): `KHOTWA_PUBLIC_ORIGINS`, `KHOTWA_FROM_EMAIL`, `KHOTWA_APP_URL`, `KHOTWA_SMTP_HOST`, `KHOTWA_SMTP_PORT`, `VISITOR_PORTAL_URL`.

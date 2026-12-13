@@ -7,6 +7,8 @@ declare namespace Cloudflare {
     KHOTWA_SESSION_SECRET?: string;
     KHOTWA_PUBLIC_ORIGINS?: string;
     KHOTWA_APP_URL?: string;
+    /** Moyasar secret key (sk_test_… / sk_live_…) for online wallet top-ups. Absent = the online option is off (docs/ONLINE-TOPUP.md). */
+    MOYASAR_SECRET_KEY?: string;
     RESEND_API_KEY?: string;
     KHOTWA_FROM_EMAIL?: string;
     KHOTWA_SMTP_HOST?: string;

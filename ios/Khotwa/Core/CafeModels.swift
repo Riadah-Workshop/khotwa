@@ -42,6 +42,8 @@ struct CafeRecord: Codable, Equatable, Identifiable {
 
 struct CafeBootstrap: Codable, Equatable {
     let students: [CafeRecord]
+    /// Present when the server can take online payments (Core/OnlinePayments.swift).
+    var onlineTopup: OnlineTopupConfig? = nil
 }
 
 struct MenuItem: Codable, Equatable, Identifiable {

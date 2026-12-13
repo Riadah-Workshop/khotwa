@@ -65,6 +65,7 @@ POLICY['/api/leave'] = STAFF; // the school's leave requests: the Student Affair
 POLICY['/api/attendance-report'] = STAFF; // attendance and absence reports, and the school calendar: the Student Affairs Agent and the administrator (checked in test-attendance-reports.mjs)
 POLICY['/api/fushati'] = ['admin', 'adminInSchool', 'manager', 'parent', 'fushatiAdmin', 'fushatiAgent']; // managers: GET only
 POLICY['/api/fushati/receipts'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent'];
+POLICY['/api/fushati/topup'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // only a parent is served; the route refuses everyone else (checked in test-online-topup.mjs)
 POLICY['/api/fushati/presence'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-presence.mjs)
 POLICY['/api/fushati/inventory'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-inventory.mjs)
 POLICY['/api/fushati/reports'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-reports.mjs)
@@ -73,6 +74,7 @@ POLICY['/api/fushati/subscription'] = ['admin', 'adminInSchool', 'parent', 'fush
 POLICY['/api/inbox'] = EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'); // every signed-in role has an inbox, never anonymous; the route decides who may send, withdraw or see what was sent (checked in test-notifications.mjs)
 POLICY['/api/app/version'] = EVERYONE; // public GET: the app asks which version is current before anybody signs in (nothing private in the answer)
 POLICY['/api/app/report'] = STAFF; // GET follows the usual rules; the POST that matters is below
+POLICY['/api/webhooks/moyasar'] = STAFF; // only the POST is public (below); a GET is an ordinary request, so the usual role rules apply
 POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the session check, the route verifies the sender's signature
 POLICY['/api/visits'] = STAFF; // the school's own Visitors screen: the Student Affairs Agent and the administrator
 POLICY['/api/absence-officer'] = ['absenceOfficer']; // the absence officer's own API, and nobody else's (checked in test-absence-officer.mjs)
@@ -82,9 +84,11 @@ POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the 
 //   /api/app/report   every signed-in role, the read-only manager included, may send a problem report (never anonymous)
 //   /api/inbox        every signed-in role, the read-only manager included, reads his inbox and marks it read
 //   /api/app/version  only GET is public; a POST is an ordinary request, so the usual role rules apply
+//   /api/webhooks/moyasar  only POST is public (the payment provider's call); a GET is an ordinary request
 const WRITE_POLICY = {
   '/api/app/report': EVERYONE.filter((actor) => actor !== 'anonymous'),
   '/api/app/version': STAFF,
+  '/api/webhooks/moyasar': EVERYONE, // the payment provider's call: no session, the route verifies the signature in its address and then asks the provider itself (checked in test-online-topup.mjs)
   '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
 };
 const PUBLIC_ROUTES = new Set(['/api/webhooks/resend', '/api/visit']); // no session, so no role rule (not even the manager's read-only rule) applies

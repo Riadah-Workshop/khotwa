@@ -9,6 +9,14 @@ final class CafeStore: RemoteStore {
     @Published var history: CafeHistory?
     @Published var cardToken: String?
     @Published var busy = false
+    /// Paying online is offered only when the server says it is switched on.
+    @Published var onlineTopup: OnlineTopupConfig?
+    @Published var onlinePayments: [OnlinePayment] = []
+    /// The payment provider's page, shown in a sheet while the parent pays.
+    @Published var checkout: CheckoutPage?
+    /// True while the app asks the server whether the payment went through.
+    @Published var checking = false
+    private var lastCheckout: CheckoutPage?
     /// A short confirmation shown under the wallet («saved»). Cleared when the person does something else.
     @Published var notice: String?
 
@@ -24,6 +32,7 @@ final class CafeStore: RemoteStore {
         defer { loading = false }
         if let value = await run({ try await api.get(CafeBootstrap.self, "/api/fushati", query: [URLQueryItem(name: "op", value: "bootstrap")]) }) {
             records = value.students
+            onlineTopup = value.onlineTopup?.enabled == true ? value.onlineTopup : nil
             loaded = true
         }
     }
@@ -32,12 +41,57 @@ final class CafeStore: RemoteStore {
         let base = [URLQueryItem(name: "cafeteriaId", value: record.cafeteria.id), URLQueryItem(name: "studentId", value: record.studentId)]
         if let value = await run(asAction: true, { try await api.get(MenuList.self, "/api/fushati", query: [URLQueryItem(name: "op", value: "menu")] + base) }) { menu = value.menu }
         if let value = await run(asAction: true, { try await api.get(CafeHistory.self, "/api/fushati", query: [URLQueryItem(name: "op", value: "history")] + base) }) { history = value }
+        await loadOnlinePayments(record)
     }
 
     func clearDetails() {
         menu = []
         history = nil
         cardToken = nil
+        onlinePayments = []
+    }
+
+    // MARK: Paying online (docs/ONLINE-TOPUP.md)
+
+    func loadOnlinePayments(_ record: CafeRecord) async {
+        guard onlineTopup != nil else { return }
+        let query = [URLQueryItem(name: "cafeteriaId", value: record.cafeteria.id), URLQueryItem(name: "studentId", value: record.studentId)]
+        if let value = try? await api.get(OnlinePaymentList.self, "/api/fushati/topup", query: query) { onlinePayments = value.payments }
+    }
+
+    /// Asks the server for the provider's page and opens it in a sheet. Nothing is credited by this: the server credits after the provider confirms.
+    func startOnlinePayment(_ record: CafeRecord, minor: Int) async {
+        busy = true
+        notice = nil
+        defer { busy = false }
+        let body = TopupBody(cafeteriaId: record.cafeteria.id, studentId: record.studentId, amount: Money.plain(minor))
+        guard let started = await run(asAction: true, { try await api.post(TopupStarted.self, "/api/fushati/topup", body: body) }) else { return }
+        guard let url = OnlinePayments.checkoutURL(started.url) else {
+            actionError = lang.t("تعذر فتح صفحة الدفع.", "The payment page could not be opened.")
+            return
+        }
+        let page = CheckoutPage(paymentId: started.id, url: url)
+        lastCheckout = page
+        checkout = page
+    }
+
+    /// The parent closed the provider's page: ask the server (which asks the provider) until the payment is settled, or a short wait is over.
+    func finishCheckout(_ record: CafeRecord) async {
+        guard let page = lastCheckout else { return }
+        lastCheckout = nil
+        checking = true
+        defer { checking = false }
+        var last: OnlinePayment?
+        for attempt in 0..<5 {
+            if let value = try? await api.get(OnlinePaymentOne.self, "/api/fushati/topup", query: [URLQueryItem(name: "id", value: page.paymentId)]) {
+                last = value.payment
+                if value.payment.status != "created" && value.payment.verified { break }
+            }
+            if attempt < 4 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
+        }
+        notice = OnlinePayments.outcome(last, lang)
+        await loadRecords()
+        await loadDetails(record)
     }
 
     /// The quick change at the school gate: the daily limit only.

@@ -60,6 +60,8 @@ const OWN_PROTECTION={
  'admin/fushati/route.ts':'gateway and route: system administrator only',
  'app/report/route.ts':'every signed-in role may send a problem report, the read-only manager included; it carries no school data and only adds to the diagnostics counters',
  'fushati/receipts/route.ts':'cafeteria roles are checked inside the route',
+ 'fushati/topup/route.ts':'parent-only: the route refuses every other role and starts a payment only for a child of the signed-in parent',
+ 'webhooks/moyasar/route.ts':'public webhook verified by the signature in its address; it only asks the provider about our own invoice',
  'fushati/inventory/route.ts':'stock changes need the inventory_manage permission in the item\'s own cafeteria, checked inside the route; the gateway keeps managers out of this path',
  'fushati/presence/route.ts':'only cafeteria agents write attendance and only the system administrator or a cafeteria administrator write the rest; each operation checks its role inside the route',
  'inbox/route.ts':'every role may read its own inbox and mark its own notices read (the one write the read-only manager and the parent have); sending needs Student Affairs or the system administrator and withdrawing needs the school that wrote it, each checked inside the route',

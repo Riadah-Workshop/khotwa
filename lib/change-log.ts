@@ -253,7 +253,7 @@ export const CHANGE_ROUTE_LABEL: Record<string, [string, string]> = {
   '/api/data': ['بيانات المدرسة', 'School data'], '/api/admin': ['إدارة النظام', 'System administration'], '/api/admin/students': ['تنظيف الطلاب', 'Student clean-up'],
   '/api/admin/restore': ['استعادة نسخة', 'Backup restore'], '/api/admin/fushati': ['إدارة فسحتي', 'Cafeteria administration'], '/api/admin/diagnostics': ['التشخيص والإصدارات', 'Diagnostics and releases'],
   '/api/account/profile': ['حساب المستخدم', 'User account'], '/api/fushati': ['فسحتي (المقصف)', 'Fushati (cafeteria)'], '/api/fushati/presence': ['حضور فسحتي', 'Cafeteria presence'],
-  '/api/fushati/inventory': ['مخزون المقصف', 'Cafeteria stock'], '/api/fushati/subscription': ['اشتراك المقصف', 'Cafeteria subscription'], '/api/fushati/receipts': ['إيصالات التحويل', 'Transfer receipts'],
+  '/api/fushati/inventory': ['مخزون المقصف', 'Cafeteria stock'], '/api/fushati/subscription': ['اشتراك المقصف', 'Cafeteria subscription'], '/api/fushati/receipts': ['إيصالات التحويل', 'Transfer receipts'], '/api/fushati/topup': ['الشحن الإلكتروني', 'Online top-up'],
   '/api/inbox': ['الإشعارات', 'Notifications'], '/api/parents': ['حسابات أولياء الأمور', 'Parent accounts'], '/api/parent/password': ['كلمة مرور ولي الأمر', 'Parent password'],
   '/api/parent/leave': ['استئذان ولي الأمر', 'Parent leave request'], '/api/parent/push': ['إشعارات هاتف ولي الأمر', 'Parent phone notifications'], '/api/leave': ['الاستئذان', 'Leave requests'], '/api/absence-officer': ['تحضير مسؤول الغياب', 'Absence officer roll'],
   '/api/absence-officers': ['مسؤولو الغياب', 'Absence officers'], '/api/attendance-report': ['تقويم الحضور', 'Attendance calendar'], '/api/siblings': ['الإخوة', 'Siblings'],

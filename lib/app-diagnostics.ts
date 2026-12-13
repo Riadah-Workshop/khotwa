@@ -194,6 +194,7 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_leave_requests'],
   ['khotwa_absence_officer_accounts'],
   ['khotwa_password_resets'],
+  ['fushati_online_payments'],
   ['khotwa_reset_limits'],
   ['khotwa_change_log'],
   ['khotwa_push_devices'],

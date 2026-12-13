@@ -55,6 +55,13 @@ try {
   await transfer('t2', cafe.a, 'acct-a', 2000, 'rejected', '2026-11-10T10:00:00.000Z');
   await transfer('t3', cafe.a, 'acct-a', 3000, 'pending', '2026-11-11T10:00:00.000Z');
   await transfer('tb', cafe.b, 'acct-b', 7777, 'pending', '2026-11-10T10:00:00.000Z');
+  // Online top-ups count on the day they were PAID (00:30 on the 12th in Riyadh for the first), and only when credited; another cafeteria's does not show.
+  const online = (id, cafeteria, account, amount, status, at, paidAt) => DB.prepare("INSERT INTO fushati_online_payments(id,account_id,cafeteria_id,school_id,parent_phone,amount_minor,status,created_at,paid_at) VALUES(?,?,?,?,'0500000001',?,?,?,?)").bind(id, account, cafeteria, cafeteria === cafe.a ? a.id : b.id, amount, status, at, paidAt).run();
+  await online('o1', cafe.a, 'acct-a', 4000, 'paid', '2026-11-11T20:00:00.000Z', '2026-11-11T21:30:00.000Z');
+  await online('o2', cafe.a, 'acct-a', 1500, 'paid', '2026-11-11T08:00:00.000Z', '2026-11-11T08:05:00.000Z');
+  await online('o3', cafe.a, 'acct-a', 9900, 'failed', '2026-11-11T08:00:00.000Z', '');
+  await online('o4', cafe.a, 'acct-a', 8800, 'review', '2026-11-11T08:00:00.000Z', '');
+  await online('ob', cafe.b, 'acct-b', 6666, 'paid', '2026-11-11T08:00:00.000Z', '2026-11-11T08:05:00.000Z');
   await DB.prepare('INSERT INTO fushati_accounts(id,school_id,cafeteria_id,student_id,balance_minor,active,created_at) VALUES(?,?,?,?,0,0,?)').bind('acct-a2', a.id, cafe.a, 'student-x', '2026-11-02T08:00:00.000Z').run();
   const movement = (id, delta, reason, kind, at, cost = null) => DB.prepare('INSERT INTO fushati_stock_movements(id,menu_item_id,delta,reason,kind,unit_cost_minor,reference_id,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(id, S1, delta, reason, kind, cost, `ref-${id}`, ids.admin1, at).run();
   await movement('m1', 20, 'receipt', '', '2026-11-05T08:00:00.000Z');
@@ -116,7 +123,9 @@ try {
   assert.deepEqual([margin.json.totals.revenue, margin.json.totals.cost, margin.json.totals.margin, margin.json.totals.marginPct], [3800, 1200, 900, 42.9], 'the total margin is worked out on the revenue whose cost is known');
 
   const topups = await run(admin1, 'topups', cafe.a);
-  assert.deepEqual(topups.json.rows.map((r) => [r.day, r.submitted, r.approved, r.rejected, r.pending, r.approvedTotal]), [['2026-11-10', 1, 0, 1, 0, 0], ['2026-11-11', 2, 1, 0, 1, 5000]], 'a transfer sent at 00:30 Riyadh time counts on the 11th');
+  assert.deepEqual(topups.json.rows.map((r) => [r.day, r.submitted, r.approved, r.rejected, r.pending, r.approvedTotal]), [['2026-11-10', 1, 0, 1, 0, 0], ['2026-11-11', 2, 1, 0, 1, 5000], ['2026-11-12', 0, 0, 0, 0, 0]], 'a transfer sent at 00:30 Riyadh time counts on the 11th (the 12th has only an online top-up)');
+  assert.deepEqual(topups.json.rows.map((r) => [r.day, r.online, r.onlineTotal]), [['2026-11-10', 0, 0], ['2026-11-11', 1, 1500], ['2026-11-12', 1, 4000]], 'online top-ups count on the day they were paid, only when credited (not failed or under review), and not from another cafeteria');
+  assert.deepEqual([topups.json.totals.online, topups.json.totals.onlineTotal], [2, 5500], 'and they are in the totals row');
   assert.ok(!topups.text.includes('0500000000') && !topups.text.includes('ref-t'), 'no parent phone or bank reference');
   const balances = await run(admin1, 'balances', cafe.a);
   assert.deepEqual(balances.json.rows.map((r) => [r.accounts, r.active, r.funded, r.empty, r.total, r.average]), [[2, 1, 1, 1, 5000, 2500]]);

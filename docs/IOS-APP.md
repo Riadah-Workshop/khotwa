@@ -47,7 +47,7 @@ Safety rules (tested in `scripts/test-app-session.mjs`):
 * Sign-ins and sign-in failures never reach the change log (they leave the gateway before it).
 
 The routes the app reads and writes are the website's own, unchanged: `GET /api/parent/status`, `GET|POST /api/parent/leave`,
-`GET|POST /api/fushati` (a parent's wallet: `bootstrap`, `menu`, `history`, `qr`, `set-daily-limit`, `settings`, `rotate-card`; cafeteria staff: `bootstrap`, `lookup`, `balances`, `export`, `purchase`, `create-menu`, `edit-menu`, `delete-menu`, `stock-adjust`, `review-transfer`, `change-password`), `GET|POST /api/fushati/receipts` (the transfer picture), `GET|POST /api/inbox`, `POST /api/parent/password`,
+`GET|POST /api/fushati` (a parent's wallet: `bootstrap`, `menu`, `history`, `qr`, `set-daily-limit`, `settings`, `rotate-card`; cafeteria staff: `bootstrap`, `lookup`, `balances`, `export`, `purchase`, `create-menu`, `edit-menu`, `delete-menu`, `stock-adjust`, `review-transfer`, `change-password`), `GET|POST /api/fushati/receipts` (the transfer picture), `GET|POST /api/fushati/topup` (paying the wallet online: the provider's page opens in a sheet, [ONLINE-TOPUP.md](ONLINE-TOPUP.md)), `GET|POST /api/inbox`, `POST /api/parent/password`,
 `GET /api/manager/overview?from&to`, `GET|POST /api/absence-officer`, `GET /api/data` (Student Affairs). `scripts/test-ios-app.mjs` checks that every address the
 Swift code calls exists, that every field it decodes is one the server sends, that every role has a home, and that the way the app names itself
 (`KhotwaApp/<version> (ios)`, `X-Khotwa-App: ios/<version>`) is what the server reads.

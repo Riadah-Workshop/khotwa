@@ -136,13 +136,27 @@ export const REPORTS: ReportDefinition[] = [
   },
   {
     id: 'topups', group: 'money', needs: 'balances_view', dated: true,
-    title: t('الشحن بالتحويل البنكي', 'Bank top-ups'), description: t('تحويلات أولياء الأمور المقدمة: المقبولة والمرفوضة والمعلقة، حسب يوم التقديم. دون أسماء.', 'Parents\' submitted bank transfers: approved, rejected and pending, by day submitted. No names.'),
-    columns: [{key: 'day', type: 'text', label: t('اليوم', 'Day')}, {key: 'submitted', type: 'int', label: t('المقدمة', 'Submitted')}, {key: 'approved', type: 'int', label: t('المقبولة', 'Approved')}, {key: 'rejected', type: 'int', label: t('المرفوضة', 'Rejected')}, {key: 'pending', type: 'int', label: t('المعلقة', 'Pending')}, {key: 'approvedTotal', type: 'money', label: t('مبلغ المقبول', 'Approved amount')}],
-    sums: ['submitted', 'approved', 'rejected', 'pending', 'approvedTotal'],
-    run: async (c) => (await rowsOf<{cid: string; day: string; submitted: number; approved: number; rejected: number; pending: number; total: number}>(
-      `SELECT t.cafeteria_id cid,date(t.created_at,'+3 hours') day,COUNT(*) submitted,SUM(t.status='approved') approved,SUM(t.status='rejected') rejected,SUM(t.status='pending') pending,COALESCE(SUM(CASE WHEN t.status='approved' THEN t.amount_minor END),0) total
-       FROM fushati_transfers t WHERE t.cafeteria_id ${IN_CAFES} AND t.created_at>=? AND t.created_at<? GROUP BY t.cafeteria_id,day ORDER BY day,t.cafeteria_id`, c.ids, c.fromIso, c.untilIso)
-    ).map((r) => ({cid: r.cid, day: r.day, submitted: num(r.submitted), approved: num(r.approved), rejected: num(r.rejected), pending: num(r.pending), approvedTotal: num(r.total)})),
+    title: t('الشحن (بنكي وإلكتروني)', 'Top-ups (bank and online)'), description: t('تحويلات أولياء الأمور المقدمة: المقبولة والمرفوضة والمعلقة، حسب يوم التقديم، وعمليات الشحن الإلكتروني المكتملة. دون أسماء.', 'Parents\' submitted bank transfers (approved, rejected and pending, by day submitted) and the online top-ups that were paid. No names.'),
+    columns: [{key: 'day', type: 'text', label: t('اليوم', 'Day')}, {key: 'submitted', type: 'int', label: t('المقدمة', 'Submitted')}, {key: 'approved', type: 'int', label: t('المقبولة', 'Approved')}, {key: 'rejected', type: 'int', label: t('المرفوضة', 'Rejected')}, {key: 'pending', type: 'int', label: t('المعلقة', 'Pending')}, {key: 'approvedTotal', type: 'money', label: t('مبلغ المقبول', 'Approved amount')}, {key: 'online', type: 'int', label: t('الإلكتروني المكتمل', 'Online paid')}, {key: 'onlineTotal', type: 'money', label: t('مبلغ الإلكتروني', 'Online amount')}],
+    sums: ['submitted', 'approved', 'rejected', 'pending', 'approvedTotal', 'online', 'onlineTotal'],
+    run: async (c) => {
+      const bank = await rowsOf<{cid: string; day: string; submitted: number; approved: number; rejected: number; pending: number; total: number}>(
+        `SELECT t.cafeteria_id cid,date(t.created_at,'+3 hours') day,COUNT(*) submitted,SUM(t.status='approved') approved,SUM(t.status='rejected') rejected,SUM(t.status='pending') pending,COALESCE(SUM(CASE WHEN t.status='approved' THEN t.amount_minor END),0) total
+         FROM fushati_transfers t WHERE t.cafeteria_id ${IN_CAFES} AND t.created_at>=? AND t.created_at<? GROUP BY t.cafeteria_id,day ORDER BY day,t.cafeteria_id`, c.ids, c.fromIso, c.untilIso);
+      // Online payments are counted on the day they were PAID (the day the money arrived), and only the ones that were credited.
+      const online = await rowsOf<{cid: string; day: string; paid: number; total: number}>(
+        `SELECT p.cafeteria_id cid,date(p.paid_at,'+3 hours') day,COUNT(*) paid,COALESCE(SUM(p.amount_minor),0) total
+         FROM fushati_online_payments p WHERE p.cafeteria_id ${IN_CAFES} AND p.status='paid' AND p.paid_at>=? AND p.paid_at<? GROUP BY p.cafeteria_id,day`, c.ids, c.fromIso, c.untilIso);
+      const rows = new Map<string, ReportRow>();
+      const rowFor = (cid: string, day: string) => {
+        const key = `${cid}|${day}`;
+        if (!rows.has(key)) rows.set(key, {cid, day, submitted: 0, approved: 0, rejected: 0, pending: 0, approvedTotal: 0, online: 0, onlineTotal: 0});
+        return rows.get(key) as ReportRow;
+      };
+      for (const r of bank) Object.assign(rowFor(r.cid, r.day), {submitted: num(r.submitted), approved: num(r.approved), rejected: num(r.rejected), pending: num(r.pending), approvedTotal: num(r.total)});
+      for (const r of online) Object.assign(rowFor(r.cid, r.day), {online: num(r.paid), onlineTotal: num(r.total)});
+      return [...rows.values()].sort((a, b) => String(a.day).localeCompare(String(b.day)) || String(a.cid).localeCompare(String(b.cid)));
+    },
   },
   {
     id: 'balances', group: 'money', needs: 'balances_view', dated: false,
