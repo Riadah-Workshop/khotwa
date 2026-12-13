@@ -343,9 +343,9 @@ await check('Student Affairs reaches it from the navigation and the service sear
   const {WORKSPACE_GROUPS} = await import('../lib/navigation.ts');
   assert.ok(WORKSPACE_GROUPS.find((group) => group.id === 'communication').pages.includes('notifications'));
   assert.match(source('lib/service-catalog.ts'), /id:'notifications'/);
-  assert.match(source('app/dashboard.tsx'), /\['notifications','إشعارات أولياء الأمور'/);
+  assert.match(source('app/dashboard.tsx'), /\['notifications','إشعارات الأولياء'/);
   const {UI_EN} = await import('../lib/ui-translations.ts');
-  assert.equal(UI_EN['إشعارات أولياء الأمور'], 'Parent notifications');
+  assert.equal(UI_EN['إشعارات الأولياء'], 'Parent notifications');
 });
 await check('the screens never render a message as HTML and never use a native popup', () => {
   for (const name of fs.readdirSync('app/inbox').filter((file) => /\.tsx?$/.test(file))) {

@@ -1991,6 +1991,25 @@ Object.assign(UI_EN,{
  'اكتب الاسم (حرفان على الأقل)':'Write the name (at least two letters)','اكتب رقم جوال صحيح':'Write a valid mobile number','اختر سبب الزيارة':'Choose the reason for the visit','بيانات غير صحيحة':'The data is not valid',
  'تعذر تحميل الزيارات':'The visits could not be loaded','اختر طالبًا من دليل المدرسة':"Choose a student from the school's directory",'تاريخ غير صحيح':'The date is not valid','طلب غير صالح':'The request is not valid',
 });
+Object.assign(UI_EN,{
+ 'القبول والنقل':'Admissions and transfers',
+ 'طلبات الاستئذان':'Leave requests',
+ 'توافق الأجهزة':'Device compatibility',
+ 'أوراق عدم التفاعل':'Platform papers',
+ 'الشواهد':'Evidence',
+ 'تأخر الحصص':'Class lateness',
+ 'رسائل الأولياء':'Parent messages',
+ 'إشعارات الأولياء':'Parent notifications',
+ 'تقارير الحضور':'Attendance reports',
+ 'ملصقات الملفات':'File labels',
+ 'ملخص اليوم والمساعد':'Today at a glance',
+ 'البحث والملفات والبطاقات':'Search, files and cards',
+ 'الحصر والتأخر والغياب':'Roll call, lateness, absence',
+ 'تسجيل الحالات ومتابعتها':'Record and follow up cases',
+ 'الرسائل والزوار وحسابات الأولياء':'Messages, visitors, parent accounts',
+ 'موافقات الأولياء بأسماء الطلاب':'Parent consents with student names',
+ 'التقارير والحصاد والتكريم':'Reports, achievements, recognition',
+});
 
 Object.assign(UI_EN,{
 // Student import and export (app/student-transfer.tsx)

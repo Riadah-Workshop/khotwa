@@ -89,7 +89,7 @@ const pick = (grade = '', classroom = '', query = '', showArchived = false) => (
   ok(/setFindGrade\(g\);setFindClass\(''\)/.test(section), 'changing the grade clears the class');
   ok(/\(finder\.ready\|\|!students\.length\)&&<>/.test(section) && !/tab==='students'\|\|finder\.ready/.test(section), 'the table waits for the finder on both pages, and an empty school still offers «add a student»');
   ok(/empty\(query\|\|students\.length>0\?'لا توجد نتائج':'أضف أول طالب'/.test(section), 'nothing found says so; a school with no students says «add a student»');
-  for (const button of ['إضافة طالب', 'استيراد وتصدير', 'بطاقات ملفات الطلاب', 'تحديث قوائم حصر اليوم']) ok(section.includes(button), `the directory keeps «${button}»`);
+  for (const button of ['إضافة طالب', 'استيراد وتصدير', 'ملصقات الملفات', 'تحديث قوائم حصر اليوم']) ok(section.includes(button), `the directory keeps «${button}»`);
   ok(/hidden:tab!=='students'/.test(section), 'edit and archive stay on the directory only');
   const css = fs.readFileSync('app/ui/student-finder.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   ok(/\.finder-archived\{[^}]*min-block-size:44px/.test(css), 'the archived checkbox is a 44px target');
