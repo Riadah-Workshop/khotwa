@@ -45,8 +45,8 @@ export const TOURS: Partial<Record<TourPlatform, TourStep[]>> = {
       title: {ar: 'بطاقة الطالب', en: 'Student card'},
       body: {ar: 'رمز QR دائم يُطبع ويُسلَّم لابنك ليشتري به من المقصف. إذا فُقدت البطاقة فألغها هنا وأصدر بطاقة جديدة.', en: 'A permanent QR code to print for your child to buy at the cafeteria. If the card is lost, cancel it here and print a new one.'}},
     {id: 'tools', target: '[data-tour="tools"]', icon: 'help', tone: 'amber',
-      title: {ar: 'اللغة وكلمة المرور والمساعدة', en: 'Language, password and help'},
-      body: {ar: 'بدّل بين العربية والإنجليزية، وحدّث البيانات، وغيّر كلمة المرور (12 حرفاً على الأقل). زر الجولة يعيد هذا الشرح متى شئت.', en: 'Switch between Arabic and English, refresh the data and change your password (at least 12 characters). The tour button plays this guide again whenever you like.'}},
+      title: {ar: 'الإشعارات والقائمة', en: 'Notifications and menu'},
+      body: {ar: 'الجرس يفتح إشعارات المدرسة. ومن قائمة النقاط الثلاث بدّل بين العربية والإنجليزية، وحدّث البيانات، وغيّر كلمة المرور (12 حرفاً على الأقل). وفيها «جولة تعريفية» لتعيد هذا الشرح متى شئت.', en: "The bell opens the school's notifications. In the three-dot menu you can switch between Arabic and English, refresh the data and change your password (at least 12 characters). It also has the tour, to play this guide again whenever you like."}},
   ],
   admin: [
     {id: 'welcome', icon: 'welcome', tone: 'violet',
