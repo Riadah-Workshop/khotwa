@@ -26,11 +26,6 @@ enum DateText {
 
     static func today() -> String { day(Date()) }
 
-    /// «08:30» for a moment, in Riyadh time.
-    static func clock(_ date: Date) -> String {
-        formatter("HH:mm", Locale(identifier: "en_US_POSIX")).string(from: date)
-    }
-
     /// A Riyadh day «2026-12-10» at a clock time «08:30» as a Date (the day's own minute, so a time picker for that day starts there).
     static func date(day text: String, clock time: String) -> Date? {
         guard text.count >= 10 else { return nil }

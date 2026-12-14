@@ -74,12 +74,13 @@ final class ModelsTests: XCTestCase {
     }
 
     func testLeaveBodiesMatchWhatTheServerReads() throws {
-        let create = try JSONEncoder().encode(LeaveCreate(schoolId: "sch", studentId: "s1", date: "2026-12-14", reason: "موعد"))
+        let create = try JSONEncoder().encode(LeaveCreate(schoolId: "sch", studentId: "s1", date: "2026-12-14", time: "10:30", reason: "موعد"))
         let object = try JSONSerialization.jsonObject(with: create) as? [String: Any]
         XCTAssertEqual(object?["op"] as? String, "create")
         XCTAssertEqual(object?["schoolId"] as? String, "sch")
         XCTAssertEqual(object?["studentId"] as? String, "s1")
         XCTAssertEqual(object?["date"] as? String, "2026-12-14")
+        XCTAssertEqual(object?["time"] as? String, "10:30")
         XCTAssertEqual(object?["reason"] as? String, "موعد")
 
         let cancel = try JSONEncoder().encode(LeaveCancel(id: "r1"))
