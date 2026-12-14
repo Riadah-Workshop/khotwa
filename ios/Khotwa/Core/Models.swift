@@ -19,6 +19,9 @@ struct Account: Codable, Equatable {
     let name: String
     let school: String
     let phoneTail: String
+    /// A parent still on the temporary password the school gave: the app asks for a new one before anything else (lib/parent-password.ts).
+    /// The server sends it only when it is true.
+    var mustChangePassword: Bool? = nil
 
     var kind: AppRole { AppRole(rawValue: role) ?? .unknown }
 }

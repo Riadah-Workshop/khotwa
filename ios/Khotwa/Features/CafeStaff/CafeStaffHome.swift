@@ -189,16 +189,19 @@ struct CafeStaffHome: View {
 }
 
 /// «غيّر كلمة المرور المؤقتة»: the server refuses everything else until the temporary password the administrator gave is replaced.
-private struct ForcedPasswordView: View {
+/// «اختر كلمة مرور جديدة»: shown instead of the home while the password is a temporary one (cafeteria staff, and parents: ParentPasswordFirst).
+struct ForcedPasswordView: View {
     @EnvironmentObject private var lang: LanguageStore
     @EnvironmentObject private var session: SessionStore
     let account: Account
+    /// What the strip at the top says; cafeteria staff see the default.
+    var note: String? = nil
     let change: (String, String) async -> String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                AlertStrip(text: lang.t("كلمة المرور الحالية مؤقتة. اختر كلمة مرور جديدة لتبدأ العمل.", "Your current password is temporary. Choose a new one to start working."), icon: "key.fill", tone: .amber)
+                AlertStrip(text: note ?? lang.t("كلمة المرور الحالية مؤقتة. اختر كلمة مرور جديدة لتبدأ العمل.", "Your current password is temporary. Choose a new one to start working."), icon: "key.fill", tone: .amber)
                     .padding(18)
                 PasswordChangeView(change: change)
             }
