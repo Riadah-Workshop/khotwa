@@ -10,6 +10,7 @@ import {tableName} from '../../../lib/school-sql';
 import {parentPhone as normalizeParentPhone} from '../../../lib/parent-view';
 import {normalizeAgentIdentifier,normalizeContactPhone} from '../../../lib/fushati/identifiers';
 import {issueFushatiInvite} from '../../../lib/fushati/invitations';
+import {cafeteriaLockKeys,liftLoginLock} from '../../../lib/login-lock';
 import {onlineTopupConfig} from '../../../lib/fushati/online-topup';
 import {barcodeMessage,barcodeProblem,normalizeBarcode} from '../../../lib/fushati/barcode';
 import {AGENT_DEFAULT_PERMISSIONS,cleanPermissions,grantAdministers,grantAllows,parsePermissions,type FushatiPermission} from '../../../lib/fushati/permissions';
@@ -352,9 +353,13 @@ export async function POST(req:Request){
     if(row.role==='fushati_admin'){
      await db().prepare("UPDATE fushati_users SET password_hash='!pending-email-activation!',activated_at=NULL,session_version=session_version+1 WHERE id=?").bind(v.id).run();
      const delivery=await issueFushatiInvite(db(),env,{id:row.id,email:row.email,full_name:row.full_name});
+     // A new activation link is a new way in: the sign-in lock is lifted with it (lib/login-lock.ts).
+     await liftLoginLock(db(),cafeteriaLockKeys(row));
      await audit(access.userId,op,'user',v.id);return response({ok:true,invitationStatus:delivery.status,invitationErrorCode:delivery.errorCode||null});
     }
     const password=temporaryPassword();await db().prepare('UPDATE fushati_users SET password_hash=?,must_change_password=1,session_version=session_version+1 WHERE id=?').bind(await hashPassword(password),v.id).run();
+    // A new temporary password lifts the sign-in lock on the agent's mobile or national ID (lib/login-lock.ts).
+    await liftLoginLock(db(),cafeteriaLockKeys(row));
     await audit(access.userId,op,'user',v.id);return response({ok:true,loginIdentifier:row.login_identifier,temporaryPassword:password});
    }
    const newPhone=v.phone===undefined?row.phone:v.phone===''?'':normalizeContactPhone(v.phone);

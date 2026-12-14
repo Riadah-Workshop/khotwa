@@ -4,6 +4,8 @@ import {passwordUsesAllowedCharacters} from './password-policy.ts';
 import {escapeHtml} from './html-escape.ts';
 import {hex} from './crypto-utils.ts';
 import {sendHostingerSmtp,SmtpStageError,SmtpRelayError} from './hostinger-smtp.ts';
+import {staffLockKeys} from './login-lock.ts';
+import {isAbsenceOfficer} from './absence-officer-account.ts';
 
 export type InviteEnv = {
  DB?:D1Database;
@@ -72,7 +74,9 @@ export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:
  await db.batch([
   db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=? AND consumed_at IS NULL').bind(account.id),
   db.prepare('INSERT INTO khotwa_deputy_invites(id,account_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),account.id,hash,Date.now()+INVITE_LIFETIME_MS,now),
-  db.prepare("UPDATE khotwa_accounts SET invited_at=?,invitation_status='queued',email_accepted_at=NULL,email_delivered_at=NULL,email_provider_id=NULL,invitation_error_code=NULL WHERE id=?").bind(now,account.id)
+  db.prepare("UPDATE khotwa_accounts SET invited_at=?,invitation_status='queued',email_accepted_at=NULL,email_delivered_at=NULL,email_provider_id=NULL,invitation_error_code=NULL WHERE id=?").bind(now,account.id),
+  // A new link is a new way in: the sign-in lock on this e-mail is lifted with it (lib/login-lock.ts).
+  ...staffLockKeys(account.email).map((key)=>db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind(key))
  ]);
  let origin:string;
  try{origin=invitationOrigin(env);}catch{return await markInviteFailure(db,account.id,'APP_URL_INVALID');}
@@ -106,9 +110,12 @@ async function markInviteFailure(db:D1Database,id:string,errorCode:InviteFailure
  console.error('khotwa_deputy_invitation_failed',{accountId:id,errorCode});
  return {status:'failed',errorCode};
 }
-export async function activationAccount(db:D1Database,token:string):Promise<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'}|null>{
+export async function activationAccount(db:D1Database,token:string):Promise<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'|'absence_officer'}|null>{
  if(!/^[a-f0-9]{64}$/.test(token))return null;
- return db.prepare("SELECT a.id,a.full_name,a.email,s.name AS school_name,CASE WHEN EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) THEN 'manager' ELSE 'deputy' END AS role FROM khotwa_deputy_invites i JOIN khotwa_accounts a ON a.id=i.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE i.token_hash=? AND i.consumed_at IS NULL AND i.expires_at>? AND a.active=1 AND s.active=1").bind(await tokenHash(token),Date.now()).first<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'}>();
+ const account=await db.prepare("SELECT a.id,a.full_name,a.email,s.name AS school_name,CASE WHEN EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) THEN 'manager' ELSE 'deputy' END AS role FROM khotwa_deputy_invites i JOIN khotwa_accounts a ON a.id=i.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE i.token_hash=? AND i.consumed_at IS NULL AND i.expires_at>? AND a.active=1 AND s.active=1").bind(await tokenHash(token),Date.now()).first<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'|'absence_officer'}>();
+ // An absence officer is a school account with a row in its own table: the activation page names the role (not «the agent»).
+ if(account?.role==='deputy'&&await isAbsenceOfficer(db,account.id))account.role='absence_officer';
+ return account;
 }
 export async function activateDeputy(db:D1Database,token:string,password:string):Promise<boolean>{
  if(password.length<12||password.length>128||!passwordUsesAllowedCharacters(password))return false;

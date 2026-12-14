@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Activity, Archive, History, Megaphone, Building2, ChartColumn, Check, CircleHelp, DoorOpen, KeyRound, Languages, LayoutGrid, LockKeyhole, LogOut, Pencil, Plus, Power, RefreshCw, School as SchoolIcon, Search, ShieldCheck, ShoppingBasket, Trash2, TriangleAlert, Upload, UserPlus, Users, X} from 'lucide-react';
+import {Activity, Archive, History, Megaphone, Building2, ChartColumn, Check, CircleHelp, DoorOpen, KeyRound, Languages, LayoutGrid, LockKeyhole, LockOpen, LogOut, Pencil, Plus, Power, RefreshCw, School as SchoolIcon, Search, ShieldCheck, ShoppingBasket, Trash2, TriangleAlert, Upload, UserPlus, Users, X} from 'lucide-react';
 import {SCHOOL_TABLES} from '../../lib/school-sql';
 import {SAUDI_REGIONS, saudiRegion, saudiCity} from '../../lib/saudi-locations';
 import {SCHOOL_STAGES} from '../../lib/school-stages';
@@ -19,7 +19,7 @@ import BackupRestore from './backup-restore';
 import AnnouncementComposer from '../inbox/announcement-composer';
 
 type School = {id: string; code: string; name: string; region: string; city: string; stage: string; active: number; studentCount: number; deputyCount: number};
-type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null};
+type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null; signInLocked?: boolean};
 type RecordRow = Record<string, string | number | null>;
 type SchoolDraft = {name: string; code: string; region: string; city: string; stage: string};
 type AdminSection = 'overview' | 'schools' | 'users' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'changes' | 'security';
@@ -61,6 +61,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   const [adminPassword, setAdminPassword] = useState('');
   const [section, setSection] = useState<AdminSection>('overview');
   const [parentPhone, setParentPhone] = useState('');
+  const [unlockWho, setUnlockWho] = useState('');
   const tour = useTour('admin', tourKey, loaded);
 
   const en = lang === 'en';
@@ -101,6 +102,8 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         ? t(`تم إنشاء المدرسة. رمزها: ${createdCode}`, `School created. Its code is ${createdCode}`)
         : v.invitationStatus === 'failed'
         ? t('تم حفظ الحساب لكن إرسال البريد فشل: ', 'Account saved but email failed: ') + (errorCodes[v.invitationErrorCode]?.[en ? 1 : 0] || v.invitationErrorCode || 'Unknown')
+        : typeof v.lifted === 'boolean'
+        ? (v.lifted ? t('رُفع قفل تسجيل الدخول. يستطيع صاحب الحساب الدخول الآن بكلمة مروره.', 'The sign-in lock was lifted. The owner can sign in now with their password.') : t('لم يكن تسجيل الدخول مقفلًا لهذا الحساب.', 'Sign-in was not locked for this account.'))
         : v.invitationStatus === 'smtp_accepted'
           ? t('قبل Hostinger إرسال الدعوة؛ لم يُؤكد التسليم. تابع التفعيل أدناه.', 'Hostinger accepted the email. Delivery is not confirmed; track activation below.')
           : t('تم تنفيذ العملية بنجاح', 'Saved successfully'));
@@ -287,6 +290,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
                   {label: u.active ? t('إيقاف', 'Disable') : t('تفعيل', 'Enable'), icon: <Power size={18}/>, tone: u.active ? 'amber' : 'green', disabled: busy, onSelect: () => { void save('edit-account', {id: u.id, schoolId: u.school_id, fullName: u.full_name, active: !u.active}); }},
                   {label: t('إرسال رابط الدخول', 'Send access link'), icon: <KeyRound size={18}/>, disabled: busy || !u.active,
                     confirm: {message: t('إرسال رابط آمن لتعيين كلمة المرور؟', 'Send a secure password-set/reset link?'), yes: t('نعم، أرسل', 'Yes, send'), no: t('لا', 'No')}, onSelect: () => { void save('resend-account', {id: u.id}); }},
+                  {label: t('رفع قفل الدخول', 'Lift sign-in lock'), icon: <LockOpen size={18}/>, disabled: busy, onSelect: () => { void save('unlock-signin', {id: u.id}); }},
                   {label: t('حذف', 'Delete'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
                     confirm: {message: t('حذف هذا الحساب بشكل نهائي؟ اكتب البريد الإلكتروني للتأكيد:', 'Permanently delete this account? Type the email address to confirm:'), yes: t('احذف نهائياً', 'Delete for good'), no: cancelText, expected: u.email},
                     onSelect: () => { void save('delete-account', {id: u.id, confirmEmail: u.email}); }},
@@ -300,6 +304,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
                 <Badge tone={INVITATION_TONE[u.invitation_status] || 'slate'}>{statuses[u.invitation_status]?.[en ? 1 : 0] || u.invitation_status}</Badge>
                 <Badge tone={u.password_set_at ? 'green' : 'amber'} icon={u.password_set_at ? <Check size={13}/> : undefined}>{u.password_set_at ? t('تم تعيين كلمة المرور', 'Password set') : t('بانتظار التفعيل', 'Pending activation')}</Badge>
                 <Badge tone={u.first_login_at ? 'green' : 'slate'} icon={u.first_login_at ? <Check size={13}/> : undefined}>{u.first_login_at ? t('أول دخول ناجح', 'First login completed') : t('لم يسجل الدخول', 'Not logged in yet')}</Badge>
+                {u.signInLocked && <Badge tone="red" icon={<LockKeyhole size={13}/>}>{t('الدخول مقفل مؤقتًا', 'Sign-in locked for now')}</Badge>}
               </div>
               {u.invitation_status === 'failed' && <Notice tone="red" icon={<TriangleAlert size={18}/>}>{errorCodes[u.invitation_error_code || '']?.[en ? 1 : 0] || u.invitation_error_code}</Notice>}
               <details className="admin-more"><summary>{t('تفاصيل البريد والتفعيل', 'Email and activation details')}</summary>
@@ -356,6 +361,12 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
             ]}/></td>
           </tr>)}</tbody></table></div>}
           {(recordPage > 0 || recordHasMore) && <div className="kx-btn-row"><button type="button" className="kx-btn is-small" disabled={recordPage === 0 || busy} onClick={() => loadRecords(recordPage - 1)}>{t('السابق', 'Previous')}</button><Badge tone="slate">{t('الصفحة', 'Page')} {recordPage + 1}</Badge><button type="button" className="kx-btn is-small" disabled={!recordHasMore || busy} onClick={() => loadRecords(recordPage + 1)}>{t('التالي', 'Next')}</button></div>}
+        </Card>
+        <Card tone="blue" icon={<LockOpen size={18}/>} title={t('رفع قفل تسجيل الدخول', 'Lift a sign-in lock')} description={t('خمس كلمات مرور خاطئة خلال ربع ساعة تقفل الدخول ربع ساعة. اكتب ما يسجّل به صاحب الحساب: جوال ولي الأمر، أو جوال موظف المقصف أو رقم هويته، أو البريد الإلكتروني. لا تتغير كلمة المرور ولا يخرج أحد.', 'Five wrong passwords in a quarter of an hour lock sign-in for a quarter of an hour. Type what the owner signs in with: a parent\'s mobile, a cafeteria staff member\'s mobile or national ID, or the e-mail. The password does not change and nobody is signed out.')}>
+          <form className="kx-grid" onSubmit={e => { e.preventDefault(); void save('unlock-signin', {identifier: unlockWho}).then(ok => { if (ok) setUnlockWho(''); }); }}>
+            <label className="kx-field">{t('الجوال أو رقم الهوية أو البريد', 'Mobile, national ID or e-mail')}<input className="kx-input" dir="ltr" required minLength={3} maxLength={100} autoComplete="off" value={unlockWho} onChange={e => setUnlockWho(e.target.value)}/></label>
+            <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="blue" disabled={busy || unlockWho.trim().length < 3}><LockOpen size={18}/>{t('رفع القفل', 'Lift the lock')}</button></div>
+          </form>
         </Card>
         <Card tone="red" icon={<Trash2 size={18}/>} title={t('حذف حساب ولي أمر', 'Delete a parent account')} description={t('يزيل وصول ولي الأمر في المدرسة المحددة. يُطلب إعادة كتابة الرقم للتأكيد.', "Removes the parent's access at the chosen school. You will be asked to type the number again.")}>
           <div className="kx-form-grid">

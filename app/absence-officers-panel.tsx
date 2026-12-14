@@ -4,7 +4,7 @@
 // app/api/absence-officers the route; the system administrator can do the same from the administrator console.
 import {useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Check, ClipboardCheck, Mail, Plus, RefreshCw, X} from 'lucide-react';
+import {Check, ClipboardCheck, LockOpen, Mail, Plus, RefreshCw, X} from 'lucide-react';
 import './ui/kx.css';
 import {Badge, Card, Empty, Notice, TypeToConfirm} from './ui/kx';
 import type {Tone} from './ui/kx';
@@ -12,7 +12,7 @@ import {requestApi} from '../lib/client-api';
 import {CUTOFF_TEXT} from '../lib/absence-officer';
 
 type Language = 'ar' | 'en';
-type Officer = {id: string; name: string; email: string; active: boolean; activated: boolean; signedIn: boolean; invitation: {status: string; errorCode: string; at: string}; grantedBy: string; grantedAt: string};
+type Officer = {id: string; name: string; email: string; active: boolean; signInLocked?: boolean; activated: boolean; signedIn: boolean; invitation: {status: string; errorCode: string; at: string}; grantedBy: string; grantedAt: string};
 type Listing = {officers: Officer[]; limit: number; legacy?: boolean};
 
 export default function AbsenceOfficersPanel({language = 'ar', readOnly = false}: {language?: Language; readOnly?: boolean}) {
@@ -43,7 +43,7 @@ export default function AbsenceOfficersPanel({language = 'ar', readOnly = false}
     return () => { live = false; };
   }, [tick, language]);
 
-  async function send(body: Record<string, unknown>, id: string, done: (answer: {invitationStatus?: string}) => string) {
+  async function send(body: Record<string, unknown>, id: string, done: (answer: {invitationStatus?: string; lifted?: boolean}) => string) {
     setBusy(id); setError(''); setNotice('');
     try {
       const answer = await requestApi('/api/absence-officers', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -97,7 +97,7 @@ export default function AbsenceOfficersPanel({language = 'ar', readOnly = false}
           const s = state(officer);
           return <tr key={officer.id}>
             <td><strong>{officer.name}</strong><span dir="ltr" style={{display: 'block', fontSize: 12.5, opacity: 0.75}}>{officer.email}</span></td>
-            <td><Badge tone={s.tone}>{s.text}</Badge></td>
+            <td><Badge tone={s.tone}>{s.text}</Badge>{officer.signInLocked && <> <Badge tone="red">{t('الدخول مقفل مؤقتًا', 'Sign-in locked for now')}</Badge></>}</td>
             <td>{officer.grantedBy || '—'}</td>
             <td>{readOnly ? '' : <div className="kx-btn-row">
               <button type="button" className="kx-btn is-small" data-tone={officer.active ? 'amber' : 'green'} disabled={!!busy}
@@ -106,6 +106,8 @@ export default function AbsenceOfficersPanel({language = 'ar', readOnly = false}
               </button>
               {officer.active && <button type="button" className="kx-btn is-small" data-tone="blue" disabled={!!busy}
                 onClick={() => { void send({op: 'resend', id: officer.id}, officer.id, sent); }}><Mail size={16}/>{t('إعادة إرسال الدعوة', 'Send the invitation again')}</button>}
+              {officer.signInLocked && <button type="button" className="kx-btn is-small" data-tone="green" disabled={!!busy}
+                onClick={() => { void send({op: 'unlock', id: officer.id}, officer.id, (answer) => answer.lifted ? t('رُفع قفل الدخول. يستطيع الدخول الآن بكلمة مروره.', 'The sign-in lock was lifted. The officer can sign in now with their password.') : t('لم يكن الدخول مقفلًا.', 'Sign-in was not locked.')); }}><LockOpen size={16}/>{t('رفع قفل الدخول', 'Lift sign-in lock')}</button>}
               <TypeToConfirm label={t('سحب الصلاحية وحذف الحساب', 'Remove the permission and delete the account')} expected={officer.email}
                 message={t('اكتب البريد الإلكتروني نفسه لتأكيد الحذف. لا يمكن التراجع.', 'Type the same e-mail to confirm. This cannot be undone.')}
                 confirmLabel={t('حذف', 'Delete')} cancelLabel={t('إلغاء', 'Cancel')} disabled={!!busy}

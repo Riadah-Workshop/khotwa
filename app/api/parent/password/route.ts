@@ -24,7 +24,8 @@ export async function POST(req:Request){
   if(!row||!await verifyPassword(v.oldPassword,row.password_hash))return Response.json({error:'كلمة المرور الحالية غير صحيحة'},{status:403});
   if(await verifyPassword(v.newPassword,row.password_hash))return Response.json({error:'اختر كلمة مرور جديدة مختلفة'},{status:400});
   const hash=await hashPassword(v.newPassword);
-  await db.prepare('UPDATE khotwa_parent_identities SET password_hash=?,session_version=session_version+1 WHERE phone=?').bind(hash,access.parentPhone).run();
+  // The parent's own password from now on: the temporary one the school gave no longer needs changing (lib/parent-password.ts).
+  await db.prepare('UPDATE khotwa_parent_identities SET password_hash=?,session_version=session_version+1,must_change_password=0 WHERE phone=?').bind(hash,access.parentPhone).run();
   return Response.json({ok:true,requiresLogin:true},{headers:{'Cache-Control':'no-store'}});
  }catch{return Response.json({error:'تعذر تحديث كلمة المرور'},{status:503});}
 }
