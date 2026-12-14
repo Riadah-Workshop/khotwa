@@ -21,6 +21,7 @@ import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
 import type {SchoolRole} from './school-tenancy';
 import {escapeHtml} from './html-escape.ts';
+import {isLegalPath,legalLinks,legalResponse} from './legal-pages.ts';
 import {base64Url as encoded,fromBase64Url as decoded} from './crypto-utils.ts';
 
 type AuthEnv={
@@ -74,7 +75,7 @@ function loginPage(returnTo:string,error=false,english=false):Response {
  const t=(ar:string,eng:string)=>en?eng:ar;
  const langToggle=`<a href="/login?lang=${en?'ar':'en'}${returnTo!=='/'?'&amp;return_to='+encodeURIComponent(returnTo):''}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a>`;
  const form=`<label for="identifier">${t('اسم المستخدم أو رقم الجوال','Username or mobile number')}</label><input id="identifier" name="identifier" type="text" maxlength="100" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" required/>`;
- const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}${passwordField({id:'password',name:'password',label:t('كلمة المرور','Password'),autocomplete:'current-password',en})}<button type="submit">${t('تسجيل الدخول','Sign in')}</button></form><p><a href="/forgot-password${en?'?lang=en':''}">${t('نسيت كلمة المرور؟','Forgot your password?')}</a></p></main><script>${PASSWORD_SCRIPT}</script></body></html>`;
+ const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}${passwordField({id:'password',name:'password',label:t('كلمة المرور','Password'),autocomplete:'current-password',en})}<button type="submit">${t('تسجيل الدخول','Sign in')}</button></form><p><a href="/forgot-password${en?'?lang=en':''}">${t('نسيت كلمة المرور؟','Forgot your password?')}</a></p>${legalLinks(en)}</main><script>${PASSWORD_SCRIPT}</script></body></html>`;
  return new Response(content,{status:error?401:200,headers:htmlHeaders});
 }
 // The page behind the sign-in: shown only when the details typed open more than one account. Nothing is opened until one is chosen.
@@ -282,6 +283,8 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/api/webhooks/resend')return {request:new Request(request,{headers})};
  // The payment provider's call that an invoice was paid: the route checks our own signature in the address and then asks the provider itself (app/api/webhooks/moyasar).
  if(path==='/api/webhooks/moyasar'&&request.method==='POST')return {request:new Request(request,{headers})};
+ // The privacy policy and the terms of use: public pages for everybody, signed in or not, and for the app stores (lib/legal-pages.ts).
+ if(isLegalPath(path))return {response:legalResponse(request,path)};
  // The app asks which version is current before anybody signs in; the answer holds nothing private (app/api/app/version).
  if(path==='/api/app/version'&&request.method==='GET')return {request:new Request(request,{headers})};
  // A school's visitor portal: whoever scans the QR code reaches the form and sends a request without an account. The route checks the school's
