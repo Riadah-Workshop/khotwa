@@ -22,6 +22,14 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(unsupported.account)
     }
 
+    func testTemporaryPasswordFlag() throws {
+        // The server adds mustChangePassword only for a parent still on the school's temporary password; otherwise it is absent.
+        let plain = try decode(SessionAnswer.self, Fixtures.ready(role: "parent", name: "", school: "", tail: "567"))
+        XCTAssertNil(plain.account?.mustChangePassword)
+        let temporary = try decode(SessionAnswer.self, #"{"status":"ready","account":{"role":"parent","name":"","school":"","phoneTail":"567","mustChangePassword":true}}"#)
+        XCTAssertEqual(temporary.account?.mustChangePassword, true)
+    }
+
     func testEveryRoleTheServerSendsHasAHome() {
         let roles = ["parent", "manager", "deputy", "absence_officer", "fushati_admin", "fushati_agent", "main_admin"]
         for role in roles {

@@ -15,6 +15,7 @@ import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
+import {liftLoginLock,loginLockKey,staffLockKeys} from '../../../lib/login-lock';
 export const dynamic='force-dynamic';
 const id=z.string().regex(/^(?:default|[a-f0-9]{12})$/);
 const email=z.string().trim().toLowerCase().email().max(200);
@@ -41,6 +42,9 @@ export async function GET(){
   // An absence officer is a school account with a row in its own mapping table; the admin console shows its role as such.
   const officers=await absenceOfficerIds(db);
   for(const account of accounts.results)if(officers.has(account.id))account.role='absence_officer';
+  // Which accounts are locked out of signing in just now (five wrong passwords in a quarter of an hour); the console offers to lift it.
+  const locked=new Set((await db.prepare('SELECT id FROM khotwa_login_limits WHERE blocked_until>?').bind(Date.now()).all<{id:string}>()).results.map(r=>r.id));
+  for(const account of accounts.results)account.signInLocked=staffLockKeys(account.email).some(key=>locked.has(key));
   const data=[];
   for(const school of schools.results){
    const count=await db.prepare(`SELECT COUNT(*) AS count FROM "${tableName(school.id,'students')}"`).first<{count:number}>();
@@ -143,6 +147,22 @@ export async function POST(req:Request){
    // the deputy follows the link, when previous sessions are revoked.
    const delivery=await issueDeputyInvite(db,env,account,undefined,account.is_manager?'manager':await isAbsenceOfficer(db,account.id)?'absence_officer':'deputy');
    return json({ok:true,invitationStatus:delivery.status,invitationErrorCode:delivery.errorCode||null});
+  }
+  // Lift the sign-in lock: a school account by its id, or any account (a parent's mobile, cafeteria staff's mobile, national ID or e-mail) by what
+  // its owner types to sign in. Nothing else changes: the password stays and nobody is signed out (lib/login-lock.ts).
+  if(body.op==='unlock-signin'){
+   const v=z.union([z.object({id:z.string().uuid()}).strict(),z.object({identifier:z.string().trim().min(3).max(100)}).strict()]).parse(data);
+   let keys:string[];
+   if('id' in v){
+    const row=await db.prepare('SELECT email FROM khotwa_accounts WHERE id=?').bind(v.id).first<{email:string}>();
+    if(!row)return json({error:'الحساب غير موجود'},404);
+    keys=staffLockKeys(row.email);
+   }else{
+    const key=loginLockKey(v.identifier);
+    if(key==='login:')return json({error:'اكتب البريد الإلكتروني أو رقم الجوال أو رقم الهوية الذي يسجّل به صاحب الحساب'},400);
+    keys=[key];
+   }
+   return json({ok:true,lifted:await liftLoginLock(db,keys)});
   }
   if(body.op==='delete-account'){
    const v=z.object({id:z.string().uuid(),confirmEmail:email}).parse(data);

@@ -39,6 +39,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'المدرسة هي التي تقرر ما يُدخل في خطوة من بيانات طلابها وأولياء أمورهم ومنسوبيها وزوارها، ولأي غرض يُستخدم.',
      'ونحن نقدّم الخدمة للمدرسة ونعالج هذه البيانات نيابة عنها ووفق تعليماتها، ولا نستخدمها إلا لتشغيل خطوة.',
+     'لا يوجد في خطوة تسجيل عام، ولا يستطيع أحد أن ينشئ حسابًا لنفسه. تُنشأ الحسابات من المدرسة أو من مشغّل النظام فقط، لمنسوبي المدرسة ولأولياء الأمور الذين تسجّلهم المدرسة ولمنسوبي المقصف.',
      '[TO FILL: تأكيد أن المدرسة هي «جهة التحكم» وأن الشركة «جهة معالجة» بحسب نظام حماية البيانات الشخصية، وأن اتفاقية معالجة بيانات تُوقّع مع كل مدرسة، وتحديد المسؤول عن سجلات الخدمة نفسها (سجلات الدخول وسجل التغييرات وتقارير الأعطال)]',
     ]},
    ]},
@@ -127,7 +128,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    {id: 'retention', title: '7. مدة الاحتفاظ', body: [
     'ما يحدده النظام اليوم:',
     {list: [
-     'جلسة الدخول تنتهي بعد 12 ساعة. رابط استعادة كلمة المرور صالح 30 دقيقة ومرة واحدة، ورابط الدعوة 48 ساعة.',
+     'جلسة الدخول تنتهي بعد 12 ساعة، أو بعد 30 يومًا على الأكثر إن اختار صاحبها «تذكرني على هذا الجهاز» أو دخل من التطبيق (أما مدير النظام فتنتهي جلسته بعد 12 ساعة دائمًا). رابط استعادة كلمة المرور صالح 30 دقيقة ومرة واحدة، ورابط الدعوة 48 ساعة.',
      'سجل الدخول يُحذف بعد 180 يومًا، وسجل التنبيهات المرسلة بعد 14 يومًا.',
      'الطالب المؤرشف تبقى سجلاته كاملة. والطالب الذي يحذفه مدير النظام يمكن استرجاعه خلال 30 يومًا.',
      'حذف مدرسة يحذف رابط بوابة زوارها وزياراتها وسجلها.',
@@ -140,7 +141,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'ولي الأمر: تواصل أولًا مع مدرسة ابنك؛ فهي التي تدير سجلاته وتستطيع تصحيحها في خطوة وطلب حذفها منا. ويمكنك أيضًا مراسلتنا على [TO FILL: بريد أو قناة التواصل الخاصة بالخصوصية]، وسننقل طلبك إلى المدرسة ونساعدها في تنفيذه.',
      'المدرسة: تستطيع طلب نسخة من جميع بيانات مدرستها أو حذفها بمراسلتنا.',
-     'منسوبو المدرسة: يغيّر الوكيل بريده وكلمة مروره من صفحة «حسابي»، ولغيره أن يطلب ذلك من مدير النظام.',
+     'منسوبو المدرسة (وكيل شؤون الطلاب ومدير المدرسة ومسؤول الغياب): يغيّر كلٌّ منهم بريده وكلمة مروره من صفحة «حسابي» متى كانت متاحة لحسابه، ومن لا تتاح له يطلب ذلك من مدير النظام.',
      'نرد على الطلبات خلال [TO FILL: مدة الرد على الطلبات بحسب اللائحة].',
     ]},
     'ولك أن تقدّم شكوى إلى الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا).',
@@ -148,8 +149,9 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    {id: 'security', title: '9. حماية البيانات', body: [
     {list: [
      'كلمات المرور لا تُحفظ كما هي، بل بصيغة مشفّرة مملّحة (PBKDF2-SHA-256) لا يمكن استرجاعها.',
-     'يُقفل الدخول باسم المستخدم 15 دقيقة بعد 5 محاولات خاطئة خلال 15 دقيقة.',
-     'جلسة الدخول في ملف تعريف ارتباط آمن (HttpOnly وSecure) موقّع، تنتهي بعد 12 ساعة، وتغيير كلمة المرور يُنهي جميع الجلسات.',
+     'يُقفل الدخول باسم المستخدم 15 دقيقة بعد 5 محاولات خاطئة خلال 15 دقيقة. ويستطيع مدير النظام رفع القفل عن أي حساب، ووكيل شؤون الطلاب عن أولياء أمور مدرسته ومسؤولي الغياب فيها.',
+     'من يدخل أول مرة بكلمة مرور مؤقتة سلّمتها له المدرسة أو المقصف يُطلب منه تغييرها قبل أي شيء آخر.',
+     'جلسة الدخول في ملف تعريف ارتباط آمن (HttpOnly وSecure) موقّع، تنتهي بعد 12 ساعة أو بعد 30 يومًا على الأكثر مع «تذكرني» وفي التطبيق، وتغيير كلمة المرور يُنهي جميع الجلسات.',
      'الاتصال مشفّر (HTTPS)، وكل استجابة تحمل ترويسات أمان.',
      'بيانات كل مدرسة منفصلة عن غيرها، ومن يدخل يرى ما يسمح به دوره فقط، وكل تغيير يُسجَّل.',
     ]},
@@ -176,6 +178,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'The school decides what information about its students, parents, staff and visitors goes into Khotwa and what it is used for.',
      'We provide the service to the school, process that information on its behalf and on its instructions, and use it only to run Khotwa.',
+     'Khotwa has no public sign-up: nobody can create an account for themselves. Accounts are created only by the school or by the system operator, for the school’s staff, the parents the school registers, and cafeteria staff.',
      '[TO FILL: confirm that the school is the controller and the company the processor under the Personal Data Protection Law, that a data processing agreement is signed with each school, and who is responsible for the service’s own records (sign-in records, change log, error reports)]',
     ]},
    ]},
@@ -264,7 +267,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    {id: 'retention', title: '7. How long it is kept', body: [
     'What the system sets today:',
     {list: [
-     'A sign-in session ends after 12 hours. A password reset link works once and for 30 minutes; an invitation link for 48 hours.',
+     'A sign-in session ends after 12 hours, or after up to 30 days when the person ticks «Keep me signed in» (remember me) or signs in from the app (the system administrator’s session always ends after 12 hours). A password reset link works once and for 30 minutes; an invitation link for 48 hours.',
      'Sign-in records are deleted after 180 days, and the record of sent notifications after 14 days.',
      'An archived student keeps all records. A student deleted by the system administrator can be restored for 30 days.',
      'Deleting a school deletes its visitor portal link, its visits and their history.',
@@ -277,7 +280,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'Parents: contact your child’s school first; it manages the child’s records, can correct them in Khotwa and can ask us to delete them. You can also write to us at [TO FILL: privacy contact e-mail or channel]; we will pass your request to the school and help it carry it out.',
      'Schools: ask us for a copy of all the school’s data, or for its deletion.',
-     'School staff: a Student Affairs agent changes their e-mail and password on the «My account» page; other staff can ask the system administrator.',
+     'School staff (the Student Affairs agent, the school manager and the absence officer): each changes their e-mail and password on the «My account» page where their account has it; anyone whose account does not have it can ask the system administrator.',
      'We answer requests within [TO FILL: response time for requests under the regulations].',
     ]},
     'You may also complain to the Saudi Data and Artificial Intelligence Authority (SDAIA).',
@@ -285,8 +288,9 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    {id: 'security', title: '9. How the data is protected', body: [
     {list: [
      'Passwords are never stored as typed, only as a salted one-way hash (PBKDF2-SHA-256) that cannot be turned back into the password.',
-     'Signing in with a name is locked for 15 minutes after 5 wrong attempts within 15 minutes.',
-     'The sign-in session is a signed, secure cookie (HttpOnly, Secure) that ends after 12 hours; changing a password ends every session.',
+     'Signing in with a name is locked for 15 minutes after 5 wrong attempts within 15 minutes. The system administrator can lift the lock for any account, and a Student Affairs agent for the parents and absence officers of their school.',
+     'Anyone who first signs in with a temporary password handed over by the school or the cafeteria is asked to change it before anything else.',
+     'The sign-in session is a signed, secure cookie (HttpOnly, Secure) that ends after 12 hours, or after up to 30 days with «Keep me signed in» and in the app; changing a password ends every session.',
      'The connection is encrypted (HTTPS) and every response carries security headers.',
      'Each school’s data is kept apart, each person sees only what their role allows, and every change is logged.',
     ]},
@@ -321,7 +325,9 @@ export const TERMS: Record<LegalLanguage, LegalDocument> = {
    ]},
    {id: 'accounts', title: '3. الحسابات', body: [
     {list: [
-     'ننشئ المدرسة في النظام، ونرسل دعوة إلى وكيل شؤون الطلاب ومدير المدرسة لتفعيل حسابيهما. وتنشئ المدرسة حسابات أولياء الأمور ومسؤول الغياب.',
+     'لا يوجد في خطوة تسجيل عام، ولا يستطيع أحد أن ينشئ حسابًا لنفسه. تُنشأ الحسابات من المدرسة أو من مشغّل النظام فقط، ولهؤلاء وحدهم: منسوبو المدرسة، وأولياء الأمور الذين تسجّلهم المدرسة، ومنسوبو المقصف.',
+     'ننشئ المدرسة في النظام، ونرسل دعوة إلى وكيل شؤون الطلاب ومدير المدرسة لتفعيل حسابيهما. وتنشئ المدرسة حسابات أولياء الأمور ومسؤول الغياب. وننشئ حساب مدير المقصف، وينشئ هو أو مشغّل النظام حسابات موظفي المقصف.',
+     'من يدخل أول مرة بكلمة مرور مؤقتة سلّمتها له المدرسة أو المقصف يغيّرها قبل أي شيء آخر.',
      'الحساب لشخص واحد. لا تشارك كلمة المرور، واختر كلمة مرور قوية، وأبلغ المدرسة أو أبلغنا فورًا إن ظننت أن غيرك دخل حسابك.',
      'على المدرسة أن توقف حساب من يترك العمل فيها، وأن تحدّث أرقام أولياء الأمور، لأن رقم الجوال هو ما يربط ولي الأمر بأبنائه.',
      'أنت مسؤول عما يتم من حسابك.',
@@ -405,7 +411,9 @@ export const TERMS: Record<LegalLanguage, LegalDocument> = {
    ]},
    {id: 'accounts', title: '3. Accounts', body: [
     {list: [
-     'We set up the school in the system and send an invitation to the Student Affairs agent and the school manager to activate their accounts. The school creates the accounts of parents and of the absence officer.',
+     'Khotwa has no public sign-up: nobody can create an account for themselves. Accounts are created only by the school or by the system operator, and only for the school’s staff, the parents the school registers, and cafeteria staff.',
+     'We set up the school in the system and send an invitation to the Student Affairs agent and the school manager to activate their accounts. The school creates the accounts of parents and of the absence officer. We create the cafeteria manager’s account, and the cafeteria manager or the system operator creates the accounts of cafeteria staff.',
+     'Anyone who first signs in with a temporary password handed over by the school or the cafeteria changes it before anything else.',
      'An account is for one person. Do not share the password, choose a strong one, and tell the school or us at once if you think someone else has used your account.',
      'The school must switch off the account of anyone who leaves it, and keep parents’ mobile numbers up to date, because the mobile number is what links a parent to their children.',
      'You are responsible for what is done from your account.',

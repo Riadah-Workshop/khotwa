@@ -112,6 +112,19 @@ test('a parent signs in with the temporary password and reaches the parent page'
   // Asked from outside the page (the page's own security policy may refuse a script's request, which would prove nothing), with the parent's cookies.
   const own = (await context.request.get('/api/data', {failOnStatusCode: false, maxRedirects: 0})).status();
   expect(own, 'a parent can not read the school\'s data').not.toBe(200);
+  // The temporary password must be changed first (lib/parent-password.ts): the parent is on the password page and the parent APIs wait.
+  expect(new URL(parent.url()).pathname, 'a temporary password opens the password change first').toBe('/parent/password');
+  const waiting = await context.request.get('/api/parent/status', {failOnStatusCode: false, maxRedirects: 0});
+  expect(waiting.status(), 'the parent APIs wait for the new password').toBe(403);
+  expect((await waiting.json()).code).toBe('password_change_required');
+  const chosen = 'quiet harbour lanterns drift slowly';
+  await parent.getByLabel('كلمة المرور الحالية (المؤقتة)', {exact: true}).fill(parentPassword);
+  await parent.getByLabel('كلمة المرور الجديدة (12 حرفاً على الأقل)', {exact: true}).fill(chosen);
+  await parent.getByLabel('أعد كتابة كلمة المرور الجديدة', {exact: true}).fill(chosen);
+  await Promise.all([parent.waitForURL((url) => url.pathname === '/login', {timeout: 30_000}), parent.getByRole('button', {name: 'حفظ كلمة المرور'}).click()]);
+  await signIn(parent, PHONE, chosen);
+  await parent.waitForLoadState('networkidle');
+  expect(new URL(parent.url()).pathname, 'with the new password the parent reaches the parent page').toBe('/parent');
   expect(problems).toEqual([]);
   await context.close();
 });

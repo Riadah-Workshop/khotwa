@@ -37,7 +37,12 @@ struct RoleRouter: View {
     var body: some View {
         switch account.kind {
         case .parent:
-            ParentHome(account: account)
+            // A parent on the school's temporary password chooses a new one first; the server refuses everything else until then.
+            if account.mustChangePassword == true {
+                ParentPasswordFirst(account: account)
+            } else {
+                ParentHome(account: account)
+            }
         case .manager:
             ManagerHome(account: account)
         case .absenceOfficer:

@@ -3,7 +3,8 @@
 //   GET                                  the school's absence officers with where each invitation stands
 //   POST  {op: 'add', fullName, email}   give the permission: a new account is invited by e-mail to set a password and sign in as an absence officer
 //   POST  {op: 'set-active', id, active} switch an officer off (signed out at once) or on again
-//   POST  {op: 'resend', id}             send a fresh invitation link
+//   POST  {op: 'resend', id}             send a fresh invitation link (it also lifts the sign-in lock)
+//   POST  {op: 'unlock', id}             lift the sign-in lock (five wrong passwords lock it for a quarter of an hour); the password stays
 //   POST  {op: 'remove', id, confirmEmail}  take the permission away and delete the account (the e-mail is typed to confirm)
 //
 // The Student Affairs Agent and the system administrator (inside a school) only. The school is the signed session's, and every change names the
@@ -16,6 +17,7 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {issueDeputyInvite} from '../../../lib/deputy-invites';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
+import {liftLoginLock, loginLockedUntil, staffLockKeys} from '../../../lib/login-lock';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +27,7 @@ const bodySchema = z.discriminatedUnion('op', [
   z.object({op: z.literal('add'), fullName: z.string().trim().min(OFFICER_LIMITS.name.min).max(OFFICER_LIMITS.name.max), email}),
   z.object({op: z.literal('set-active'), id: accountId, active: z.boolean()}),
   z.object({op: z.literal('resend'), id: accountId}),
+  z.object({op: z.literal('unlock'), id: accountId}),
   z.object({op: z.literal('remove'), id: accountId, confirmEmail: email}),
 ]);
 
@@ -51,9 +54,12 @@ export async function GET() {
          FROM khotwa_absence_officer_accounts o JOIN khotwa_accounts a ON a.id = o.account_id JOIN khotwa_schools s ON s.id = a.school_id
         WHERE o.school_id = ?1 AND a.school_id = ?1 ORDER BY a.created_at DESC`,
     ).bind(who.schoolId).all<OfficerRow>()).results;
+    const lockedUntil = new Map<string, number>();
+    for (const row of rows) lockedUntil.set(row.id, await loginLockedUntil(env.DB!, staffLockKeys(row.email)));
     return json({
       limit: OFFICER_LIMITS.perSchool,
       officers: rows.map((row) => ({
+        signInLocked: (lockedUntil.get(row.id) ?? 0) > 0,
         id: row.id, name: row.full_name, email: row.email, active: row.active === 1, activated: !!row.activated_at, signedIn: !!row.first_login_at,
         invitation: {status: row.invitation_status ?? '', errorCode: row.invitation_error_code ?? '', at: row.invited_at ?? ''},
         grantedBy: row.granted_by_name, grantedAt: row.granted_at,
@@ -109,6 +115,9 @@ export async function POST(request: Request) {
       // A new session version signs the officer out at once, wherever he is signed in.
       await db.prepare('UPDATE khotwa_accounts SET active = ?, session_version = session_version + 1 WHERE id = ?').bind(body.active ? 1 : 0, officer.id).run();
       return json({ok: true});
+    }
+    if (body.op === 'unlock') {
+      return json({ok: true, lifted: await liftLoginLock(db, staffLockKeys(officer.email))});
     }
     if (body.op === 'resend') {
       const live = await db.prepare('SELECT 1 FROM khotwa_accounts a JOIN khotwa_schools s ON s.id = a.school_id WHERE a.id = ? AND a.active = 1 AND s.active = 1').bind(officer.id).first();

@@ -157,7 +157,13 @@ artifact; no other workflow can read it, and a pull request cannot start this on
 
 **App Store review (later, not needed for TestFlight)** also needs a privacy-policy address (`https://khotwa-ksa.com/privacy`, with the terms at `/terms`; both are public pages written in `lib/legal-pages.ts` and linked from the sign-in screen and «My account»), the data-use answers (name, e-mail, mobile number and the school's records,
 linked to the person, no tracking; they match `ios/Khotwa/PrivacyInfo.xcprivacy`), iPad screenshots (the app also runs on iPad) and a demo account per role. This app has its own screens,
-which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a framed website.
+which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a framed website. Khutwa has no public sign-up, so it is published to registered
+schools only (Unlisted App Distribution or Custom Apps): see [MOBILE-APP.md](MOBILE-APP.md), «Store distribution: registered schools only», for the
+options and the review notes with a demo school.
+
+**A parent on a temporary password.** When the school creates a parent's account or resets its password, the parent must choose a new one first
+(`lib/parent-password.ts`). The sign-in and `/api/app/me` answers then carry `"mustChangePassword": true`, and the app opens the password change
+(`ParentPasswordFirst`) instead of the home; every parent API but `POST /api/parent/password` answers 403 with the code `password_change_required` until then.
 
 ## Not in this version
 

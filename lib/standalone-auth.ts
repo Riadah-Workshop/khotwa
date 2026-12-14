@@ -11,6 +11,8 @@ import {getFushatiInvite,activateFushatiAdmin} from './fushati/invitations.ts';
 import {parentPhone} from './parent-view.ts';
 import {parentLinkedSchools} from './parent-identities.ts';
 import {recordLoginStamp} from './login-stamps.ts';
+import {loginLockKey} from './login-lock.ts';
+import {PARENT_PASSWORD_PAGE,PASSWORD_CHANGE_REQUIRED,PASSWORD_CHANGE_REQUIRED_TEXT,parentMustChangePassword,parentPasswordWall} from './parent-password.ts';
 import {nativeAppClient} from './request-origin.ts';
 import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordField,resetPage} from './auth-pages.ts';
 import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from './password-reset.ts';
@@ -96,11 +98,15 @@ function gatewayPage(choices:PortalChoice[],returnTo:string,english=false,error=
  const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Choose a page':'خطوة | اختيار الصفحة'}</title><style>${css}.portal{display:block;text-align:start;background:#fff;color:#142c35;border:1px solid #b7c5cc;margin-top:12px;padding:14px}.portal:hover,.portal:focus-visible{border-color:#174f42;background:#eef6f3}.portal small{display:block;color:#52626b;margin-top:4px}</style></head><body><main><a href="/gateway?${query}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a><h1 style="margin-bottom:6px">خطوة • Khotwa</h1><p class="sub">${t('اختر الصفحة التي تريد فتحها','Choose the page to open')}</p>${error?`<p class="error">${t('تعذر فتح هذه الصفحة. اختر صفحة أخرى أو سجّل الدخول من جديد.','That page could not be opened. Choose another or sign in again.')}</p>`:''}<form method="POST" action="/gateway"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${buttons}</form><a href="/logout">${t('تسجيل الخروج','Sign out')}</a></main></body></html>`;
  return new Response(content,{status:error?400:200,headers:htmlHeaders});
 }
-function activationPage(token:string,fullName:string,school:string,error='',success=false,manager=false):Response{
+// What the activation page calls the account, by role: the absence officer is not «the agent» (lib/deputy-invites.ts, activationAccount).
+const ACTIVATION_ROLE={deputy:{title:'تفعيل الوكيل',signIn:'تسجيل دخول وكيل شؤون الطلاب',login:'/login'},manager:{title:'تفعيل مدير المدرسة',signIn:'تسجيل دخول مدير المدرسة',login:'/manager-login'},absence_officer:{title:'تفعيل مسؤول الغياب',signIn:'تسجيل دخول مسؤول الغياب',login:'/login'}} as const;
+type ActivationRole=keyof typeof ACTIVATION_ROLE;
+function activationPage(token:string,fullName:string,school:string,error='',success=false,role:ActivationRole='deputy'):Response{
+ const label=ACTIVATION_ROLE[role]||ACTIVATION_ROLE.deputy;
  const form=`<form method="POST" action="/activate"><input type="hidden" name="token" value="${escapeHtml(token)}"/>${passwordField({id:'password',name:'password',label:'كلمة المرور الجديدة',autocomplete:'new-password',en:false,meter:true})}${passwordField({id:'confirm_password',name:'confirm_password',label:'تأكيد كلمة المرور',autocomplete:'new-password',en:false})}${confirmHint(false)}<button>تفعيل الحساب</button></form>`;
  const intro=`<p>مرحباً ${escapeHtml(fullName)}، مدرسة ${escapeHtml(school)}.</p><p>أنشئ كلمة مرور لحسابك لا تقل عن 12 حرفاً؛ العبارة الطويلة أفضل من الرموز المعقدة. الرابط صالح لمرة واحدة فقط.</p>`;
- const message=success?`<p>تم تفعيل حسابك وتعيين كلمة المرور بنجاح.</p><a href="${manager?'/manager-login':'/login'}">${manager?'تسجيل دخول مدير المدرسة':'تسجيل دخول وكيل شؤون الطلاب'}</a>`:error&&!token?`<p class="error" role="alert">${escapeHtml(error)}</p><a href="/login">العودة لتسجيل الدخول</a>`:`${intro}${error?`<p class="error" role="alert">${escapeHtml(error)}</p>`:''}${form}`;
- const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>خطوة | تفعيل الحساب</title><style>${css}</style></head><body><main><h1>خطوة • ${manager?'تفعيل مدير المدرسة':'تفعيل الوكيل'}</h1>${message}</main><script>${PASSWORD_SCRIPT}</script></body></html>`;
+ const message=success?`<p>تم تفعيل حسابك وتعيين كلمة المرور بنجاح.</p><a href="${label.login}">${label.signIn}</a>`:error&&!token?`<p class="error" role="alert">${escapeHtml(error)}</p><a href="/login">العودة لتسجيل الدخول</a>`:`${intro}${error?`<p class="error" role="alert">${escapeHtml(error)}</p>`:''}${form}`;
+ const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>خطوة | تفعيل الحساب</title><style>${css}</style></head><body><main><h1>خطوة • ${label.title}</h1>${message}</main><script>${PASSWORD_SCRIPT}</script></body></html>`;
  return new Response(html,{status:error?400:200,headers:htmlHeaders});
 }
 function loginOriginRejection(request:Request,configuredOrigins:string|undefined):string|null{
@@ -205,17 +211,19 @@ function appJson(body:unknown,status=200,cookies:string[]=[],extra:Record<string
  return new Response(JSON.stringify(body),{status,headers});
 }
 /** What the app is told about the signed-in account. The administration console is not in the app, so main_admin is never opened there. */
-function appAccount(c:PortalClaim,name:string|null,school:string|null){
- return {role:c.role,name:name||'',school:school||'',phoneTail:c.role==='parent'&&c.phone?c.phone.slice(-3):''};
+function appAccount(c:PortalClaim,name:string|null,school:string|null,mustChangePassword=false){
+ return {role:c.role,name:name||'',school:school||'',phoneTail:c.role==='parent'&&c.phone?c.phone.slice(-3):'',...(mustChangePassword?{mustChangePassword:true}:{})};
 }
+/** A parent still on the temporary password the school gave (lib/parent-password.ts): the app then opens its password screen first. */
+async function mustChangeOf(env:AuthEnv,c:PortalClaim):Promise<boolean>{return c.role==='parent'&&!!env.DB&&await parentMustChangePassword(env.DB,c.phone||'');}
 const APP_ROLE_LABEL:Record<string,[string,string]>={deputy:['وكيل شؤون الطلاب','Student Affairs Agent'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],parent:['ولي أمر','Parent'],fushati_admin:['مدير فسحتي','Fushati manager'],fushati_agent:['موظف فسحتي','Fushati staff'],main_admin:['مدير النظام','System administrator']};
 type LoginWho={raw:string;email:string;phone:string;agent:string;key:string};
 /** What was typed in the one box, read every way it could be meant: an e-mail, a parent's mobile, a cafeteria agent's mobile or national ID. */
 function loginIdentity(input:string):LoginWho{
  const raw=latinDigits(input).trim().replace(/\s+/g,' ').slice(0,100);
  const email=raw.toLowerCase(),phone=parentPhone(raw),agent=normalizeAgentIdentifier(raw)||email;
- // One failure counter for the person, whichever sign-in address was used and however the number was written.
- return {raw,email,phone,agent,key:'login:'+(raw.includes('@')?email:(phone||agent))};
+ // One failure counter for the person, whichever sign-in address was used and however the number was written (lib/login-lock.ts, which also lifts it).
+ return {raw,email,phone,agent,key:loginLockKey(raw)};
 }
 /** Every account whose username and password match what was typed. Usually none or one; two or more means the gateway page asks which to open. */
 async function findPortals(env:AuthEnv,admin:AdminInfo,who:LoginWho,password:string):Promise<PortalClaim[]>{
@@ -370,7 +378,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(request.method==='GET'){
    const token=url.searchParams.get('token')||'';
    const account=await activationAccount(env.DB,token);
-   return {response:account?activationPage(token,account.full_name,account.school_name,'',false,account.role==='manager'):activationPage('','','','رابط التفعيل غير صحيح أو منتهي الصلاحية')};
+   return {response:account?activationPage(token,account.full_name,account.school_name,'',false,account.role):activationPage('','','','رابط التفعيل غير صحيح أو منتهي الصلاحية')};
   }
   if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405})};
   if(loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))return {response:new Response('Forbidden',{status:403})};
@@ -379,10 +387,10 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   const form=new URLSearchParams(raw),token=form.get('token')||'',password=form.get('password')||'',confirm=form.get('confirm_password')||'';
   try{
    const account=await activationAccount(env.DB,token);
-   if(password!==confirm)return {response:account?activationPage(token,account.full_name,account.school_name,'كلمتا المرور غير متطابقتين',false,account.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};
+   if(password!==confirm)return {response:account?activationPage(token,account.full_name,account.school_name,'كلمتا المرور غير متطابقتين',false,account.role):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};
    const check=checkPassword(password,{email:account?.email,name:account?.full_name});
-   if(!check.ok)return {response:account?activationPage(token,account.full_name,account.school_name,firstPasswordProblem(check),false,account.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};
-   return {response:await activateDeputy(env.DB,token,password)?activationPage('','','','',true,account?.role==='manager'):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};}
+   if(!check.ok)return {response:account?activationPage(token,account.full_name,account.school_name,firstPasswordProblem(check),false,account.role):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};
+   return {response:await activateDeputy(env.DB,token,password)?activationPage('','','','',true,account?.role):activationPage('','','','رابط التفعيل مستخدم أو منتهي الصلاحية')};}
   catch{return {response:activationPage('','','','تعذر التفعيل. يرجى التواصل مع مدير النظام')};}
  }
 // Every sign-in address shows the same page and works the same way: the details typed decide which account opens.
@@ -449,7 +457,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
     if(usable.length>1)return {response:appJson({status:'choose',accounts:choice(checked)},200,[clearSessionCookie(),portalsCookie(await signPortals(secret,usable)),markerCookie()])};
     const only=checked[0];
     if(env.DB)await recordLoginStamp(env.DB,only.claim,request.headers.get('user-agent'));
-    return {response:appJson({status:'ready',account:appAccount(only.claim,only.name,only.school)},200,[...await openSession(env,secret,request,only.claim),...clearPortalCookies()])};
+    return {response:appJson({status:'ready',account:appAccount(only.claim,only.name,only.school,await mustChangeOf(env,only.claim))},200,[...await openSession(env,secret,request,only.claim),...clearPortalCookies()])};
    }
    const list=await readPortals(secret,cookieValue(request,PORTALS_COOKIE));
    const ok:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];
@@ -459,7 +467,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    if(!chosen)return {response:appJson({code:'bad_request',accounts:choice(ok)},400)};
    if(env.DB)await recordLoginStamp(env.DB,chosen.claim,request.headers.get('user-agent'));
    const cookies=[...await openSession(env,secret,request,chosen.claim),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
-   return {response:appJson({status:'ready',account:appAccount(chosen.claim,chosen.name,chosen.school)},200,cookies)};
+   return {response:appJson({status:'ready',account:appAccount(chosen.claim,chosen.name,chosen.school,await mustChangeOf(env,chosen.claim))},200,cookies)};
   }catch{return {response:appJson({code:'unavailable'},503)};}
  }
  // The gateway page: behind the sign-in, it lists the accounts the details opened and starts the one that is chosen. It is also the
@@ -524,7 +532,13 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  // Problem reports come from every signed-in role, the read-only manager included, and carry no school data.
  if(path==='/api/app/report'&&request.method==='POST')return identified();
  // Who is signed in, for the app: the same answer for every role, read from the session the gateway just verified.
- if(path==='/api/app/me'&&request.method==='GET')return {response:appJson({status:'ready',account:appAccount(signedIn,verifiedName,verifiedSchool)})};
+ if(path==='/api/app/me'&&request.method==='GET')return {response:appJson({status:'ready',account:appAccount(signedIn,verifiedName,verifiedSchool,await mustChangeOf(env,signedIn))})};
+ // A parent still on the temporary password the school gave reaches only the password change until a new one is chosen (lib/parent-password.ts).
+ if(claim.role==='parent'&&await mustChangeOf(env,claim)){
+  const wall=parentPasswordWall(path);
+  if(wall==='redirect')return {response:redirect(PARENT_PASSWORD_PAGE)};
+  if(wall==='refuse')return {response:Response.json({error:PASSWORD_CHANGE_REQUIRED_TEXT,code:PASSWORD_CHANGE_REQUIRED},{status:403,headers:{'Cache-Control':'no-store'}})};
+ }
  // The absence officer reaches one page and its own API and nothing else: no inbox, no Student Affairs screens, no other API. The page and the
  // API decide what the officer may do (today's class lists, three statuses, until 10:00); this is the wall around them (docs/ABSENCE-OFFICER.md).
  if(claim.role==='absence_officer'){
@@ -556,9 +570,9 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(claim.role!=='manager'&&(path==='/manager'||path.startsWith('/api/manager/'))&&claim.role!=='main_admin')return {response:path.startsWith('/api/')?Response.json({error:'غير مسموح'},{status:403}):redirect('/')};
  if(claim.role==='parent'){
   if(path==='/' )return {response:redirect('/parent')};
-  if(!(path==='/parent'||path.startsWith('/api/parent/')||path==='/api/fushati'||path.startsWith('/api/fushati/')))return {response:path.startsWith('/api/')?Response.json({error:'غير مسموح'},{status:403}):redirect('/parent')};
+  if(!(path==='/parent'||path===PARENT_PASSWORD_PAGE||path.startsWith('/api/parent/')||path==='/api/fushati'||path.startsWith('/api/fushati/')))return {response:path.startsWith('/api/')?Response.json({error:'غير مسموح'},{status:403}):redirect('/parent')};
  }else{
-  if(path==='/parent')return {response:redirect('/')};
+  if(path==='/parent'||path===PARENT_PASSWORD_PAGE)return {response:redirect('/')};
   if(path.startsWith('/api/parent/'))return {response:Response.json({error:'غير مسموح'},{status:403})};
   if(claim.role!=='main_admin'&&(path==='/admin'||path==='/api/admin'||path.startsWith('/api/admin/')))return {response:path.startsWith('/api/')?Response.json({error:'صلاحية مدير النظام فقط'},{status:403}):redirect('/')};
   // External visitor/message services are currently a shared legacy integration.

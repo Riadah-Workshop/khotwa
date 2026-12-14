@@ -2163,4 +2163,10 @@ Object.assign(UI_EN,{
  'كل استئذانات الطلاب منذ بداية البرنامج':'All student early leaves since the programme began',
  'مسح التصفية':'Clear filters',
  'تقرير الاستئذان المنفذ':'Completed early-leave report',
+ // Parents' sign-in lock and temporary password (app/parent-accounts.tsx, lib/login-lock.ts, lib/parent-password.ts)
+ 'رفع قفل الدخول':'Lift sign-in lock',
+ 'رُفع قفل الدخول. يستطيع ولي الأمر الدخول الآن بكلمة مروره.':'The sign-in lock was lifted. The parent can sign in now with their password.',
+ 'لم يكن الدخول مقفلًا لهذا الرقم.':'Sign-in was not locked for this number.',
+ 'أُنشئت كلمة مرور مؤقتة جديدة، وسيُطلب من ولي الأمر تغييرها عند الدخول':'A new temporary password was made; the parent will be asked to change it when signing in',
+ 'دخول ولي الأمر مقفل مؤقتًا بعد محاولات خاطئة متكررة. ارفع القفل بعد التحقق من أن ولي الأمر نفسه من يحاول الدخول.':'The parent\'s sign-in is locked for now after repeated wrong passwords. Lift the lock once you have checked it is the parent trying to sign in.',
 });

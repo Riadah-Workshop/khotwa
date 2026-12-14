@@ -144,6 +144,24 @@ struct AlertStrip: View {
     }
 }
 
+/// A parent signed in with the temporary password the school handed over: the password change, and nothing else, until a new one is chosen.
+/// The server ends the session when it changes, so the parent signs in again and opens the usual home (ParentHome).
+struct ParentPasswordFirst: View {
+    @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var lang: LanguageStore
+    let account: Account
+    @StateObject private var store = ParentStore()
+
+    var body: some View {
+        ForcedPasswordView(account: account, note: lang.t("كلمة المرور التي سلّمتها المدرسة مؤقتة. اختر كلمة مرور خاصة بك لمتابعة أبنائك.", "The password the school gave you is temporary. Choose your own to follow your children.")) { old, new in
+            store.actionError = nil
+            if await store.changePassword(old: old, new: new) { return nil }
+            return store.actionError ?? lang.t("تعذر تغيير كلمة المرور.", "The password could not be changed.")
+        }
+        .task { store.attach(session: session, lang: lang) }
+    }
+}
+
 /// «حسابي» of a parent: the common account screen plus the password.
 struct ParentAccountView: View {
     @EnvironmentObject private var lang: LanguageStore
