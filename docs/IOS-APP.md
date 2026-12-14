@@ -76,6 +76,7 @@ Swift code calls exists, that every field it decodes is one the server sends, th
 * The platform's own seven **tones** (docs/DESIGN.md: green good, amber attention, red absent/problem, blue information, violet settings, teal people, slate neutral),
   with light and dark values; the brand green `#13775A` for buttons and the sign-in header; the school's book icon as the app icon.
 * **Arabic first, English second**, switched in the app (the first launch follows the phone). Layout flips right to left; digits are Latin in both languages.
+  Every call carries `X-Khotwa-App: ios/<version>`; the server's origin check accepts a write without an `Origin` header from a request that names itself the app (the header the app sets does not reach the server), and still refuses a wrong Origin or a cross-site request (`lib/request-origin.ts`).
   Switching the language builds the signed-in home again (it opens on its first tab): the lists inside the tabs keep the old layout direction when it changes under them, and the text came out mirrored. The website answers refusals in Arabic; in English the app shows its own English for the answers it knows (`ios/Khotwa/Core/ServerMessages.swift`, kept in step with the leave rules by `scripts/test-ios-app.mjs`) and the server's own text for any other.
   Dates are Gregorian and in Riyadh time, like the school day on the server.
 * Each role's home is its own small program (`Features/Parent`, `Manager`, `Absence`, `Staff`), so a role can change without touching the others. `RoleRouter`

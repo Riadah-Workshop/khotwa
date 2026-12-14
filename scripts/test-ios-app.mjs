@@ -73,7 +73,7 @@ same(channelOf(`KhotwaApp/${version} (ios)`).channel, 'ios', 'the user agent the
 same(channelOf(`KhotwaApp/${version} (ios)`).version, version);
 ok(/^(?:ios|android)\/\d{1,3}(?:\.\d{1,3}){1,3}$/.test('ios/' + version), 'the X-Khotwa-App header matches the server pattern');
 ok(swift.includes('"X-Khotwa-App"') && swift.includes('"KhotwaApp/"') && swift.includes('" (ios)"'), 'the app sends the header and the user agent');
-ok(authSource.includes("request.headers.get('x-khotwa-app')"), 'the server reads X-Khotwa-App');
+ok(read('lib/request-origin.ts').includes("request.headers.get('x-khotwa-app')") && authSource.includes('nativeAppClient(request)'), 'the server reads X-Khotwa-App (one reading, shared by sign-in and the origin check)');
 ok(/KHOTWA_HOST:\s*[a-z0-9.-]+\s*$/m.test(config), 'only the host is kept in the build settings ("//" is a comment there)');
 ok(/iOS:\s*"16\.0"/.test(config), 'the deployment target is iOS 16 (NavigationStack and friends)');
 

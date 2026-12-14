@@ -11,6 +11,7 @@ import {getFushatiInvite,activateFushatiAdmin} from './fushati/invitations.ts';
 import {parentPhone} from './parent-view.ts';
 import {parentLinkedSchools} from './parent-identities.ts';
 import {recordLoginStamp} from './login-stamps.ts';
+import {nativeAppClient} from './request-origin.ts';
 import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordField,resetPage} from './auth-pages.ts';
 import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from './password-reset.ts';
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
@@ -186,7 +187,7 @@ function landing(c:PortalClaim,target:string):string{
 // page would not: it calls the same findPortals, the same throttle, the same signed cookies. A browser page on another site cannot call it: the
 // app names itself in a header a page cannot add to a cross-site request without a preflight this server never answers.
 /** «ios/1.0.0» or «android/1.0.0» from the X-Khotwa-App header; anything else is not the app. */
-function appClient(request:Request):string|null{const v=request.headers.get('x-khotwa-app')||'';return /^(ios|android)\/\d{1,3}(?:\.\d{1,3}){1,3}$/.test(v)?v:null;}
+function appClient(request:Request):string|null{return nativeAppClient(request);}
 function appJson(body:unknown,status=200,cookies:string[]=[],extra:Record<string,string>={}):Response{
  const headers=new Headers({'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...extra});
  for(const c of cookies)headers.append('Set-Cookie',c);
