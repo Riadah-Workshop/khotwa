@@ -18,6 +18,8 @@ declare namespace Cloudflare {
     KHOTWA_SMTP_RELAY_URL?: string;
     KHOTWA_SMTP_RELAY_TOKEN?: string;
     KHOTWA_PUSH_RELAY_URL?: string;
+    /** «on» mails a notice when an account is opened in a browser or phone that had not opened it before (lib/signin-alerts.ts). Off when absent. */
+    KHOTWA_SIGNIN_ALERTS?: string;
     RESEND_WEBHOOK_SECRET?: string;
   }
 }

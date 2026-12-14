@@ -33,7 +33,7 @@ signed cookies and the same sign-in stamp (the account page shows "app" as the c
 | `GET /api/app/me` | `{status:"ready", account}` for any signed-in role (read from the verified session); `401` when nobody is signed in. The app calls it at launch |
 
 `account` is `{role, name, school, phoneTail}` (a parent's number is only its last three digits). The cookie is the website's own
-(`__Host-khotwa_session`, HttpOnly, Secure, twelve hours); URLSession keeps it. The app stores **no password and no token**. Signing out calls the website's
+(`__Host-khotwa_session`, HttpOnly, Secure, thirty days, because the app asks to stay signed in; it sends `remember:false` to get the website's twelve hours); URLSession keeps it. The app stores **no password and no token**. Signing out calls the website's
 `/logout` and deletes the cookies; a 401 from any call returns the person to sign-in.
 
 Safety rules (tested in `scripts/test-app-session.mjs`):

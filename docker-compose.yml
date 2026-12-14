@@ -22,6 +22,8 @@ services:
       KHOTWA_SMTP_PASSWORD: ${KHOTWA_SMTP_PASSWORD:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+      # «on» e-mails a notice when an account is opened from a new browser or phone (docs/ACCOUNT-SECURITY.md). Off when empty.
+      KHOTWA_SIGNIN_ALERTS: ${KHOTWA_SIGNIN_ALERTS:-}
       # Previously omitted: pass optional integrations through to the Worker.
       # Leave blank if a separate portal/service has not been configured.
       VISITOR_PORTAL_URL: ${VISITOR_PORTAL_URL:-}
