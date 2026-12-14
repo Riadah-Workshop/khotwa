@@ -98,6 +98,7 @@ const PAGES = {
   '/admin': ['admin', 'adminInSchool'],
   '/manager': ['admin', 'adminInSchool', 'manager'],
   '/parent': ['parent'],
+  '/parent/password': ['parent'], // the parent's password change (lib/parent-password.ts); the only page while a temporary password is in use
   '/absence': ['absenceOfficer'],
   '/account': ['deputy', 'deputyDefault'],
   '/fushati/admin': ['admin', 'adminInSchool', 'fushatiAdmin'],
