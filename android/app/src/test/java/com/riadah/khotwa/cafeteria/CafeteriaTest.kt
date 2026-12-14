@@ -69,7 +69,7 @@ class CafeteriaTest {
         assertEquals("12.05", Money.plain(1205))
         val ar = LanguageStore(null, AppLanguage.AR)
         assertEquals("12.50 ر.س", Money.text(1250, ar))
-        ar.language = AppLanguage.EN
+        ar.choose(AppLanguage.EN)
         assertEquals("SAR 12.50", Money.text(1250, ar))
     }
 
