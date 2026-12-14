@@ -62,7 +62,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
      'رقم الجوال (وهو اسم الدخول) وكلمة المرور محفوظة بصيغة مشفّرة غير قابلة للاسترجاع، والمدارس والأبناء المرتبطون بهذا الرقم.',
      'طلبات الاستئذان التي يرسلها ولي الأمر (الابن والتاريخ والسبب) وردّ المدرسة عليها.',
      'الإشعارات التي ترسلها المدرسة، وهل قُرئت.',
-     'في تطبيق iPhone، إن سمح ولي الأمر بالتنبيهات: رمز التنبيهات الذي تعطيه Apple للجهاز.',
+     'في تطبيقي iPhone وAndroid، إن سمح ولي الأمر بالتنبيهات: رمز التنبيهات الذي تعطيه Apple أو Google للجهاز.',
      'شحن محفظة المقصف: صورة إيصال التحويل البنكي (صورة أو PDF)، أو الدفع الإلكتروني (المبلغ والحالة ومرجع مزوّد الدفع). تُكتب بيانات البطاقة في صفحة مزوّد الدفع، ولا تصل إلى خطوة أبدًا.',
     ]},
     'منسوبو المدرسة (وكيل شؤون الطلاب ومدير المدرسة ومسؤول الغياب) ومنسوبو المقصف:',
@@ -75,7 +75,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'سجل الدخول: الوقت والدور والمدرسة، ومن الموقع أو التطبيق، وإصدار التطبيق. يُحذف بعد 180 يومًا. لا يُحفظ فيه موقع ولا عنوان IP ولا معرّف جهاز.',
      'سجل التغييرات: من أجرى التغيير (الاسم والبريد أو الجوال والدور والمدرسة) ومتى، وفي أي شاشة، وعلى أي سجلات، وهل نجح.',
-     'تقارير الأعطال: رسالة الخطأ والصفحة والدور ونسخة الموقع أو التطبيق ونظام التشغيل. ومن تطبيق Android أيضًا: طراز الجهاز وإصدار النظام والتطبيق، وهل أذونات الموقع والتنبيهات والكاميرا مفعّلة.',
+     'تقارير الأعطال: رسالة الخطأ والصفحة والدور ونسخة الموقع أو التطبيق ونظام التشغيل. ومن تطبيق Android القديم الذي يعرض الموقع داخل التطبيق أيضًا: طراز الجهاز وإصدار النظام والتطبيق، وهل أذونات الموقع والتنبيهات والكاميرا مفعّلة.',
     ]},
    ]},
    {id: 'use', title: '3. كيف نستخدم البيانات', body: [
@@ -111,10 +111,11 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'البريد الإلكتروني: تُرسل الرسائل عبر [TO FILL: مزوّد البريد المستخدم؛ يدعم النظام خادم بريد SMTP (الافتراضي Hostinger) أو خدمة Resend]، ويصله عنوان المستلم ونص الرسالة.',
      'خدمة التنبيهات من Apple: لتنبيهات iPhone، ويصلها رمز الجهاز ونص قصير لا يذكر اسم أي طالب.',
+     'خدمة Firebase Cloud Messaging من Google: لتنبيهات Android، ويصلها رمز الجهاز ونص قصير لا يذكر اسم أي طالب.',
      'مزوّد الدفع Moyasar: فقط إن فُعّل شحن محفظة المقصف إلكترونيًا، ويصله المبلغ ومرجع قصير، ولا يصله جوال ولي الأمر ولا اسم الطالب ولا المدرسة.',
      'واتساب: حين يختار منسوب المدرسة إبلاغ ولي الأمر عبر واتساب، يفتح خطوة تطبيق واتساب على جهاز المنسوب برسالة جاهزة (قد تتضمن اسم الطالب وغيابه) ورقم ولي الأمر، ويرسلها المنسوب من حسابه. لا يرسل خطوة رسائل واتساب بنفسه.',
      'OpenStreetMap: خريطة المقصف تحمّل صور الخريطة من خوادم OpenStreetMap، فيصلها عنوان IP للجهاز الذي يعرض الخريطة.',
-     'تطبيق Android: يقرأ الرموز (الباركود) بمكتبة ML Kit من Google على الجهاز، ويتحقق من التحديثات عبر Google Play. [TO FILL: تأكيد ما تجمعه Google عبر ML Kit وتحديثات Google Play]',
+     'تطبيق Android: يقرأ الرموز (الباركود) بمكتبة ML Kit من Google على الجهاز نفسه، ولا تُرسل صور الكاميرا إلى أي جهة. [TO FILL: تأكيد ما تجمعه Google عبر ML Kit]',
      'خدمة خارجية قديمة للزوار ورسائل أولياء الأمور، مربوطة بالمدرسة الأصلية فقط ولا تعمل إلا إن ضُبطت. [TO FILL: هل تُستخدم هذه الخدمة الخارجية في التشغيل الفعلي ومن يشغّلها، أو إزالتها]',
      'مزوّد الاستضافة الذي يعمل عليه الخادم: [TO FILL: اسم مزوّد الاستضافة].',
      'الجهات الرسمية حين يلزم النظام بذلك.',
@@ -123,7 +124,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    ]},
    {id: 'storage', title: '6. أين تُحفظ البيانات', body: [
     'تُحفظ البيانات والملفات المرفوعة في قاعدة بيانات ومخزن ملفات على خادم يديره [TO FILL: مزوّد الاستضافة] في [TO FILL: الدولة والمدينة التي يقع فيها الخادم]. [TO FILL: إن كان الخادم خارج المملكة: الأساس النظامي لنقل البيانات خارجها]',
-    'على الجوال: يستطيع تطبيق iPhone حفظ بيانات الدخول على الجهاز نفسه خلف Face ID أو Touch ID (في سلسلة مفاتيح الجهاز فقط، دون iCloud)، ولا تُحفظ بيانات دخول مدير النظام أبدًا. ويحفظ التطبيق اللغة المختارة.',
+    'على الجوال: يستطيع تطبيق iPhone حفظ بيانات الدخول على الجهاز نفسه خلف Face ID أو Touch ID (في سلسلة مفاتيح الجهاز فقط، دون iCloud)، ويستطيع تطبيق Android حفظها مشفّرة بمفتاح في مخزن مفاتيح الجهاز لا يُفتح إلا بالبصمة أو بصمة الوجه في الأجهزة التي تدعمها (دون نسخ احتياطي)، ولا تُحفظ بيانات دخول مدير النظام أبدًا. ويحفظ التطبيق اللغة المختارة.',
    ]},
    {id: 'retention', title: '7. مدة الاحتفاظ', body: [
     'ما يحدده النظام اليوم:',
@@ -201,7 +202,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
      'Mobile number (which is the sign-in name), the password stored only in a one-way hashed form, and the schools and children linked to that number.',
      'Leave requests the parent sends (child, date, reason) and the school’s answer.',
      'Notifications the school sends, and whether they were read.',
-     'In the iPhone app, if the parent allows notifications: the notification token Apple gives the phone.',
+     'In the iPhone and Android apps, if the parent allows notifications: the notification token Apple or Google gives the phone.',
      'Cafeteria wallet top-ups: a picture or PDF of the bank transfer receipt, or an online payment (amount, status and the payment provider’s reference). Card details are typed on the payment provider’s page and never reach Khotwa.',
     ]},
     'School staff (Student Affairs agent, school manager, absence officer) and cafeteria staff:',
@@ -214,7 +215,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'Sign-in record: time, role, school, website or app, and app version. Deleted after 180 days. It holds no location, IP address or device identifier.',
      'Change log: who made a change (name, e-mail or mobile, role, school), when, on which screen, to which records, and whether it worked.',
-     'Error reports: the error message, page, role, website or app version and operating system. From the Android app also the device model, system and app versions, and whether location, notification and camera permissions are on.',
+     'Error reports: the error message, page, role, website or app version and operating system. From the older Android app that shows the website inside the app also the device model, system and app versions, and whether location, notification and camera permissions are on.',
     ]},
    ]},
    {id: 'use', title: '3. How the information is used', body: [
@@ -250,10 +251,11 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'E-mail: messages are sent through [TO FILL: the e-mail provider used; the system supports an SMTP mail server (Hostinger by default) or the Resend service], which receives the recipient’s address and the message.',
      'Apple’s push notification service: for iPhone notifications; it receives the device token and a short text that names no student.',
+     'Google’s Firebase Cloud Messaging: for Android notifications; it receives the device token and a short text that names no student.',
      'The payment provider Moyasar: only if online cafeteria top-up is switched on; it receives the amount and a short reference, not the parent’s mobile number, the child’s name or the school.',
      'WhatsApp: when a staff member chooses to notify a parent by WhatsApp, Khotwa opens WhatsApp on the staff member’s device with a prepared message (which can include the child’s name and absence) and the parent’s number, and the staff member sends it from their own account. Khotwa does not send WhatsApp messages itself.',
      'OpenStreetMap: the cafeteria map loads map pictures from OpenStreetMap’s servers, which see the IP address of the device showing the map.',
-     'The Android app reads barcodes with Google’s ML Kit library on the phone and checks for updates through Google Play. [TO FILL: confirm what Google collects through ML Kit and Google Play updates]',
+     'The Android app reads barcodes with Google’s ML Kit library on the phone itself; camera pictures are not sent anywhere. [TO FILL: confirm what Google collects through ML Kit]',
      'An older external service for visitors and parents’ messages, linked to the original school only and working only when configured. [TO FILL: whether this external service is used in production and who runs it, or remove it]',
      'The hosting provider the server runs on: [TO FILL: name of the hosting provider].',
      'Public authorities, when the law requires it.',
@@ -262,7 +264,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    ]},
    {id: 'storage', title: '6. Where it is stored', body: [
     'Data and uploaded files are stored in a database and file storage on a server run by [TO FILL: hosting provider] in [TO FILL: country and city where the server is]. [TO FILL: if the server is outside the Kingdom, the legal basis for transferring data outside it]',
-    'On the phone: the iPhone app can keep sign-in details on the phone itself behind Face ID or Touch ID (in this device’s keychain only, not in iCloud); the system administrator’s details are never kept. The app also remembers the chosen language.',
+    'On the phone: the iPhone app can keep sign-in details on the phone itself behind Face ID or Touch ID (in this device’s keychain only, not in iCloud), and the Android app can keep them encrypted with a key in the phone’s keystore that only the fingerprint, or a strong face unlock where the phone has one, opens (not backed up); the system administrator’s details are never kept. The app also remembers the chosen language.',
    ]},
    {id: 'retention', title: '7. How long it is kept', body: [
     'What the system sets today:',
