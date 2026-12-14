@@ -37,11 +37,13 @@ export async function ownAccount(db:D1Database,claim:DataClaim):Promise<Own|null
  return null;
 }
 
+/** A read that may fail on an older database: its fallback instead. */
+async function safe<T>(read:()=>Promise<T>,fallback:T):Promise<T>{try{return await read();}catch{return fallback;}}
+
 /** The account's own data, for the person themself (PDPL right of access). */
 export async function exportAccountData(db:D1Database,claim:DataClaim,now=new Date()):Promise<Record<string,unknown>|null>{
  const own=await ownAccount(db,claim);if(!own)return null;
  const key=accountKey(claim);
- const safe=async<T>(read:()=>Promise<T>,fallback:T)=>{try{return await read();}catch{return fallback;}};
  const signIns=await safe(async()=>(await db.prepare('SELECT signed_in_at AS at,channel,app_version AS appVersion FROM khotwa_login_stamps WHERE account_key=? ORDER BY signed_in_at DESC LIMIT 1000').bind(key).all<{at:string;channel:string;appVersion:string}>()).results,[]);
  const changes=await safe(async()=>(await db.prepare('SELECT at,action,channel FROM khotwa_change_log WHERE actor_id=? ORDER BY at DESC LIMIT 2000').bind(claim.uid).all<{at:string;action:string;channel:string}>()).results,[]);
  const pendingEmail=SCHOOL_ACCOUNT.has(claim.role)?await safe(async()=>(await db.prepare('SELECT new_email FROM khotwa_account_email_changes WHERE account_id=? AND expires_at>?').bind(claim.uid,now.getTime()).first<{new_email:string}>())?.new_email||null,null):null;
