@@ -37,7 +37,8 @@ try {
   assert.match(main, /name="password"/);
   assert.match(main, /action="\/login"/);
   assert.equal((main.match(/<form\b/g) || []).length, 1, 'one form');
-  assert.equal((main.match(/<input\b(?![^>]*type="hidden")/g) || []).length, 2, 'two boxes a person fills: the username or mobile, and the password');
+  assert.equal((main.match(/<input\b(?![^>]*type="(?:hidden|checkbox)")/g) || []).length, 2, 'two boxes a person fills: the username or mobile, and the password');
+  assert.equal((main.match(/<input\b[^>]*type="checkbox"/g) || []).length, 1, 'one optional tick box: keep me signed in');
   // The language switch, «forgot your password» and the two public pages (privacy policy, terms of use). None names a role or leads to
   // another sign-in page.
   const hrefs = [...main.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
