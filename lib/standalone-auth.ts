@@ -17,7 +17,7 @@ import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from 
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {noteSignIn} from './signin-alerts.ts';
-import {handleAccountLifecycle} from './account-lifecycle.ts';
+import {handleAccountData} from './account-data.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
@@ -187,8 +187,8 @@ function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='de
 function landing(c:PortalClaim,target:string):string{
  const home=homeFor(c);if(target==='/'||target===home)return home;
  const path=target.split(/[?#]/)[0];
- // Every account's own pages: «حذف الحساب» and «تنزيل بياناتي» for all, «حسابي» for the school's staff (the stores link to /account/delete).
- if(c.role!=='main_admin'&&(path==='/account/delete'||path==='/account/data'))return target;
+ // Every account's own pages: «تنزيل بياناتي» for all, «حسابي» for the school's staff.
+ if(c.role!=='main_admin'&&path==='/account/data')return target;
  if(path==='/account'&&(c.role==='deputy'||c.role==='manager'||c.role==='absence_officer'))return target;
  const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/absence')||path.startsWith('/fushati')):path===home;
  return own?target:home;
@@ -511,8 +511,9 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(verifiedName||signedIn.role==='parent'){headers.set('oai-authenticated-user-full-name',encodeURIComponent(verifiedName||'ولي الأمر'));headers.set('oai-authenticated-user-full-name-encoding','percent-encoded-utf-8');}
   return {request:new Request(request,{headers}),school:{schoolId:signedIn.sid,role:signedIn.role,identity:signedIn.uid}};
  };
- // «حذف الحساب» and «تنزيل بياناتي» (lib/account-lifecycle.ts): every role's own account, answered here, before the role walls below.
- if(path==='/account/delete'||path==='/account/data')return {response:await handleAccountLifecycle(request,env,claim,request.method!=='POST'||!loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))};
+ // «تنزيل بياناتي» (lib/account-data.ts): every role's own account data, answered here, before the role walls below. There is no
+ // self-service deletion: the records are kept for audit; the school administration creates and switches off accounts.
+ if(path==='/account/data')return {response:await handleAccountData(request,env,claim)};
  // «حسابي»: the school's staff (Student Affairs agent, school manager, absence officer) manage their own account here. It is placed before
  // the walls because it is the person's own account, not school records: the read-only manager may still change their own password.
  if(path==='/account'||path.startsWith('/api/account/')){

@@ -5,7 +5,6 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {hashPassword,verifyPassword,temporaryPassword} from '../../../lib/account-security';
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from '../../../lib/password-policy';
 import {spendAllowance} from '../../../lib/password-reset';
-import {markDeletionDone} from '../../../lib/account-lifecycle';
 import {parentLinkedSchools} from '../../../lib/parent-identities';
 import {tableName} from '../../../lib/school-sql';
 import {parentPhone as normalizeParentPhone} from '../../../lib/parent-view';
@@ -335,9 +334,7 @@ export async function POST(req:Request){
     || await db().prepare('SELECT 1 FROM fushati_transfers WHERE reviewed_by=? LIMIT 1').bind(v.id).first();
    if(history)return err('الحساب مرتبط بسجلات مالية أو قوائم سابقة. أوقف الحساب للمحافظة على سجل التدقيق.',409);
    await db().batch([db().prepare('DELETE FROM fushati_assignments WHERE user_id=?').bind(v.id),db().prepare('DELETE FROM fushati_users WHERE id=?').bind(v.id)]);
-   await audit(access.userId,op,'user',v.id);
-   await markDeletionDone(db(),v.id,access.userId,env);
-   return response({ok:true});
+   await audit(access.userId,op,'user',v.id);return response({ok:true});
   }
   if(op==='edit-user'||op==='reset-user'){
    const v=parse(data,z.object({id,fullName:name.optional(),phone:z.string().trim().max(30).optional(),active:flag.optional(),cafeteriaIds:z.array(id).max(100).optional(),permissions:z.array(z.string()).max(30).optional()}));

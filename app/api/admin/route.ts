@@ -15,7 +15,6 @@ import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
-import {markDeletionDone} from '../../../lib/account-lifecycle';
 export const dynamic='force-dynamic';
 const id=z.string().regex(/^(?:default|[a-f0-9]{12})$/);
 const email=z.string().trim().toLowerCase().email().max(200);
@@ -163,8 +162,6 @@ export async function POST(req:Request){
    // The school's signature names (Student Affairs, principal) are not an absence officer's to remove.
    if(!officer)await db.prepare(`DELETE FROM "${tableName(row.school_id,'settings')}" WHERE id=? AND value=?`).bind(role?'principal':'deputy',row.full_name).run();
    await completeAudit();
-   // A deletion the person asked for on /account/delete is now done: the request is closed and they are told (lib/account-lifecycle.ts).
-   await markDeletionDone(db,v.id,(await getChatGPTUser())?.email||'admin',env);
    return json({ok:true});
   }
   if(body.op==='delete-parent'){
@@ -180,8 +177,6 @@ export async function POST(req:Request){
    const linked=await db.prepare('SELECT 1 AS found FROM khotwa_parent_memberships WHERE phone=? LIMIT 1').bind(phone).first();
    if(!linked)await db.batch([db.prepare('DELETE FROM khotwa_parent_identities WHERE phone=?').bind(phone),db.prepare('DELETE FROM khotwa_push_devices WHERE parent_phone=?').bind(phone)]);
    await completeAudit();
-   // The parent's sign-in is gone only when no school is left; then a deletion request of theirs is done.
-   if(!linked)await markDeletionDone(db,'parent:'+phone,(await getChatGPTUser())?.email||'admin',env);
    return json({ok:true});
   }
   if(body.op==='delete-school'){

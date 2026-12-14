@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «حسابي»: who is signed in, the language, the website, the account's data and its deletion, sign out. The same screen in every role's home.
+/// «حسابي»: who is signed in, the language, the website, the account's data, sign out. The same screen in every role's home.
 struct AccountView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
@@ -75,8 +75,9 @@ struct AccountView: View {
                 }
             }
 
-            // The account's own data and its deletion (App Store guideline 5.1.1(v)): the website's pages, opened in Safari, where the
-            // person signs in and is brought back (lib/account-lifecycle.ts). The system administrator's account is not deleted here.
+            // The account's own data: the website's pages, opened in Safari, where the person signs in and is brought back
+            // (lib/account-data.ts). There is no self-service deletion: the records are kept for audit, and the school administration
+            // creates and switches off accounts.
             if account.kind != .mainAdmin {
                 Section {
                     if [.deputy, .manager, .absenceOfficer].contains(account.kind) {
@@ -87,11 +88,8 @@ struct AccountView: View {
                     Link(destination: webPage("account/data")) {
                         Label(lang.t("تنزيل بياناتي", "Download my data"), systemImage: "square.and.arrow.down")
                     }
-                    Link(destination: webPage("account/delete")) {
-                        Label(lang.t("حذف الحساب", "Delete account"), systemImage: "trash").foregroundColor(.red)
-                    }
                 } footer: {
-                    Text(lang.t("حسابك أنشأته المدرسة: يصل طلب الحذف إلى مدير النظام لينفذه خلال 30 يومًا.", "The school created your account: a deletion request reaches the system administrator, who acts on it within 30 days."))
+                    Text(lang.t("حسابك أنشأته المدرسة وتديره إدارتها.", "Your account was created by the school and is managed by its administration."))
                 }
             }
 

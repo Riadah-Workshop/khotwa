@@ -1,6 +1,6 @@
 'use client';
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
-import {Check, Clock, Download, LogOut, Mail, ShieldCheck, Trash2, UserRound} from 'lucide-react';
+import {Check, Clock, Download, LogOut, Mail, ShieldCheck, UserRound} from 'lucide-react';
 import {PasswordField} from '../ui/password-field';
 import {checkPassword} from '../../lib/password-policy';
 import './profile.css';
@@ -19,9 +19,10 @@ const when = (value: string | null) => {
 /**
  * «حسابي» — the own account of the school's staff (Student Affairs agent, school manager, absence officer): who the account is,
  * change the name, change the password (current password asked, a long phrase welcomed, no symbol rules), change the e-mail
- * (confirmed from the new address, the old address is told), see the latest sign-ins, end every session on every device,
- * download a copy of the account's data and ask for the account to be deleted (/account/data and /account/delete, served by the
- * gateway: lib/account-lifecycle.ts). The rules are lib/password-policy.ts; the server enforces them, the screen only explains.
+ * (confirmed from the new address, the old address is told), see the latest sign-ins, end every session on every device and
+ * download a copy of the account's data (/account/data, served by the gateway: lib/account-data.ts). There is no self-service
+ * deletion: the records are kept for audit, and the school administration creates and switches off accounts. The rules are
+ * lib/password-policy.ts; the server enforces them, the screen only explains.
  */
 export default function AccountPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -139,10 +140,9 @@ export default function AccountPage() {
     </div>
 
     <section className="acct-card" aria-labelledby="acct-data">
-      <h2 id="acct-data"><Download size={19}/> بياناتك وحذف الحساب</h2>
-      <p className="acct-muted">نزّل نسخة من بيانات حسابك (الاسم والبريد وعمليات الدخول وما غيّرته)، أو اطلب حذف الحساب. حسابك أنشأته المدرسة، فيصل طلب الحذف إلى مدير النظام لينفذه خلال 30 يومًا، ويمكنك إلغاؤه ما دام مفتوحًا.</p>
-      <p><a className="acct-ghost" href="/account/data" download><Download size={16}/> تنزيل بياناتي</a>{' '}
-        <a className="acct-ghost" href="/account/delete"><Trash2 size={16}/> حذف الحساب</a></p>
+      <h2 id="acct-data"><Download size={19}/> بياناتك</h2>
+      <p className="acct-muted">نزّل نسخة من بيانات حسابك (الاسم والبريد وعمليات الدخول وما غيّرته).</p>
+      <p><a className="acct-ghost" href="/account/data" download><Download size={16}/> تنزيل بياناتي</a></p>
     </section>
 
     <details className="acct-card acct-tips">

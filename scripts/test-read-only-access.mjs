@@ -53,7 +53,6 @@ for(const name of files){
 // test, so a second-layer guard cannot be forgotten silently. Retired routes (410) are skipped.
 const OWN_PROTECTION={
  'account/profile/route.ts':'gateway: the school\'s staff accounts only (Student Affairs Agent, school manager, absence officer); each edits its own account only, never school records',
- 'admin/account-requests/route.ts':'gateway and route: system administrator only',
  'admin/route.ts':'gateway and route: system administrator only',
  'admin/diagnostics/route.ts':'gateway and route: system administrator only',
  'admin/students/route.ts':'gateway and route: system administrator only',

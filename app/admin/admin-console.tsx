@@ -13,7 +13,6 @@ import type {Tone} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
 import DiagnosticsPanel from './diagnostics-panel';
 import ChangeLogPanel from './change-log-panel';
-import AccountRequestsPanel from './account-requests-panel';
 import StudentCleanup from './student-cleanup';
 import FushatiCleanup from './fushati-cleanup';
 import BackupRestore from './backup-restore';
@@ -324,7 +323,6 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
             <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="green" disabled={busy || !schools.some(s => s.active)}><UserPlus size={18}/>{t('إنشاء وإرسال الدعوة', 'Create & send invitation')}</button></div>
           </form>
         </Card>
-        <AccountRequestsPanel lang={lang} active={section === 'users'}/>
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="cafeteria" active={section === 'cafeteria'}>

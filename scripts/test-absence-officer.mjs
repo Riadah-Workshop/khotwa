@@ -347,9 +347,9 @@ try {
         assert.equal(answer.allowed, false, `${method} ${path} must not reach the officer`);
       }
     }
-    // «حسابي» is his own account (name, password, e-mail, sessions), not school records, and so are «حذف الحساب» and «تنزيل بياناتي».
+    // «حسابي» is his own account (name, password, e-mail, sessions), not school records, and so is «تنزيل بياناتي».
     for (const path of ['/account', '/api/account/profile']) assert.equal((await gate(cookie, path)).allowed, true, `${path} is the officer's own account`);
-    for (const path of ['/account/delete', '/account/data']) assert.equal((await gate(cookie, path)).status, 200, `${path} is answered by the gateway for the officer`);
+    assert.equal((await gate(cookie, '/account/data')).status, 200, '/account/data is answered by the gateway for the officer');
     assert.equal((await gate(cookie, '/api/account/profile', {method: 'POST'})).allowed, true);
     // The one thing every signed-in role may do besides: tell the owner of a problem, with no school data.
     assert.equal((await gate(cookie, '/api/app/report', {method: 'POST'})).allowed, true);

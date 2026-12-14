@@ -56,7 +56,6 @@ POLICY['/api/admin/fushati'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/diagnostics'] = ['admin', 'adminInSchool'];
 POLICY['/api/trip-cleanup'] = ['admin', 'adminInSchool'];
 POLICY['/api/account/profile'] = ['deputy', 'deputyDefault', 'manager', 'absenceOfficer']; // «حسابي»: the school's staff manage their own account (the manager too: it is his own account, not school records)
-POLICY['/api/admin/account-requests'] = ['admin', 'adminInSchool']; // account deletion requests: the administrator answers them (checked in test-account-lifecycle.mjs)
 POLICY['/api/manager/overview'] = ['admin', 'adminInSchool', 'manager']; // managers: GET only (checked below)
 POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
