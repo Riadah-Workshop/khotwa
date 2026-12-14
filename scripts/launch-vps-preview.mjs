@@ -18,7 +18,7 @@ if(hashParts.length!==4||hashParts[0]!=='pbkdf2-sha256'||!/^\d+$/.test(hashParts
   process.exit(1);
 }
 const runtimeEnv={...process.env, KHOTWA_SMTP_RELAY_TOKEN:randomBytes(32).toString('hex'), KHOTWA_SMTP_RELAY_URL:'http://127.0.0.1:3765/internal/mail', KHOTWA_PUSH_RELAY_URL:'http://127.0.0.1:3765/internal/push'};
-const vars=[...required,'KHOTWA_SMTP_RELAY_TOKEN','KHOTWA_SMTP_RELAY_URL','KHOTWA_PUSH_RELAY_URL','KHOTWA_PUBLIC_ORIGINS','KHOTWA_APP_URL','KHOTWA_FROM_EMAIL','KHOTWA_SMTP_HOST','KHOTWA_SMTP_PORT','KHOTWA_SMTP_USER','KHOTWA_SMTP_PASSWORD','RESEND_API_KEY','RESEND_WEBHOOK_SECRET','VISITOR_PORTAL_URL','VISITOR_ADMIN_KEY','MOYASAR_SECRET_KEY','PARENT_SERVICE_KEY','BACKUP_EXPORT_KEY','BACKUP_EXPORT_EXPIRES_AT','CARE_IMPORT_KEY'];
+const vars=[...required,'KHOTWA_SMTP_RELAY_TOKEN','KHOTWA_SMTP_RELAY_URL','KHOTWA_PUSH_RELAY_URL','KHOTWA_PUBLIC_ORIGINS','KHOTWA_APP_URL','KHOTWA_FROM_EMAIL','KHOTWA_REGISTRAR_ALIAS_EMAILS','KHOTWA_SMTP_HOST','KHOTWA_SMTP_PORT','KHOTWA_SMTP_USER','KHOTWA_SMTP_PASSWORD','RESEND_API_KEY','RESEND_WEBHOOK_SECRET','VISITOR_PORTAL_URL','VISITOR_ADMIN_KEY','MOYASAR_SECRET_KEY','PARENT_SERVICE_KEY','BACKUP_EXPORT_KEY','BACKUP_EXPORT_EXPIRES_AT','CARE_IMPORT_KEY'];
 const file='dist/server/.dev.vars';
 try {mkdirSync('dist/server',{recursive:true});} catch(error){console.error('[khotwa-startup] Cannot create Wrangler runtime directory:',error?.code||'error');process.exit(1);}
 // Wrangler reads vars for the Worker from the same directory as its config.

@@ -14,5 +14,6 @@ Every header that names the school (the workspace top bar and every printed repo
 ## The Khotwa picture
 
 The Khotwa/ATS picture (`/ats-logo.jpg`) is no longer drawn anywhere: the side brand, the footer and the report headers show the
-name «خطوة» as text only. The school's own emblem, the Ministry of Education mark and the national marks stay in `SchoolIdentity`.
+name «خطوة» as text only. The school's own emblem stays in `SchoolIdentity`. The Ministry of Education logo and the Saudi national emblem were removed from
+the app and from `public/`; the Vision 2030 mark is still shown on headers that pass `national`.
 The file itself is left in `public/` because a test uses it as a sample photo.
