@@ -4,8 +4,9 @@ The native Android app in `android/` is the twin of the native iPhone app in `io
 server routes, the same Arabic and English wording, the same account rules. It is written in Kotlin with Jetpack Compose, mirroring `ios/Khotwa` file by file
 (`Features/Staff/CasesScreen.swift` → `features/staff/CasesScreen.kt`), so a change to one app has an obvious place in the other.
 
-It replaces, for Android, the older app in `mobile/` that shows the website inside a frame ([MOBILE-APP.md](MOBILE-APP.md)). Both use the application id
-`com.riadah.khotwa`, and Google Play holds one app per id: publish the native app, not the shell (or give the shell another id first).
+It replaces, for Android, the older app in `mobile/` that shows the website inside a frame ([MOBILE-APP.md](MOBILE-APP.md)), which is retired. The native app
+owns the application id `com.riadah.khotwa` on Google Play; the shell now defaults to `com.riadah.khotwa.web`, so the two can never be confused. Anyone who
+installed the shell's test file (`mobile-v1.0.0`, same id, debug key) uninstalls it before installing from Google Play.
 
 ## What each account gets
 

@@ -13,8 +13,9 @@ if (!/^https:\/\/[^/\s]+\/?$/i.test(address)) {
 const site = new URL(address);
 
 const config = {
-  // The application id is permanent once the app is published in a store: choose it before the first release.
-  appId: process.env.KHOTWA_APP_ID || 'com.riadah.khotwa',
+  // Retired: com.riadah.khotwa belongs to the native apps in android/ and ios/ (docs/MOBILE-APP.md). This shell defaults to its own id so a
+  // build of it can never be uploaded under the store app's id, or installed over it.
+  appId: process.env.KHOTWA_APP_ID || 'com.riadah.khotwa.web',
   appName: 'Khotwa',
   webDir: 'www',
   server: {

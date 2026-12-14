@@ -1,6 +1,6 @@
 # Khotwa mobile apps (Android and iOS)
 
-> The native apps are now in `ios/` ([IOS-APP.md](IOS-APP.md)) and `android/` ([ANDROID-APP.md](ANDROID-APP.md)). This page describes the older shell in `mobile/`, which uses the same application id `com.riadah.khotwa`: only one of them can be published under that id.
+> **Retired.** The native apps in `ios/` ([IOS-APP.md](IOS-APP.md)) and `android/` ([ANDROID-APP.md](ANDROID-APP.md)) replace this shell and are the ones that go to the App Store and Google Play under the id `com.riadah.khotwa`. The shell now defaults to the id `com.riadah.khotwa.web`, so a build of it can never be uploaded under the store apps' id or installed over them. Its test file on the Releases page (`mobile-v1.0.0`) used `com.riadah.khotwa` with a debug key: anyone who installed it uninstalls it before installing Khotwa from Google Play. The rest of this page describes the shell as it was.
 
 > **A native iPhone app now exists** (`ios/`, SwiftUI, its own design, one screen set per role): see `docs/IOS-APP.md`. This page describes the older
 > Capacitor shell that frames the website.
@@ -25,7 +25,7 @@ Parents attach a transfer screenshot from the gallery and change a child's daily
 ## First build (about 20 minutes, once)
 
 1. In the GitHub repository set the **variable** `KHOTWA_APP_URL` (Settings, Secrets and variables, Actions, Variables) to the website's address, for example `https://school.example.com`. The app opens exactly this address, over https only.
-2. Choose the application id **before the first store release**: it is permanent. The default is `com.riadah.khotwa`; set the repository variable `KHOTWA_APP_ID` (same place as `KHOTWA_APP_URL`) to change it.
+2. The application id defaults to `com.riadah.khotwa.web` (the store id `com.riadah.khotwa` belongs to the native apps); set the repository variable `KHOTWA_APP_ID` (same place as `KHOTWA_APP_URL`) to change it.
 3. Run the **Mobile apps** workflow (Actions tab, Run workflow). When it is green the Android app compiles.
 4. Push a tag such as `mobile-v1.0.0` (it must equal the version in `mobile/package.json`) to publish an installable Android file (`khotwa-mobile-v1.0.0.apk`) on the repository's Releases page. This file is signed with a debug key: it installs on any phone that allows installing from outside the store, but Google Play will not take it.
 
