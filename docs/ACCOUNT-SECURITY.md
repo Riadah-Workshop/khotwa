@@ -68,6 +68,22 @@ authenticators) and **OWASP ASVS 4.0 V2 / V3** (authentication, sessions) and th
 | Parent | mobile + password | no (the school administrator re-issues access) | change password only |
 | Cafeteria administrator / agent | own sign-in | no (invitation re-issue) | — |
 
+## Sessions and notices (`lib/signin-alerts.ts`, `lib/standalone-auth.ts`, `lib/account-profile.ts`)
+Measured against what Google Classroom, ClassDojo, Seesaw and PowerSchool do: they keep a phone signed in, offer «stay signed in» on the web,
+mail the owner about a new sign-in and about an e-mail change, and say plainly when a session has ended.
+
+| # | Gap | Change |
+|---|---|---|
+| 9 | Every session ended after 12 hours, on the web and in the app | **«تذكرني على هذا الجهاز»** (unticked by default, for shared school computers): the session lasts **30 days**. The app stays signed in for 30 days unless it sends `remember:false`. The **system administrator** stays at 12 hours whatever is ticked. The choice is a field of the signed token (`rm`), so a token cannot claim 30 days without it, and the gateway page keeps it. Signing out, «الخروج من كل الأجهزة», a password or e-mail change and switching an account off still end it at once (`session_version`). |
+| 10 | A session that ran out sent the person to a bare sign-in page | The page says «انتهت جلستك. سجّل الدخول من جديد» (`/login?…&reason=expired`) and the stale cookie is removed. API calls still answer 401. |
+| 11 | No mail when an account was opened from a new browser or phone | **New sign-in notice** in Arabic and English: when (Riyadh time) and through what (website, iPhone app, Android app), never an IP address or a place, with the way to change the password and sign out everywhere. Which browsers know which accounts is kept in the browser (`__Host-khotwa_device`, HttpOnly, Secure, SameSite=Lax, 400 days: up to 12 HMAC tags that name no account); the server stores nothing. The tags are written on every sign-in from now on, but **mail is sent only when `KHOTWA_SIGNIN_ALERTS=on`**, so switching it on later does not mail everybody about the devices they already use. Parents (no e-mail) get none. |
+| 12 | An e-mail change told only the new address | The **old address** is told when a change is asked for (new address masked, nothing changes until it is confirmed) and again when it is done. |
+| 13 | Parent and cafeteria password changes checked only length and alphabet, and wrong current passwords were not counted | Both now use the shared rule (`checkPassword`), refuse the current password as the new one, and count wrong current passwords (10 per 15 minutes, as on «حسابي»). |
+| 14 | The iPhone app's «forgot password» opened the sign-in page | It opens `/forgot-password`. |
+| 15 | The cafeteria password forms did not tell password managers what each box holds, so the browser or iCloud Keychain could not save or fill them | `autocomplete="current-password"` / `"new-password"` and a name on every box; a test checks every password box on the screens. |
+
+Test: `scripts/test-account-sessions.mjs` (real SQLite database with every migration, the real gateway, no network).
+
 ## Known limits (said plainly)
 * Timing: when an address is registered the server also sends a mail, so a very careful observer could measure a slightly longer reply. The page and status never differ.
 * The sign-in lock is per sign-in name, as before, so someone can lock a known name for 15 minutes; the reset flow lifts it.

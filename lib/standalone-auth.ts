@@ -16,6 +16,7 @@ import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordFiel
 import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from './password-reset.ts';
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
+import {noteSignIn} from './signin-alerts.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
@@ -30,18 +31,23 @@ type AuthEnv={
  KHOTWA_ADMIN_PASSWORD_HASH?:string;
  KHOTWA_SESSION_SECRET?:string;
  KHOTWA_PUBLIC_ORIGINS?:string;
- KHOTWA_APP_URL?:string;KHOTWA_FROM_EMAIL?:string;KHOTWA_SMTP_HOST?:string;KHOTWA_SMTP_PORT?:string;KHOTWA_SMTP_USER?:string;KHOTWA_SMTP_PASSWORD?:string;KHOTWA_SMTP_RELAY_URL?:string;KHOTWA_SMTP_RELAY_TOKEN?:string;
+ KHOTWA_APP_URL?:string;KHOTWA_FROM_EMAIL?:string;RESEND_API_KEY?:string;KHOTWA_SIGNIN_ALERTS?:string;KHOTWA_SMTP_HOST?:string;KHOTWA_SMTP_PORT?:string;KHOTWA_SMTP_USER?:string;KHOTWA_SMTP_PASSWORD?:string;KHOTWA_SMTP_RELAY_URL?:string;KHOTWA_SMTP_RELAY_TOKEN?:string;
 };
 type AuthResult={request?:Request;response?:Response;school?:{schoolId:string;role:SchoolRole;identity:string}};
-export type SessionClaims={e:string;uid:string;role:SchoolRole;sid:string;ver:number;phone?:string;exp:number};
+// rm: «تذكرني على هذا الجهاز» was ticked (or the sign-in came from the app). The session then lasts REMEMBER_SECONDS instead of twelve hours.
+// The system administrator's session never does: the console stays at twelve hours whatever was ticked.
+export type SessionClaims={e:string;uid:string;role:SchoolRole;sid:string;ver:number;phone?:string;rm?:1;exp:number};
 const COOKIE_NAME='__Host-khotwa_session';
 const SESSION_SECONDS=12*60*60;
+export const REMEMBER_SECONDS=30*24*60*60;
+/** How long a session for this claim lasts: thirty days when the person asked to stay signed in, otherwise (and always for the administrator) twelve hours. */
+const sessionSeconds=(claim:{role:string;rm?:1})=>claim.rm===1&&claim.role!=='main_admin'?REMEMBER_SECONDS:SESSION_SECONDS;
 const AUTH_AUDIT_REVISION='khotwa-shared-parents-20261122-v2';
 const encoder=new TextEncoder();
 const htmlHeaders=authHeaders;
 async function hmacKey(secret:string){return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);}
 async function signToken(secret:string,claim:Omit<SessionClaims,'exp'>):Promise<string>{
- const payload=encoded(encoder.encode(JSON.stringify({...claim,exp:Math.floor(Date.now()/1000)+SESSION_SECONDS})));
+ const payload=encoded(encoder.encode(JSON.stringify({...claim,exp:Math.floor(Date.now()/1000)+sessionSeconds(claim)})));
  const signature=new Uint8Array(await crypto.subtle.sign('HMAC',await hmacKey(secret),encoder.encode(payload)));
  return payload+'.'+encoded(signature);
 }
@@ -56,7 +62,7 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
  const bytes=await signedBytes(secret,token);if(!bytes)return null;
  try{
   const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as SessionClaims;
-  if(!v||!['main_admin','deputy','manager','absence_officer','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+SESSION_SECONDS)return null;
+  if(!v||!['main_admin','deputy','manager','absence_officer','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||(v.rm!==undefined&&(v.rm!==1||v.role==='main_admin'))||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+sessionSeconds(v))return null;
   if(v.sid!=='default'&&!/^[a-f0-9]{12}$/.test(v.sid))return null;
   return v;
  }catch{return null;}
@@ -70,12 +76,12 @@ const css=AUTH_CSS;
 // ONE sign-in page for everybody. It asks for a username (e-mail) or mobile number and a password, and nothing else: no role names, no
 // links to other sign-in pages. Which account it is (administrator, Student Affairs, school manager, parent, cafeteria administrator or
 // agent) is decided from the details typed, in findPortals(). The old sign-in addresses (/admin-login and the others) show this same page.
-function loginPage(returnTo:string,error=false,english=false):Response {
+function loginPage(returnTo:string,error=false,english=false,expired=false):Response {
  const en=english;
  const t=(ar:string,eng:string)=>en?eng:ar;
  const langToggle=`<a href="/login?lang=${en?'ar':'en'}${returnTo!=='/'?'&amp;return_to='+encodeURIComponent(returnTo):''}" style="float:${en?'right':'left'};margin:0">${en?'العربية':'English'}</a>`;
  const form=`<label for="identifier">${t('اسم المستخدم أو رقم الجوال','Username or mobile number')}</label><input id="identifier" name="identifier" type="text" maxlength="100" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" required/>`;
- const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}${passwordField({id:'password',name:'password',label:t('كلمة المرور','Password'),autocomplete:'current-password',en})}<button type="submit">${t('تسجيل الدخول','Sign in')}</button></form><p><a href="/forgot-password${en?'?lang=en':''}">${t('نسيت كلمة المرور؟','Forgot your password?')}</a></p>${legalLinks(en)}</main><script>${PASSWORD_SCRIPT}</script></body></html>`;
+ const content=`<!doctype html><html lang="${en?'en':'ar'}" dir="${en?'ltr':'rtl'}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${en?'Khotwa | Sign in':'خطوة | تسجيل الدخول'}</title><style>${css}</style></head><body><main>${langToggle}<h1 style="margin-bottom:22px">خطوة • Khotwa</h1>${error?`<p class="error">${en?'Incorrect credentials or account not activated.':'بيانات الدخول غير صحيحة أو الحساب غير مفعل.'}</p>`:expired?`<p class="note" role="status">${t('انتهت جلستك. سجّل الدخول من جديد لمتابعة عملك.','Your session has ended. Sign in again to continue.')}</p>`:''}<form method="POST" action="/login"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"/><input type="hidden" name="ui_lang" value="${en?'en':'ar'}"/>${form}${passwordField({id:'password',name:'password',label:t('كلمة المرور','Password'),autocomplete:'current-password',en})}<label class="check" for="remember"><input id="remember" name="remember" type="checkbox" value="1"/><span>${t('تذكرني على هذا الجهاز (30 يومًا). لا تختره على جهاز مشترك.','Keep me signed in on this device (30 days). Not on a shared device.')}</span></label><button type="submit">${t('تسجيل الدخول','Sign in')}</button></form><p><a href="/forgot-password${en?'?lang=en':''}">${t('نسيت كلمة المرور؟','Forgot your password?')}</a></p>${legalLinks(en)}</main><script>${PASSWORD_SCRIPT}</script></body></html>`;
  return new Response(content,{status:error?401:200,headers:htmlHeaders});
 }
 // The page behind the sign-in: shown only when the details typed open more than one account. Nothing is opened until one is chosen.
@@ -117,7 +123,7 @@ function loginOriginRejection(request:Request,configuredOrigins:string|undefined
   return origin.host===(request.headers.get('host')||new URL(request.url).host)?null:'origin-host-mismatch';
  }catch{return 'invalid-origin';}
 }
-export function sessionCookie(token:string):string{return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;}
+export function sessionCookie(token:string,seconds=SESSION_SECONDS):string{return `${COOKIE_NAME}=${token}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;}
 function redirect(url:string,cookie?:string|string[]):Response{const headers=new Headers({Location:url,'Cache-Control':'no-store'});for(const c of cookie===undefined?[]:([] as string[]).concat(cookie))headers.append('Set-Cookie',c);return new Response(null,{status:303,headers});}
 export async function adminSwitchCookie(secret:string,email:string,schoolId:string,version=1):Promise<string>{
  if(schoolId!=='default'&&!/^[a-f0-9]{12}$/.test(schoolId))throw new Error('Invalid school identifier');
@@ -154,7 +160,7 @@ function cleanClaim(value:unknown):PortalClaim|null{
  if(typeof v.role!=='string'||!ROLE_LIST.includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||typeof v.ver!=='number'||!Number.isInteger(v.ver))return null;
  if(v.sid!=='default'&&!/^[a-f0-9]{12}$/.test(v.sid))return null;
  if(v.phone!==undefined&&typeof v.phone!=='string')return null;
- return {e:v.e,uid:v.uid,role:v.role as PortalClaim['role'],sid:v.sid,ver:v.ver,...(v.phone?{phone:v.phone}:{})};
+ return {e:v.e,uid:v.uid,role:v.role as PortalClaim['role'],sid:v.sid,ver:v.ver,...(v.phone?{phone:v.phone}:{}),...(v.rm===1&&v.role!=='main_admin'?{rm:1 as const}:{})};
 }
 // The signed list of accounts that the details typed at sign-in opened. It opens nothing by itself: /gateway checks every entry against
 // the database again (password change, switched off, school switched off) before it starts a session, and a session token is never
@@ -273,6 +279,13 @@ async function verifyClaim(env:AuthEnv,claim:PortalClaim,admin:{email:string;ver
  }catch{return bad;}
  return bad;
 }
+/** The cookies that open an account: the session (twelve hours, or thirty days when the person asked to stay signed in), then this browser's
+ * device tags, which also send the «new sign-in» notice when the browser did not know the account (lib/signin-alerts.ts). */
+async function openSession(env:AuthEnv,secret:string,request:Request,claim:PortalClaim):Promise<string[]>{
+ const session=sessionCookie(await signToken(secret,claim),sessionSeconds(claim));
+ const device=await noteSignIn(env,secret,claim,request);
+ return device?[session,device]:[session];
+}
 
 export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Promise<AuthResult>{
  const headers=new Headers(request.headers);
@@ -294,7 +307,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(request.method!=='GET')return {response:new Response('Method Not Allowed',{status:405})};
   if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
   try{
-   const result=await verifyAgentEmailChange(env.DB,url.searchParams.get('token')||'');
+   const result=await verifyAgentEmailChange(env.DB,url.searchParams.get('token')||'',env);
    const content=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>خطوة | تغيير البريد</title><style>${css}</style></head><body><main><h1>خطوة</h1><p>${result.ok?'تم تحديث البريد الإلكتروني بنجاح. سجل الدخول مجددًا بالبريد الجديد.':escapeHtml(result.error)}</p><a href="/login">تسجيل الدخول</a></main></body></html>`;
    return {response:new Response(content,{status:result.ok?200:400,headers:htmlHeaders})};
   }catch{return {response:new Response('Email confirmation unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
@@ -370,7 +383,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  }
 // Every sign-in address shows the same page and works the same way: the details typed decide which account opens.
  const login=['/login','/signin-with-chatgpt','/parent-login','/admin-login','/manager-login','/fushati-admin-login','/fushati-agent-login'].includes(path);
- if(login){if(request.method==='GET')return {response:loginPage(redirectTarget(url.searchParams.get('return_to')),false,url.searchParams.get('lang')==='en')};if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};}
+ if(login){if(request.method==='GET')return {response:loginPage(redirectTarget(url.searchParams.get('return_to')),false,url.searchParams.get('lang')==='en',url.searchParams.get('reason')==='expired')};if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};}
  const admin=await adminCredentials(env),email=admin.email,secret=env.KHOTWA_SESSION_SECRET||'',record=admin.passwordHash;
  if(!email||secret.length<32||!record)return {response:new Response('Khotwa admin credentials not configured. See VPS-COOLIFY.md.',{status:503,headers:{'Cache-Control':'no-store'}})};
  const adminInfo:AdminInfo={email,passwordHash:record,version:admin.version};
@@ -381,12 +394,14 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(!ct.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>8000)return {response:new Response('Bad Request',{status:400})};
   const raw=await request.text();if(raw.length>8000)return {response:new Response('Bad Request',{status:400})};
   const p=new URLSearchParams(raw),password=p.get('password')||'',target=redirectTarget(p.get('return_to')),loginEnglish=p.get('ui_lang')==='en';
+  // «تذكرني على هذا الجهاز»: the session lasts thirty days instead of twelve hours (never for the system administrator).
+  const remember=p.get('remember')==='1';
   // The page sends "identifier"; "email" and "phone" are what the old separate pages sent and are still understood.
   const who=loginIdentity(p.get('identifier')||p.get('email')||p.get('phone')||'');
   const failed=()=>({response:loginPage(target,true,loginEnglish)});
   try{
    if(!who.raw||await isBlocked(env.DB,who.key))return failed();
-   const found=await findPortals(env,adminInfo,who,password);
+   const found=(await findPortals(env,adminInfo,who,password)).map(c=>remember&&c.role!=='main_admin'?{...c,rm:1 as const}:c);
    if(!found.length){await recordFailure(env.DB,who.key);return failed();}
    await clearFailures(env.DB,who.key);
    const staleCookies=cookieValue(request,PORTALS_COOKIE)!==''||cookieValue(request,PORTAL_MARKER_COOKIE)!=='';
@@ -398,7 +413,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    const claim=found[0];
    // A time stamp of the sign-in (no position, no address). It never blocks the sign-in.
    if(env.DB)await recordLoginStamp(env.DB,claim,request.headers.get('user-agent'));
-   return {response:redirect(landing(claim,target),[sessionCookie(await signToken(secret,claim)),...(staleCookies?clearPortalCookies():[])])};
+   return {response:redirect(landing(claim,target),[...await openSession(env,secret,request,claim),...(staleCookies?clearPortalCookies():[])])};
   }catch{return {response:new Response('Login service unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
  }
  // The native app signs in here (docs/IOS-APP.md). JSON in, JSON out; the cookies are the same ones the page sets.
@@ -413,9 +428,12 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   try{
    if(path==='/api/app/session'){
     const who=loginIdentity(typeof body.identifier==='string'?body.identifier:''),password=typeof body.password==='string'?body.password:'';
+    // The app stays signed in (thirty days), as phone apps do, unless it sends remember:false. The app itself keeps no password unless
+    // the person chose Face ID (docs/IOS-APP.md); the administrator is never opened in the app.
+    const remember=body.remember!==false;
     const invalid=()=>({response:appJson({code:'invalid_credentials'},401)});
     if(!who.raw||password.length>1024||await isBlocked(env.DB,who.key))return invalid();
-    const found=await findPortals(env,adminInfo,who,password);
+    const found=(await findPortals(env,adminInfo,who,password)).map(c=>remember&&c.role!=='main_admin'?{...c,rm:1 as const}:c);
     if(!found.length){await recordFailure(env.DB,who.key);return invalid();}
     await clearFailures(env.DB,who.key);
     // The administration console stays on the website: the app never starts a main-administrator session.
@@ -427,7 +445,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
     if(usable.length>1)return {response:appJson({status:'choose',accounts:choice(checked)},200,[clearSessionCookie(),portalsCookie(await signPortals(secret,usable)),markerCookie()])};
     const only=checked[0];
     if(env.DB)await recordLoginStamp(env.DB,only.claim,request.headers.get('user-agent'));
-    return {response:appJson({status:'ready',account:appAccount(only.claim,only.name,only.school)},200,[sessionCookie(await signToken(secret,only.claim)),...clearPortalCookies()])};
+    return {response:appJson({status:'ready',account:appAccount(only.claim,only.name,only.school)},200,[...await openSession(env,secret,request,only.claim),...clearPortalCookies()])};
    }
    const list=await readPortals(secret,cookieValue(request,PORTALS_COOKIE));
    const ok:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];
@@ -436,7 +454,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    const chosen=typeof body.index==='number'?ok.find(x=>x.index===body.index):undefined;
    if(!chosen)return {response:appJson({code:'bad_request',accounts:choice(ok)},400)};
    if(env.DB)await recordLoginStamp(env.DB,chosen.claim,request.headers.get('user-agent'));
-   const cookies=[sessionCookie(await signToken(secret,chosen.claim)),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
+   const cookies=[...await openSession(env,secret,request,chosen.claim),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
    return {response:appJson({status:'ready',account:appAccount(chosen.claim,chosen.name,chosen.school)},200,cookies)};
   }catch{return {response:appJson({code:'unavailable'},503)};}
  }
@@ -463,7 +481,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(!chosen)return {response:gatewayPage(choices(ok,en),back,en,true)};
   if(env.DB)await recordLoginStamp(env.DB,chosen.claim,request.headers.get('user-agent'));
   // Entries that stopped being valid (password changed, switched off) are dropped from the list; with nothing left to choose, the list goes too.
-  const cookies=[sessionCookie(await signToken(secret,chosen.claim)),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
+  const cookies=[...await openSession(env,secret,request,chosen.claim),...(ok.length>1?[portalsCookie(await signPortals(secret,ok.map(x=>x.claim))),markerCookie()]:clearPortalCookies())];
   return {response:redirect(landing(chosen.claim,back),cookies)};
  }
  if(path==='/logout'||path==='/signout-with-chatgpt')return {response:redirect(['/admin-login','/parent-login','/manager-login','/fushati-admin-login','/fushati-agent-login'].includes(url.searchParams.get('next')||'')?url.searchParams.get('next')!:'/login',[sessionCookie('')+'; Max-Age=0',...clearPortalCookies()])};
@@ -474,6 +492,9 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(claim){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok){verifiedName=v.name;verifiedSchool=v.school;}else claim=null;}
  if(!claim){
   if(path.startsWith('/api/'))return {response:Response.json({error:'Authentication required'},{status:401,headers:{'Cache-Control':'no-store'}})};
+  // A session cookie that no longer opens anything (it ran out, the password changed, the person signed out everywhere): the sign-in page
+  // says so, instead of looking as if nothing happened. The stale cookie is removed.
+  if(cookie)return {response:redirect('/login?return_to='+encodeURIComponent(redirectTarget(path+url.search))+'&reason=expired',clearSessionCookie())};
   return {response:redirect('/login?return_to='+encodeURIComponent(redirectTarget(path+url.search)))};
  }
  const signedIn=claim;

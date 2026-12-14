@@ -150,7 +150,7 @@ struct SignInView: View {
             .disabled(session.busy || identifier.trimmed.isEmpty || password.isEmpty)
             .padding(.top, 4)
 
-            Link(destination: AppConfig.baseURL.appendingPathComponent("login")) {
+            Link(destination: AppConfig.baseURL.appendingPathComponent("forgot-password")) {
                 Text(lang.t("نسيت كلمة المرور؟ افتح الموقع", "Forgot your password? Open the website"))
                     .font(.footnote.weight(.semibold))
                     .frame(maxWidth: .infinity)
