@@ -1,11 +1,11 @@
-// The school calendar: which days are school days and which hours a school takes leave requests. Pure rules, no database and no imports,
+// The school calendar: which days are school days and which hours a school's day has. Pure rules, no database and no imports,
 // so scripts, the server and the apps' tests can load this file on its own. docs/LEAVE-REQUESTS.md says how the screens use it.
 //
 //   * Friday and Saturday are the weekend.
 //   * A holiday is a range of days (National Day, Eid, the school breaks). The platform administrator keeps the list (khotwa_holidays).
 //   * A school's day runs from `start` to `end` in Riyadh time (8:00 to 12:30 unless the school sets its own).
 //
-// A parent's leave request (Istithan) is taken only on a school day, only inside those hours, and only for a school day.
+// A parent may send a leave request (Istithan) at any hour. The leave itself has to be on a school day and at a time inside those hours.
 
 /** Friday (5) and Saturday (6), as Date#getUTCDay numbers. */
 export const WEEKEND_DAYS: readonly number[] = [5, 6];
@@ -43,6 +43,15 @@ export const isClock = (value: unknown): value is string => typeof value === 'st
 /** «08:30» as minutes after midnight (510). */
 export function minutesOf(clock: string): number {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+}
+
+/** Minutes after midnight (510) as «08:30». */
+export function clockOf(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+/** The last time a child can leave: the minute before the school day ends («12:29» for a day that ends at 12:30). */
+export function lastLeaveTime(hours: SchoolHours): string {
+  return clockOf(minutesOf(hours.end) - 1);
 }
 
 /** Why a pair of times cannot be a school day: not times, or the end is not after the start. */
@@ -89,29 +98,31 @@ export function firstSchoolDay(from: string, holidays: readonly Holiday[] = [], 
   return null;
 }
 
-export type LeaveWindow = {
-  /** True when a parent may send a leave request right now. */
-  open: boolean;
-  /** Why not: the weekend, a holiday, before the school day starts or after it ends. */
-  why: 'weekend' | 'holiday' | 'before' | 'after' | null;
-  /** The holiday's name when `why` is «holiday». */
-  holiday: Holiday | null;
-  /** When it opens next (null while open): the day and the clock time. */
-  opensDay: string | null;
-  opensAt: string | null;
-};
+/**
+ * Why a time of day cannot be the time a child leaves: not a clock time, or outside the school's hours. The school day runs from its start up
+ * to, but not including, its end (a leave at the closing minute is no leave). 'time' is not a «HH:MM»; 'out_of_hours' is before the start or
+ * from the end on.
+ */
+export function leaveTimeProblem(time: unknown, hours: SchoolHours): 'time' | 'out_of_hours' | null {
+  if (!isClock(time)) return 'time';
+  const minutes = minutesOf(time);
+  return minutes >= minutesOf(hours.start) && minutes < minutesOf(hours.end) ? null : 'out_of_hours';
+}
 
 /**
- * Whether a parent may send a leave request at this moment: today is a school day and the time is from the start of the school day up to,
- * but not including, its end. `now` is Riyadh's day and minute (saudiNow).
+ * For a leave on `date` at `time`, is that moment already gone? Only today can be: a later day never is. `now` is Riyadh's day and minute
+ * (saudiNow). The time has to be after the present minute.
  */
-export function leaveWindow(now: {day: string; minutes: number}, hours: SchoolHours, holidays: readonly Holiday[] = []): LeaveWindow {
-  const start = minutesOf(hours.start), end = minutesOf(hours.end);
-  const holiday = holidayOn(now.day, holidays);
-  const schoolDay = isSchoolDay(now.day, holidays);
-  if (schoolDay && now.minutes >= start && now.minutes < end) return {open: true, why: null, holiday: null, opensDay: null, opensAt: null};
-  const why: LeaveWindow['why'] = !schoolDay ? (holiday ? 'holiday' : 'weekend') : now.minutes < start ? 'before' : 'after';
-  // Next opening: later today when the day has not started yet, otherwise the next school day.
-  const opensDay = why === 'before' ? now.day : firstSchoolDay(addDays(now.day, 1), holidays);
-  return {open: false, why, holiday, opensDay, opensAt: opensDay ? hours.start : null};
+export function leaveMomentPast(date: string, time: string, now: {day: string; minutes: number}): boolean {
+  return date === now.day && minutesOf(time) <= now.minutes;
+}
+
+/**
+ * The first day a leave can still be asked for, from `now`: today when it is a school day with a minute left inside the hours (after the
+ * present one), otherwise the next school day. A request is judged on the leave's own time, so a parent may send at any hour; this only
+ * tells the apps where to start the date field. Null when the holiday list leaves no school day within the look-ahead.
+ */
+export function earliestLeaveDay(now: {day: string; minutes: number}, hours: SchoolHours, holidays: readonly Holiday[] = []): string | null {
+  const today = isSchoolDay(now.day, holidays) && now.minutes + 1 < minutesOf(hours.end);
+  return today ? now.day : firstSchoolDay(addDays(now.day, 1), holidays);
 }

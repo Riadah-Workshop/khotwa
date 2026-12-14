@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The new request form: which child, which day, why. A request is taken only on a school day and inside the school's hours (8:00 to 12:30
-/// unless the school set others): outside them the form says so and Send stays off. The server decides (app/api/parent/leave).
+/// The new request form: which child, which day, what time he leaves, why. The request can be sent at any hour; the leave itself must be on a
+/// school day and at a time inside the school's hours (8:00 to 12:30 unless the school set others), and for today not already gone. The form says
+/// so and Send stays off; the server decides (app/api/parent/leave).
 struct LeaveFormView: View {
     @EnvironmentObject private var lang: LanguageStore
     @Environment(\.dismiss) private var dismiss
@@ -10,6 +11,7 @@ struct LeaveFormView: View {
 
     @State private var childKey = ""
     @State private var date = Date()
+    @State private var time = Date()
     @State private var reason = ""
 
     private let minReason = 3
@@ -25,16 +27,20 @@ struct LeaveFormView: View {
                         }
                     }
                 }
-                if let notice = closedNotice {
-                    Section { Text(notice).foregroundColor(Tone.amber.ink) }
-                }
-                Section(header: Text(lang.t("تاريخ الاستئذان", "Day of leave")), footer: Text(dateHint).foregroundColor(dayOff ? Tone.red.ink : .secondary)) {
+                Section(header: Text(lang.t("يوم الاستئذان", "Day of leave")), footer: Text(dateHint).foregroundColor(dayOff ? Tone.red.ink : .secondary)) {
                     DatePicker(
                         lang.t("التاريخ", "Date"),
                         selection: $date,
                         in: earliestDate...max(DateText.addingDays(store.leaves?.daysAhead ?? 30), earliestDate),
                         displayedComponents: .date
                     )
+                }
+                Section(header: Text(lang.t("وقت خروج الابن", "Time your child leaves")), footer: Text(timeHint).foregroundColor(timeProblem != nil ? Tone.red.ink : .secondary)) {
+                    if let range = timeRange {
+                        DatePicker(lang.t("الوقت", "Time"), selection: timeBinding, in: range, displayedComponents: .hourAndMinute)
+                    } else {
+                        DatePicker(lang.t("الوقت", "Time"), selection: timeBinding, displayedComponents: .hourAndMinute)
+                    }
                 }
                 Section(
                     header: Text(lang.t("السبب", "Reason")),
@@ -65,79 +71,84 @@ struct LeaveFormView: View {
             .onAppear {
                 store.actionError = nil
                 if childKey.isEmpty { childKey = preselected?.listID ?? store.children.first?.listID ?? "" }
-                // The form opens on the first school day (today when it is one).
+                // The form opens on the first day a leave can still be asked for (today when it is a school day with time left).
+                if DateText.day(date) < earliestDay { date = earliestDate }
+                if let hours = hours, let start = DateText.date(day: DateText.today(), clock: hours.start) { time = start }
+            }
+            // Another child may be at a school with other hours: start that school's day again.
+            .onChange(of: childKey) { _ in
+                if let hours = hours, let start = DateText.date(day: DateText.today(), clock: hours.start) { time = start }
                 if DateText.day(date) < earliestDay { date = earliestDate }
             }
-            // The window moves with the clock (it opens at the start of the school day and closes at its end): ask again while the form is open.
-            .task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 30_000_000_000)
-                    if Task.isCancelled { break }
-                    await store.refreshLeaveWindow()
-                }
-            }
+            // Ask the server again as the form opens: the first day moves on once the school day is nearly over.
+            .task { await store.refreshLeaveWindow() }
         }
     }
 
-    /// The first school day a request may be for (today when it is one). An older server does not say: today.
-    private var earliestDay: String { store.leaves?.earliest ?? DateText.today() }
+    /// The first day a leave can still be asked for at the chosen child's school. An older server does not say: today.
+    private var earliestDay: String { hours?.earliest ?? DateText.today() }
     private var earliestDate: Date {
-        guard let day = store.leaves?.earliest, day > DateText.today(), let date = DateText.date(fromDay: day) else { return Date() }
+        guard let day = hours?.earliest, day > DateText.today(), let date = DateText.date(fromDay: day) else { return Date() }
         return date
     }
 
-    /// The chosen child's school's window now: its hours and whether a request can be sent. Nil while the server has not said (an older server).
-    private var window: LeaveSchoolWindow? { store.leaves?.schools?[selected?.schoolId ?? ""] }
-    private var closed: Bool { window?.open == false }
+    /// The chosen child's school's hours for a leave. Nil while the server has not said (an older server).
+    private var hours: LeaveSchoolHours? { store.leaves?.schools?[selected?.schoolId ?? ""] }
     private var holidays: [LeaveHoliday] { store.leaves?.holidays ?? [] }
     private var dayOff: Bool { !SchoolCalendar.isSchoolDay(DateText.day(date), holidays: holidays) }
 
-    /// Why the form is closed right now and when it opens again, in the person's language; nil while it is open.
-    private var closedNotice: String? {
-        guard let window = window, !window.open else { return nil }
-        let opens: String
-        if let day = window.opensDay, !day.isEmpty {
-            opens = window.why == "before"
-                ? lang.t("اليوم الساعة \(window.start)", "today at \(window.start)")
-                : lang.t("\(DateText.long(day, lang.language)) الساعة \(window.start)", "\(DateText.long(day, lang.language)) at \(window.start)")
-        } else {
-            opens = ""
-        }
-        let name = lang.language.isArabic ? (window.holiday ?? "") : ((window.holidayEn ?? "").isEmpty ? (window.holiday ?? "") : (window.holidayEn ?? ""))
-        let tail = opens.isEmpty ? "" : lang.t(" تُفتح الطلبات \(opens).", " Requests open again \(opens).")
-        switch window.why {
-        case "before":
-            return lang.t("طلبات الاستئذان تُقبل في أيام الدراسة من الساعة \(window.start) إلى \(window.end).", "Leave requests are taken on school days from \(window.start) to \(window.end).") + tail
-        case "after":
-            return lang.t("انتهى وقت طلب الاستئذان لليوم (من \(window.start) إلى \(window.end)).", "Leave requests are closed for today (\(window.start) to \(window.end)).") + tail
-        case "holiday":
-            let label = name.isEmpty ? "" : " (\(name))"
-            return lang.t("اليوم إجازة\(label)، فلا تُقبل طلبات الاستئذان.", "Today is a holiday\(label), so leave requests are not taken.") + tail
-        default:
-            return lang.t("اليوم من عطلة نهاية الأسبوع (الجمعة والسبت)، فلا تُقبل طلبات الاستئذان.", "Today is the weekend (Friday and Saturday), so leave requests are not taken.") + tail
-        }
+    /// The times the picker offers: the school's start up to the last minute before its end.
+    private var timeRange: ClosedRange<Date>? {
+        guard let hours = hours, let last = SchoolCalendar.lastLeaveTime(end: hours.end),
+              let from = DateText.date(day: DateText.today(), clock: hours.start), let to = DateText.date(day: DateText.today(), clock: last), from <= to else { return nil }
+        return from...to
+    }
+
+    /// The picker's date is only a carrier for the time: it is kept on today's date in Riyadh, whatever day the leave is for.
+    private var timeBinding: Binding<Date> {
+        Binding(get: { time }, set: { time = $0 })
+    }
+    private var leaveTime: String { DateText.clock(time) }
+
+    /// What is wrong with the time chosen, for the line under the picker; nil when it is fine.
+    private enum TimeProblem { case outOfHours, past }
+    private var timeProblem: TimeProblem? {
+        if let hours = hours, !SchoolCalendar.isInsideHours(leaveTime, start: hours.start, end: hours.end) { return .outOfHours }
+        if SchoolCalendar.isPast(day: DateText.day(date), time: leaveTime) { return .past }
+        return nil
     }
 
     private var dateHint: String {
         if dayOff {
             return lang.t("هذا اليوم عطلة (الجمعة والسبت والإجازات الرسمية). اختر يوم دراسة.", "That day is a day off (Friday, Saturday or a holiday). Choose a school day.")
         }
-        guard let window = window else { return "" }
-        return lang.t("تُقبل الطلبات في أيام الدراسة من الساعة \(window.start) إلى \(window.end) (بتوقيت الرياض)، لليوم أو لأيام الدراسة القادمة.",
-                      "Requests are taken on school days from \(window.start) to \(window.end) (Riyadh time), for today or a coming school day.")
+        return lang.t("أيام الدراسة من الأحد إلى الخميس، دون الإجازات الرسمية. يمكنك إرسال الطلب في أي وقت.", "School days are Sunday to Thursday, not on official holidays. You can send the request at any time.")
+    }
+
+    private var timeHint: String {
+        switch timeProblem {
+        case .outOfHours:
+            let range = hours.map { "\($0.start) - \($0.end)" } ?? ""
+            return lang.t("الوقت يجب أن يكون أثناء الدوام المدرسي (\(range)).", "The time must be during school hours (\(range)).")
+        case .past:
+            return lang.t("هذا الوقت مضى اليوم. اختر وقتًا لاحقًا أو يومًا آخر.", "That time has already passed today. Choose a later time or another day.")
+        case nil:
+            guard let hours = hours else { return "" }
+            return lang.t("الدوام المدرسي من \(hours.start) إلى \(hours.end) (بتوقيت الرياض).", "School hours are \(hours.start) to \(hours.end) (Riyadh time).")
+        }
     }
 
     private var selected: Child? { store.children.first(where: { $0.listID == childKey }) }
 
     private var canSend: Bool {
         let length = reason.trimmed.count
-        return selected != nil && length >= minReason && length <= maxReason && !store.sending && !closed && !dayOff
+        return selected != nil && length >= minReason && length <= maxReason && !store.sending && !dayOff && timeProblem == nil
     }
 
     private func send() {
         guard let child = selected else { return }
         Task {
-            let sent = await store.requestLeave(child: child, day: DateText.day(date), reason: reason.trimmed)
+            let sent = await store.requestLeave(child: child, day: DateText.day(date), time: leaveTime, reason: reason.trimmed)
             if sent { dismiss() }
         }
     }

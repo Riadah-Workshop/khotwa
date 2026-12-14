@@ -164,7 +164,7 @@ struct LeaveReviewScreen: View {
     }
 
     private func cardFacts(_ request: StaffLeave) -> some View {
-        let day: String = DateText.medium(request.date, lang.language)
+        let day: String = DateText.medium(request.date, lang.language) + (request.time.map { $0.isEmpty ? "" : " · " + $0 } ?? "")
         let sent: String = DateText.stamp(fromISO: request.createdAt ?? "", lang.language)
         let answered: String = answeredLine(request)
         return VStack(alignment: .leading, spacing: 2) {

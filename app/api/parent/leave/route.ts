@@ -1,7 +1,7 @@
 // Leave requests, the parent's side (lib/leave-requests.ts, docs/LEAVE-REQUESTS.md).
 //
 //   GET   the parent's own requests, over every school the account is linked to
-//   POST  {op: 'create', schoolId, studentId, date, reason}   ask for a child to leave on a date
+//   POST  {op: 'create', schoolId, studentId, date, time, reason}   ask for a child to leave on a date at a time («10:30») inside school hours
 //         {op: 'cancel', id}                                  take back a request nobody has answered yet
 //
 // Only a signed-in parent reaches this route (the gateway keeps the other roles out of /api/parent/). Which parent it is comes from the
@@ -14,7 +14,7 @@ import {originRefusal} from '../../../../lib/request-origin';
 import {parentLinkedSchools} from '../../../../lib/parent-identities';
 import {parentPhone} from '../../../../lib/parent-view';
 import {LEAVE_LIMITS, LEAVE_PROBLEMS, leaveDateProblem, leaveReason, parentLeaveView} from '../../../../lib/leave-requests';
-import {HOURS_KEYS, firstSchoolDay, hoursFromSettings, leaveWindow, saudiNow} from '../../../../lib/school-calendar';
+import {HOURS_KEYS, earliestLeaveDay, hoursFromSettings, leaveMomentPast, leaveTimeProblem, saudiNow} from '../../../../lib/school-calendar';
 import type {SchoolHours} from '../../../../lib/school-calendar';
 import {loadHolidays} from '../../../../lib/school-calendar-db';
 import type {LeaveRow} from '../../../../lib/leave-requests';
@@ -60,16 +60,15 @@ export async function GET() {
     const now = saudiNow(moment);
     const today = now.day;
     const holidays = await loadHolidays(env.DB!);
-    // For each school the account is linked to: its hours and whether a request can be sent right now (and if not, why and when it opens).
-    const schools: Record<string, unknown> = {};
+    // For each school the account is linked to: the hours a leave time must fall in, and the first day a leave can still be asked for there
+    // (a parent may send at any hour, so after the school day is over the first day is the next school day).
+    const schools: Record<string, {start: string; end: string; earliest: string}> = {};
     for (const school of await parentLinkedSchools(env.DB!, access.parentPhone)) {
       const hours = await hoursOf(school.id, access.parentPhone);
-      const window = leaveWindow(now, hours, holidays);
-      schools[school.id] = {start: hours.start, end: hours.end, open: window.open, why: window.why, holiday: window.holiday?.name ?? '', holidayEn: window.holiday?.nameEn ?? '', opensDay: window.opensDay ?? '', opensAt: window.opensAt ?? ''};
+      schools[school.id] = {start: hours.start, end: hours.end, earliest: earliestLeaveDay(now, hours, holidays) ?? today};
     }
-    // `earliest` is the first day a request may be for: today when it is a school day, otherwise the next one. The apps start their date field there.
     const upcoming = holidays.filter((holiday) => holiday.end >= today).map((holiday) => ({name: holiday.name, nameEn: holiday.nameEn ?? '', start: holiday.start, end: holiday.end}));
-    return json({now: moment.toISOString(), today, earliest: firstSchoolDay(today, holidays) ?? today, daysAhead: LEAVE_LIMITS.daysAhead, schools, holidays: upcoming, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
+    return json({now: moment.toISOString(), today, daysAhead: LEAVE_LIMITS.daysAhead, schools, holidays: upcoming, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
   } catch {
     return json({error: 'تعذر تحميل طلبات الاستئذان'}, 503);
   }
@@ -117,8 +116,11 @@ export async function POST(request: Request) {
     if (!school) return refuse('child');
     const child = await childOf(school.id, phone, body.studentId);
     if (!child) return refuse('child');
-    // A request is taken only on a school day and inside the school's hours (its own setting, else 8:00 to 12:30).
-    if (!leaveWindow(clock, await hoursOf(school.id, phone), holidays).open) return refuse('closed');
+    // A request may be sent at any hour, but the time the child leaves has to be inside the school's hours (its own setting, else 8:00 to
+    // 12:30), and for today not already gone.
+    const timeProblem = leaveTimeProblem(body.time, await hoursOf(school.id, phone));
+    if (timeProblem) return refuse(timeProblem);
+    if (leaveMomentPast(body.date as string, body.time as string, clock)) return refuse('time_past');
 
     const dayStart = new Date(`${today}T00:00:00+03:00`).toISOString();
     const sentToday = (await env.DB!.prepare('SELECT COUNT(*) AS n FROM khotwa_leave_requests WHERE parent_phone = ? AND created_at >= ?').bind(phone, dayStart).first<{n: number}>())?.n ?? 0;
@@ -127,9 +129,9 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     try {
       await env.DB!.prepare(
-        `INSERT INTO khotwa_leave_requests(id, school_id, student_id, student_name, grade, classroom, parent_phone, leave_date, reason, status, created_at)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-      ).bind(id, school.id, child.id, child.name, child.grade, child.classroom, phone, body.date, reason.text, now.toISOString()).run();
+        `INSERT INTO khotwa_leave_requests(id, school_id, student_id, student_name, grade, classroom, parent_phone, leave_date, leave_time, reason, status, created_at)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      ).bind(id, school.id, child.id, child.name, child.grade, child.classroom, phone, body.date, body.time, reason.text, now.toISOString()).run();
     } catch (error) {
       if (/UNIQUE/i.test(String(error instanceof Error ? error.message : ''))) return refuse('duplicate', 409);
       throw error;

@@ -1,7 +1,8 @@
 // Leave requests ("Istithan") from the Parent Portal: the rules, with no database, and two imports that have none of their own (lib/plain-text.ts and
 // lib/school-calendar.ts), so scripts can load this file on their own.
 //
-//   A parent picks a child, a date and a reason and sends the request. Student Affairs approves or declines it, and the parent gets a
+//   A parent picks a child, the date and the time the child is to leave, and a reason, and sends the request at any hour. The date has to be
+//   a school day and the time inside the school's hours (lib/school-calendar.ts). Student Affairs approves or declines it, and the parent gets a
 //   notification with the answer. The parent may take back a request that has not been answered yet.
 //
 // docs/LEAVE-REQUESTS.md describes the screens; drizzle/0039_leave_requests.sql the table.
@@ -63,7 +64,9 @@ export const LEAVE_PROBLEMS: Record<string, string> = {
   past: 'لا يمكن طلب استئذان لتاريخ مضى',
   far: `يمكن طلب الاستئذان حتى ${LEAVE_LIMITS.daysAhead} يومًا من اليوم`,
   school_day: 'لا يمكن طلب استئذان ليوم عطلة (الجمعة والسبت والإجازات الرسمية). اختر يوم دراسة',
-  closed: 'طلبات الاستئذان تُقبل أثناء الدوام المدرسي وفي أيام الدراسة فقط',
+  time: 'اختر وقت خروج الابن (مثل 10:30)',
+  out_of_hours: 'وقت الاستئذان يجب أن يكون أثناء الدوام المدرسي',
+  time_past: 'وقت الاستئذان لليوم قد مضى. اختر وقتًا لاحقًا أو يومًا آخر',
   reason: `اكتب سبب الاستئذان (من ${LEAVE_LIMITS.reason.min} إلى ${LEAVE_LIMITS.reason.max} حرفًا)`,
   child: 'اختر أحد أبنائك',
   duplicate: 'لديك طلب استئذان قائم لهذا الابن في هذا التاريخ',
@@ -77,10 +80,12 @@ export const LEAVE_PROBLEMS: Record<string, string> = {
 };
 
 /** The notification the parent gets when the request is answered. */
-export function decisionNotice(input: {decision: LeaveDecision; studentName: string; date: string; note?: string}): {title: string; body: string} {
+export function decisionNotice(input: {decision: LeaveDecision; studentName: string; date: string; time?: string; note?: string}): {title: string; body: string} {
   const approved = input.decision === 'approved';
   const title = approved ? `تمت الموافقة على استئذان ${input.studentName}` : `لم تتم الموافقة على استئذان ${input.studentName}`;
-  const lines = [approved ? `وافقت شؤون الطلاب على استئذان ابنكم ${input.studentName} بتاريخ ${input.date}.` : `تعذرت الموافقة على استئذان ابنكم ${input.studentName} بتاريخ ${input.date}.`];
+  // «بتاريخ 2026-12-10 الساعة 10:30»; a request from before the time existed has the date alone.
+  const when = input.time ? `${input.date} الساعة ${input.time}` : input.date;
+  const lines = [approved ? `وافقت شؤون الطلاب على استئذان ابنكم ${input.studentName} بتاريخ ${when}.` : `تعذرت الموافقة على استئذان ابنكم ${input.studentName} بتاريخ ${when}.`];
   const note = cleanLeaveText(input.note, LEAVE_LIMITS.note.max);
   if (note) lines.push(`ملاحظة شؤون الطلاب: ${note}`);
   if (approved) lines.push('عند الحضور لاستلام الابن، يُرجى إبراز هذا الإشعار للمدرسة.');
@@ -89,14 +94,14 @@ export function decisionNotice(input: {decision: LeaveDecision; studentName: str
 
 export type LeaveRow = {
   id: string; school_id: string; student_id: string; student_name: string; grade: string; classroom: string; parent_phone: string;
-  leave_date: string; reason: string; status: string; created_at: string; decided_at: string; decided_by: string; decided_by_name: string; decision_note: string;
+  leave_date: string; leave_time: string; reason: string; status: string; created_at: string; decided_at: string; decided_by: string; decided_by_name: string; decision_note: string;
 };
 
 /** What the parent is shown of a request (never the phone numbers of others, never the account that answered). */
 export function parentLeaveView(row: LeaveRow & {school_name?: string}) {
   return {
     id: row.id, schoolId: row.school_id, schoolName: row.school_name ?? '', studentId: row.student_id, studentName: row.student_name,
-    grade: row.grade, classroom: row.classroom, date: row.leave_date, reason: row.reason, status: row.status,
+    grade: row.grade, classroom: row.classroom, date: row.leave_date, time: row.leave_time ?? '', reason: row.reason, status: row.status,
     createdAt: row.created_at, decidedAt: row.decided_at, note: row.decision_note,
   };
 }
@@ -104,6 +109,6 @@ export function parentLeaveView(row: LeaveRow & {school_name?: string}) {
 export function staffLeaveView(row: LeaveRow) {
   return {
     id: row.id, studentId: row.student_id, studentName: row.student_name, grade: row.grade, classroom: row.classroom, phone: row.parent_phone,
-    date: row.leave_date, reason: row.reason, status: row.status, createdAt: row.created_at, decidedAt: row.decided_at, decidedBy: row.decided_by_name, note: row.decision_note,
+    date: row.leave_date, time: row.leave_time ?? '', reason: row.reason, status: row.status, createdAt: row.created_at, decidedAt: row.decided_at, decidedBy: row.decided_by_name, note: row.decision_note,
   };
 }

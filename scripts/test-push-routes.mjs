@@ -125,7 +125,7 @@ try {
 
   await check('the answer to a leave request puts a push on the parent’s phone', async () => {
     const day = addDays(saudiDay(), 1);
-    const asked = await call(sessions.parent.a, '/api/parent/leave', {method: 'POST', body: {op: 'create', schoolId: A.id, studentId: childA.id, date: day, reason: 'موعد في المستشفى'}});
+    const asked = await call(sessions.parent.a, '/api/parent/leave', {method: 'POST', body: {op: 'create', schoolId: A.id, studentId: childA.id, date: day, time: '10:30', reason: 'موعد في المستشفى'}});
     assert.equal(asked.status, 200, asked.text);
     relayCalls.length = 0;
     const decided = await call(sessions.deputy.a, '/api/leave', {method: 'POST', body: {op: 'decide', id: asked.json.id, decision: 'approved', note: 'تم'}});

@@ -53,7 +53,6 @@ final class ModelsTests: XCTestCase {
 
     func testLeaveListFromAnOlderServerStillDecodes() throws {
         let list = try decode(LeaveList.self, #"{"today":"2026-12-10","daysAhead":30,"requests":[]}"#)
-        XCTAssertNil(list.earliest)
         XCTAssertNil(list.schools)
         XCTAssertNil(list.holidays)
         XCTAssertEqual(list.today, "2026-12-10")
@@ -62,14 +61,13 @@ final class ModelsTests: XCTestCase {
     func testLeaveList() throws {
         let list = try decode(LeaveList.self, Fixtures.leaves)
         XCTAssertEqual(list.daysAhead, 30)
-        // The school's hours and whether a request can be sent now: here the day is over (after 12:30), and the next opening is Sunday.
-        XCTAssertEqual(list.earliest, "2026-12-10")
-        let window = try XCTUnwrap(list.schools?["a3f9c19bb2ef"])
-        XCTAssertEqual(window.start, "08:00")
-        XCTAssertEqual(window.end, "12:30")
-        XCTAssertFalse(window.open)
-        XCTAssertEqual(window.why, "after")
-        XCTAssertEqual(window.opensDay, "2026-12-13")
+        // The school's hours for a leave and the first day one can still be asked for: it is evening, so today is out and Sunday is next.
+        let hours = try XCTUnwrap(list.schools?["a3f9c19bb2ef"])
+        XCTAssertEqual(hours.start, "08:00")
+        XCTAssertEqual(hours.end, "12:30")
+        XCTAssertEqual(hours.earliest, "2026-12-13")
+        XCTAssertEqual(list.requests[0].time, "10:30")
+        XCTAssertNil(list.requests[1].time, "a request made before the time existed has none")
         XCTAssertEqual(list.holidays?.first?.nameEn, "Mid-year break")
         XCTAssertEqual(list.requests.map { $0.status }, ["pending", "approved"])
         XCTAssertEqual(list.requests[1].note, "تمت الموافقة")

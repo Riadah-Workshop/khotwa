@@ -34,21 +34,21 @@ final class ParentStore: RemoteStore {
         if let value = await run(asAction: true, { try await api.get(LeaveList.self, "/api/parent/leave") }) { leaves = value }
     }
 
-    /// The leave window moves with the clock (it opens when the school day starts and closes when it ends): the open form asks again every
-    /// half minute. A failed ask changes nothing and says nothing; the next real action reports a lost connection.
+    /// The first day a leave can be asked for moves with the clock (today stops being possible once the school day is nearly over): the form asks
+    /// again when it opens. A failed ask changes nothing and says nothing; the next real action reports a lost connection.
     func refreshLeaveWindow() async {
         if let value = try? await api.get(LeaveList.self, "/api/parent/leave") { leaves = value }
     }
 
     /// Sends a new leave request. Returns true when the school received it.
-    func requestLeave(child: Child, day: String, reason: String) async -> Bool {
+    func requestLeave(child: Child, day: String, time: String, reason: String) async -> Bool {
         guard let schoolId = child.schoolId, !schoolId.isEmpty else {
             actionError = lang.t("تعذر تحديد مدرسة الابن.", "The child's school could not be identified.")
             return false
         }
         sending = true
         defer { sending = false }
-        let body = LeaveCreate(schoolId: schoolId, studentId: child.id, date: day, reason: reason)
+        let body = LeaveCreate(schoolId: schoolId, studentId: child.id, date: day, time: time, reason: reason)
         guard await run(asAction: true, { try await api.post(Done.self, "/api/parent/leave", body: body) }) != nil else { return false }
         await reloadLeaves()
         return true

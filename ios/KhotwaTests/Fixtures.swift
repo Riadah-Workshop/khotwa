@@ -12,11 +12,11 @@ enum Fixtures {
     """#
 
     static let leaves = #"""
-    {"now":"2026-12-10T10:00:00.000Z","today":"2026-12-10","earliest":"2026-12-10","daysAhead":30,
-     "schools":{"a3f9c19bb2ef":{"start":"08:00","end":"12:30","open":false,"why":"after","holiday":"","holidayEn":"","opensDay":"2026-12-13","opensAt":"08:00"}},
+    {"now":"2026-12-10T10:00:00.000Z","today":"2026-12-10","daysAhead":30,
+     "schools":{"a3f9c19bb2ef":{"start":"08:00","end":"12:30","earliest":"2026-12-13"}},
      "holidays":[{"name":"إجازة منتصف العام الدراسي","nameEn":"Mid-year break","start":"2027-01-08","end":"2027-01-16"}],"requests":[
       {"id":"r1","schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول","classroom":"أ",
-       "date":"2026-12-14","reason":"موعد طبي","status":"pending","createdAt":"2026-12-10T08:00:00.000Z","decidedAt":"","note":""},
+       "date":"2026-12-14","time":"10:30","reason":"موعد طبي","status":"pending","createdAt":"2026-12-10T08:00:00.000Z","decidedAt":"","note":""},
       {"id":"r2","schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول","classroom":"أ",
        "date":"2026-12-01","reason":"سفر","status":"approved","createdAt":"2026-11-28T08:00:00.000Z","decidedAt":"2026-11-29T08:00:00.000Z","note":"تمت الموافقة"}]}
     """#
@@ -128,7 +128,7 @@ enum Fixtures {
     static let staffLeaves = #"""
     {"counts":{"pending":2,"approved":1,"declined":0,"cancelled":1},
      "requests":[
-       {"id":"l1","studentId":"s1","studentName":"سارة أحمد","grade":"الأول","classroom":"أ","phone":"0501234567","date":"2026-12-14","reason":"موعد طبي","status":"pending","createdAt":"2026-12-11T05:00:00.000Z","decidedAt":"","decidedBy":"","note":""},
+       {"id":"l1","studentId":"s1","studentName":"سارة أحمد","grade":"الأول","classroom":"أ","phone":"0501234567","date":"2026-12-14","time":"10:30","reason":"موعد طبي","status":"pending","createdAt":"2026-12-11T05:00:00.000Z","decidedAt":"","decidedBy":"","note":""},
        {"id":"l2","studentId":"s2","studentName":"منى خالد","grade":"الأول","classroom":"أ","phone":"","date":"2026-12-10","reason":"سفر","status":"approved","createdAt":"2026-12-09T05:00:00.000Z","decidedAt":"2026-12-10T06:00:00.000Z","decidedBy":"وكيل","note":"بالسلامة"}]}
     """#
 

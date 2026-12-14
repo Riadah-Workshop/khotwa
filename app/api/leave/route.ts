@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     if (wanted !== 'all' && !isLeaveStatus(wanted)) return json({error: 'حالة غير صحيحة'}, 400);
     const rows = (await env.DB!.prepare(
       `SELECT * FROM khotwa_leave_requests WHERE school_id = ?1 AND (?2 = 'all' OR status = ?2)
-        ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, CASE WHEN status = 'pending' THEN leave_date END ASC, created_at DESC LIMIT ?3`,
+        ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, CASE WHEN status = 'pending' THEN leave_date END ASC, CASE WHEN status = 'pending' THEN leave_time END ASC, created_at DESC LIMIT ?3`,
     ).bind(access.schoolId, wanted, LEAVE_LIMITS.list).all<LeaveRow>()).results;
     // A child who is no longer an active student of the school drops out of the list.
     const active = await activeIds([...new Set(rows.map((row) => row.student_id))]);
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     let notified = true;
     try {
       const school = await env.DB!.prepare('SELECT name FROM khotwa_schools WHERE id = ?').bind(access.schoolId).first<{name: string}>();
-      const notice = decisionNotice({decision: body.decision, studentName: row.student_name, date: row.leave_date, note});
+      const notice = decisionNotice({decision: body.decision, studentName: row.student_name, date: row.leave_date, time: row.leave_time, note});
       const notificationId = crypto.randomUUID();
       await env.DB!.batch([
         env.DB!.prepare(

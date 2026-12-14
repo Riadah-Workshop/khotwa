@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {runner} from './support/checks.mjs';
 import {readFileSync} from 'node:fs';
 import {
-  DEFAULT_SCHOOL_HOURS, HOURS_KEYS, addDays, cleanHours, firstSchoolDay, holidayOn, holidayRangeProblem, hoursFromSettings, hoursProblem, isClock, isRealDay, isSchoolDay, isWeekend,
-  leaveWindow, minutesOf, saudiNow,
+  DEFAULT_SCHOOL_HOURS, HOURS_KEYS, addDays, cleanHours, clockOf, earliestLeaveDay, firstSchoolDay, holidayOn, holidayRangeProblem, hoursFromSettings, hoursProblem, isClock, isRealDay,
+  isSchoolDay, isWeekend, lastLeaveTime, leaveMomentPast, leaveTimeProblem, minutesOf, saudiNow,
 } from '../lib/school-calendar.ts';
 
 let checks = 0;
@@ -75,37 +75,52 @@ await check('Riyadh’s day and minute come from the UTC time plus three hours, 
   assert.deepEqual(saudiNow(new Date('2026-07-07T05:00:00Z')), {day: '2026-07-07', minutes: 480}, 'no daylight saving in summer');
 });
 
-await check('a request is taken from the first minute of the school day up to, not including, its last minute, on a school day', () => {
-  const at = (day, time) => ({day, minutes: minutesOf(time)});
-  const open = (day, time, holidays = [], hours = DEFAULT_SCHOOL_HOURS) => leaveWindow(at(day, time), hours, holidays);
-  assert.deepEqual(open('2026-12-07', '08:00'), {open: true, why: null, holiday: null, opensDay: null, opensAt: null});
-  assert.equal(open('2026-12-07', '12:29').open, true);
-  assert.equal(open('2026-12-07', '07:59').open, false);
-  assert.equal(open('2026-12-07', '12:30').open, false);
-  assert.deepEqual(open('2026-12-07', '07:59'), {open: false, why: 'before', holiday: null, opensDay: '2026-12-07', opensAt: '08:00'});
-  assert.deepEqual(open('2026-12-07', '12:30'), {open: false, why: 'after', holiday: null, opensDay: '2026-12-08', opensAt: '08:00'});
-  assert.equal(open('2026-12-07', '00:00').why, 'before');
-  assert.equal(open('2026-12-07', '23:59').why, 'after');
-  // Thursday afternoon: the next opening is Sunday
-  assert.equal(open('2026-12-10', '13:00').opensDay, '2026-12-13');
-  // the weekend
-  for (const day of ['2026-12-11', '2026-12-12']) {
-    const w = open(day, '10:00');
-    assert.deepEqual({open: w.open, why: w.why, opensDay: w.opensDay}, {open: false, why: 'weekend', opensDay: '2026-12-13'}, day);
-  }
-  // a holiday, and the day it ends
-  const holidays = [{name: 'إجازة', nameEn: 'Break', start: '2026-12-14', end: '2026-12-16'}];
-  const onHoliday = open('2026-12-15', '10:00', holidays);
-  assert.deepEqual({open: onHoliday.open, why: onHoliday.why, holiday: onHoliday.holiday?.nameEn, opensDay: onHoliday.opensDay}, {open: false, why: 'holiday', holiday: 'Break', opensDay: '2026-12-17'});
-  assert.equal(open('2026-12-17', '10:00', holidays).open, true, 'the first day after the holiday');
-  assert.equal(open('2026-12-13', '12:30', holidays).opensDay, '2026-12-17', 'the 13th afternoon: the holiday is skipped');
+await check('the time a child leaves is inside the school day: from its first minute up to, not including, its end', () => {
+  const hours = DEFAULT_SCHOOL_HOURS;
+  for (const good of ['08:00', '08:01', '10:30', '11:00', '12:29']) assert.equal(leaveTimeProblem(good, hours), null, good);
+  for (const bad of ['07:59', '00:00', '12:30', '12:31', '14:00', '20:00', '23:59']) assert.equal(leaveTimeProblem(bad, hours), 'out_of_hours', bad);
+  for (const bad of ['8:00', '25:00', '12:60', '10:30:00', '', 'ظهرا', null, undefined, 1030, {}]) assert.equal(leaveTimeProblem(bad, hours), 'time', String(bad));
   // the school's own hours
   const early = {start: '07:00', end: '11:00'};
-  assert.equal(open('2026-12-07', '06:59', [], early).open, false);
-  assert.equal(open('2026-12-07', '07:00', [], early).open, true);
-  assert.equal(open('2026-12-07', '10:59', [], early).open, true);
-  assert.equal(open('2026-12-07', '11:00', [], early).open, false);
-  assert.equal(open('2026-12-07', '12:00', [], early).opensAt, '07:00');
+  assert.equal(leaveTimeProblem('06:59', early), 'out_of_hours');
+  assert.equal(leaveTimeProblem('07:00', early), null);
+  assert.equal(leaveTimeProblem('10:59', early), null);
+  assert.equal(leaveTimeProblem('11:00', early), 'out_of_hours');
+  assert.equal(leaveTimeProblem('12:00', early), 'out_of_hours', 'what is fine at one school is not at another');
+  assert.equal(clockOf(510), '08:30');
+  assert.equal(clockOf(0), '00:00');
+  assert.equal(lastLeaveTime(hours), '12:29');
+  assert.equal(lastLeaveTime(early), '10:59');
+  for (const minutes of [0, 59, 60, 510, 750, 1439]) assert.equal(minutesOf(clockOf(minutes)), minutes);
+});
+
+await check('a leave time for today has to be after the present minute; another day is never gone', () => {
+  const now = {day: '2026-12-07', minutes: minutesOf('10:00')};
+  assert.equal(leaveMomentPast('2026-12-07', '09:59', now), true);
+  assert.equal(leaveMomentPast('2026-12-07', '10:00', now), true, 'the present minute is gone');
+  assert.equal(leaveMomentPast('2026-12-07', '10:01', now), false);
+  assert.equal(leaveMomentPast('2026-12-08', '08:00', now), false);
+  assert.equal(leaveMomentPast('2026-12-09', '08:00', {day: '2026-12-09', minutes: minutesOf('08:00')}), true);
+});
+
+await check('the first day a leave can be asked for: today while the school day has a minute to give, otherwise the next school day', () => {
+  const at = (day, time) => ({day, minutes: minutesOf(time)});
+  const first = (day, time, holidays = [], hours = DEFAULT_SCHOOL_HOURS) => earliestLeaveDay(at(day, time), hours, holidays);
+  assert.equal(first('2026-12-07', '00:00'), '2026-12-07', 'before school');
+  assert.equal(first('2026-12-07', '10:00'), '2026-12-07', 'during school');
+  assert.equal(first('2026-12-07', '12:28'), '2026-12-07', 'the minute before the last is still ahead');
+  assert.equal(first('2026-12-07', '12:29'), '2026-12-08', 'no minute is left inside the hours');
+  assert.equal(first('2026-12-07', '12:30'), '2026-12-08');
+  assert.equal(first('2026-12-07', '20:00'), '2026-12-08', 'a parent who sends at 8 PM starts at tomorrow');
+  assert.equal(first('2026-12-10', '13:00'), '2026-12-13', 'Thursday afternoon: Friday and Saturday are skipped');
+  assert.equal(first('2026-12-11', '10:00'), '2026-12-13', 'Friday');
+  assert.equal(first('2026-12-12', '23:00'), '2026-12-13', 'Saturday');
+  const holidays = [{name: 'إجازة', start: '2026-12-14', end: '2026-12-16'}];
+  assert.equal(first('2026-12-15', '09:00', holidays), '2026-12-17', 'inside a holiday');
+  assert.equal(first('2026-12-13', '20:00', holidays), '2026-12-17', 'the evening before a holiday');
+  assert.equal(first('2026-12-07', '10:00', [], {start: '07:00', end: '11:00'}), '2026-12-07');
+  assert.equal(first('2026-12-07', '10:59', [], {start: '07:00', end: '11:00'}), '2026-12-08', 'a school that ends at 11:00');
+  assert.equal(earliestLeaveDay(at('2026-12-07', '10:00'), DEFAULT_SCHOOL_HOURS, [{name: 'x', start: '2026-01-01', end: '2030-01-01'}]), null, 'no school day in reach: none, not a loop');
 });
 
 await check('the migration carries the Ministry’s 1448 calendar, and the system can read it', () => {
@@ -127,4 +142,4 @@ await check('the migration carries the Ministry’s 1448 calendar, and the syste
   assert.ok(/CHECK/.test(sql) && /INSERT OR IGNORE/.test(sql), 'the table checks its dates and the seed can be run again');
 });
 
-console.log(`School calendar test passed: ${checks} checks (weekend, holidays, hours, Riyadh time, the leave window, the seeded 1448 calendar).`);
+console.log(`School calendar test passed: ${checks} checks (weekend, holidays, hours, Riyadh time, the leave time, the first day to ask for, the seeded 1448 calendar).`);

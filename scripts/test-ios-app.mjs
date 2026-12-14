@@ -832,21 +832,25 @@ else {
   ok(read('ios/KhotwaTests/ServerMessagesTests.swift').includes('testTheReasonCodeAfterAnOriginRefusalIsKept'), 'the Swift tests cover the answers and the reason code');
 }
 
-// ---- The leave window: school days, inside the school's hours (8:00 to 12:30 unless the school set others) ----
+// ---- The leave: any hour to send, a school day and a time inside the school's hours to leave ----
 {
   const form = read('ios/Khotwa/Features/Parent/LeaveScreen.swift');
   const models = read('ios/Khotwa/Core/Models.swift');
+  const store = read('ios/Khotwa/Features/Parent/ParentStore.swift');
   const route = read('app/api/parent/leave/route.ts');
   const web = read('app/parent/leave-request.tsx');
-  ok(/let earliest: String\?/.test(models) && /let schools: \[String: LeaveSchoolWindow\]\?/.test(models) && /let holidays: \[LeaveHoliday\]\?/.test(models), 'the leave list carries the first day, each school\'s window and the holidays (all optional: an older server does not say)');
-  ok(/in: earliestDate\.\.\./.test(form) && /DateText\.day\(date\) < earliestDay/.test(form), 'the date field starts on the first school day');
-  ok(/!closed && !dayOff/.test(form), 'Send stays off while the school is closed and on a day off');
-  ok(form.includes('انتهى وقت طلب الاستئذان لليوم') && form.includes('Leave requests are closed for today') && form.includes('عطلة نهاية الأسبوع') && form.includes('Today is the weekend'), 'the form says why it is closed, in both languages');
-  ok(/refreshLeaveWindow/.test(form) && /try\? await api\.get\(LeaveList\.self/.test(read('ios/Khotwa/Features/Parent/ParentStore.swift')), 'the open form asks again while it is open, quietly');
-  for (const key of ['start', 'end', 'open', 'why', 'holiday', 'holidayEn', 'opensDay', 'opensAt']) ok(new RegExp(`${key === 'open' ? 'open' : key}: [BS]`).test(models) || route.includes(`${key}:`), `the server and the app both name «${key}» in a school's window`);
-  ok(/schools\[school\.id\]|schools\[/.test(route) && /holidays: upcoming/.test(route), 'the server sends the windows by school id and the coming holidays');
-  ok(/leaveWindow\(/.test(web) && /answer\.schools\?\.\[child\.schoolId\]/.test(web) && /answer\.earliest/.test(web), 'the web form uses the same window and first day');
-  ok(read('ios/Khotwa/Core/SchoolCalendar.swift').includes('weekday == 6 || weekday == 7'), 'the app knows Friday and Saturday');
+  ok(/struct LeaveSchoolHours/.test(models) && /let schools: \[String: LeaveSchoolHours\]\?/.test(models) && /let holidays: \[LeaveHoliday\]\?/.test(models), 'the leave list carries each school\'s hours and the holidays (optional: an older server does not say)');
+  ok(/let time: String\?/.test(models.slice(models.indexOf('struct LeaveRequest'), models.indexOf('struct LeaveSchoolHours'))) && /let time: String\?/.test(models.slice(models.indexOf('struct StaffLeave:'))), 'a request carries its time on both sides (empty for one made before the time existed)');
+  ok(/struct LeaveCreate[\s\S]*?let time: String/.test(models) && /time: time, reason: reason/.test(store), 'the app sends the time with the date');
+  for (const key of ['start', 'end', 'earliest']) ok(new RegExp(`${key}: String`).test(models) && new RegExp(`\\b${key}\\b`).test(route), `the server and the app both name «${key}» in a school's hours`);
+  ok(/holidays: upcoming/.test(route) && /schools\[school\.id\]/.test(route), 'the server sends the hours by school id and the coming holidays');
+  ok(/in: earliestDate\.\.\./.test(form) && /DateText\.day\(date\) < earliestDay/.test(form), 'the date field starts on the first day a leave can be asked for');
+  ok(/in: range, displayedComponents: \.hourAndMinute/.test(form) && /lastLeaveTime\(end:/.test(form), 'the time picker offers the school\'s hours only');
+  ok(/!dayOff && timeProblem == nil/.test(form), 'Send stays off on a day off and for a time outside the hours or already gone');
+  ok(form.includes('الوقت يجب أن يكون أثناء الدوام المدرسي') && form.includes('The time must be during school hours') && form.includes('That time has already passed today') && form.includes('You can send the request at any time'), 'the form says what is wrong with the time, in both languages');
+  ok(!/closedNotice|opensDay|why ==/.test(form + web), 'there is no send window: the forms are never closed');
+  ok(/leaveMomentPast\(/.test(web) && /leaveTimeProblem\(/.test(web) && /answer\.schools\?\.\[child\.schoolId\]/.test(web) && /type="time"/.test(web), 'the web form checks the same rules and has a time field');
+  ok(read('ios/Khotwa/Core/SchoolCalendar.swift').includes('weekday == 6 || weekday == 7') && read('ios/Khotwa/Core/SchoolCalendar.swift').includes('at >= from && at < to'), 'the app knows Friday and Saturday and the hours');
 }
 
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

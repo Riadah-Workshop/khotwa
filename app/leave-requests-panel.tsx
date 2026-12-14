@@ -1,8 +1,8 @@
 'use client';
 // Student Affairs: the leave requests parents send from the Parent Portal. Waiting ones come first; each is approved or declined here and
 // the parent gets a notification with the answer. lib/leave-requests.ts holds the rules, app/api/leave the route.
-// The second card sets the school's hours for those requests (8:00 to 12:30 unless changed): parents can send a request only on a school day
-// and inside them (lib/school-calendar.ts, docs/LEAVE-REQUESTS.md).
+// The second card sets the school's hours (8:00 to 12:30 unless changed): the time a parent asks for the child to leave must be inside them, on a
+// school day (lib/school-calendar.ts, docs/LEAVE-REQUESTS.md). A request itself can be sent at any hour.
 import {useEffect, useRef, useState} from 'react';
 import {Check, Clock, DoorOpen, RefreshCw, X} from 'lucide-react';
 import './ui/kx.css';
@@ -13,7 +13,7 @@ import {STATUS_LABELS} from '../lib/leave-requests';
 import {DEFAULT_SCHOOL_HOURS, hoursProblem} from '../lib/school-calendar';
 
 type Language = 'ar' | 'en';
-type Request = {id: string; studentId: string; studentName: string; grade: string; classroom: string; phone: string; date: string; reason: string; status: string; createdAt: string; decidedAt: string; decidedBy: string; note: string};
+type Request = {id: string; studentId: string; studentName: string; grade: string; classroom: string; phone: string; date: string; time: string; reason: string; status: string; createdAt: string; decidedAt: string; decidedBy: string; note: string};
 type Counts = {pending: number; approved: number; declined: number; cancelled: number};
 const FILTERS = ['pending', 'approved', 'declined', 'cancelled', 'all'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -114,10 +114,10 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
       <Tabs menu idPrefix="leave" label={t('تصفية الطلبات', 'Filter the requests')} value={filter} onChange={(id) => setFilter(id as Filter)} rtl={language !== 'en'} items={items}/>
       {requests.length
         ? <div className="kx-table-wrap"><table className="kx-table"><thead><tr>
-          <th>{t('الطالب', 'Student')}</th><th>{t('تاريخ الاستئذان', 'Leave date')}</th><th>{t('السبب', 'Reason')}</th><th>{t('الحالة', 'Status')}</th><th>{t('الرد', 'Answer')}</th>
+          <th>{t('الطالب', 'Student')}</th><th>{t('تاريخ ووقت الاستئذان', 'Leave date and time')}</th><th>{t('السبب', 'Reason')}</th><th>{t('الحالة', 'Status')}</th><th>{t('الرد', 'Answer')}</th>
         </tr></thead><tbody>{requests.map((r) => <tr key={r.id}>
           <td><strong>{r.studentName}</strong><span style={{display: 'block', fontSize: 12.5, opacity: 0.75}}>{r.grade} / {r.classroom}</span><span dir="ltr" style={{display: 'block', fontSize: 12.5, opacity: 0.75}}>{r.phone}</span></td>
-          <td dir="ltr">{r.date}<span style={{display: 'block', fontSize: 12.5, opacity: 0.75}}>{t('أُرسل ', 'Sent ')}{stamp(r.createdAt)}</span></td>
+          <td dir="ltr">{r.date}{r.time && <strong style={{display: 'block'}}>{r.time}</strong>}<span style={{display: 'block', fontSize: 12.5, opacity: 0.75}}>{t('أُرسل ', 'Sent ')}{stamp(r.createdAt)}</span></td>
           <td style={{whiteSpace: 'pre-wrap'}}>{r.reason}</td>
           <td><Badge tone={TONE[r.status] || 'slate'}>{label(r.status)}</Badge>{r.decidedAt && <span style={{display: 'block', fontSize: 12.5, opacity: 0.75}}>{r.decidedBy && `${r.decidedBy} • `}{stamp(r.decidedAt)}</span>}</td>
           <td>{r.status === 'pending'
@@ -133,8 +133,8 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
         : <Empty icon={<DoorOpen size={24}/>}>{loading ? t('جارٍ التحميل…', 'Loading…') : filter === 'pending' ? t('لا توجد طلبات بانتظار الرد', 'No requests are waiting for an answer') : t('لا توجد طلبات في هذا القسم', 'No requests here')}</Empty>}
     </Card>
 
-    <Card tone="blue" icon={<Clock size={18}/>} title={t('ساعات استقبال طلبات الاستئذان', 'Hours for leave requests')}
-      description={t('يرسل ولي الأمر الطلب أثناء هذه الساعات فقط وفي أيام الدراسة (من الأحد إلى الخميس، دون الإجازات الرسمية). خارجها يُغلق النموذج.', 'A parent can send a request only inside these hours and on school days (Sunday to Thursday, not on official holidays). Outside them the form is closed.')}>
+    <Card tone="blue" icon={<Clock size={18}/>} title={t('ساعات الدوام لطلبات الاستئذان', 'School hours for leave requests')}
+      description={t('يستطيع ولي الأمر إرسال الطلب في أي وقت، لكن وقت خروج الابن الذي يطلبه يجب أن يكون ضمن هذه الساعات وفي يوم دراسة (من الأحد إلى الخميس، دون الإجازات الرسمية).', 'A parent can send a request at any time, but the time the child is to leave must be inside these hours, on a school day (Sunday to Thursday, not on official holidays).')}>
       <div className="kx-form-grid">
         <label className="kx-field">{t('بداية الدوام', 'School day starts')}
           <input className="kx-input" type="time" dir="ltr" required value={hours.start} disabled={readOnly || savingHours} onChange={(e) => setHours({...hours, start: e.target.value})}/>
