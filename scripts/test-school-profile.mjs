@@ -3,7 +3,8 @@
 //   - the helpers clean the city, accept only the four known stages, and build «city • stage» in Arabic and English
 //   - the settings route saves schoolCity / schoolStage, and leaves them alone when an older screen sends neither
 //   - the school header (screen and every printed report) shows the line under the name, from one shared context
-//   - the Khotwa picture (/ats-logo.jpg) is not shown anywhere in the app; the school's own and the national marks stay
+//   - the Khotwa picture (/ats-logo.jpg) is not shown anywhere in the app; the school's own mark stays
+//   - the Ministry of Education logo, the national emblem and the previous owner's certificate are not used anywhere
 import assert from 'node:assert/strict';
 import {assertions} from './support/checks.mjs';
 import fs from 'node:fs';
@@ -58,16 +59,18 @@ ok(dashboard.includes('SCHOOL_STAGES.map(') && dashboard.includes('maxLength={SC
 ok(/disabled=\{!mainAdmin\|\|busy\} maxLength=\{SCHOOL_CITY_MAX\}/.test(dashboard), 'only the system administrator edits the city');
 ok(/<select disabled=\{!mainAdmin\|\|busy\} value=\{settingsForm\.stage\}/.test(dashboard), 'only the system administrator edits the stage');
 
-// the Khotwa picture is gone from the app, the school's and national marks remain
+// the Khotwa picture, the ministry logo, the national emblem and the old certificate are gone from the app; the school's mark remains
 const walk = (dir) => fs.readdirSync(dir, {withFileTypes: true}).flatMap((e) => e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]);
 const appFiles = [...walk('app'), ...walk('lib')].filter((f) => /\.(tsx?|css)$/.test(f));
 for (const file of appFiles) {
   const text = read(file);
   ok(!text.includes('ats-logo'), `${file} does not show the Khotwa picture`);
+  ok(!/moe-logo|saudi-emblem|khotwa-registration/.test(text), `${file} does not use the ministry logo, the national emblem or the old certificate`);
   ok(!/\.brand-logo|\.report-logo|className="brand-logo"|className="report-logo"/.test(text), `${file} has no picture class left`);
 }
 ok(/<div className="brand"><div><b><UiText text=\{"خطوة"\}\/>/.test(dashboard), 'the side brand is the name only');
-ok(identity.includes('/haramain-logo.png') && identity.includes('/moe-logo.svg') && identity.includes('/saudi-emblem.svg'), "the school's and the national marks stay");
+ok(identity.includes('/haramain-logo.png'), "the school's own mark stays");
+for (const removed of ['moe-logo.png', 'moe-logo.svg', 'saudi-emblem.svg', 'khotwa-registration.pdf', 'khotwa-registration.png']) ok(!fs.existsSync(`public/${removed}`), `public/${removed} is no longer served`);
 
 // English
 const translations = read('lib/ui-translations.ts');

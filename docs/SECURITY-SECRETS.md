@@ -20,7 +20,7 @@ All of these are set in Coolify under *Environment Variables*, never in GitHub, 
 | `MOYASAR_SECRET_KEY` | Secret key (`sk_test_…` / `sk_live_…`) of the payment provider for online wallet top-ups ([ONLINE-TOPUP.md](ONLINE-TOPUP.md)) | Create a new key in the provider's dashboard, put it here, then delete the old key there. Remove it here to switch online payment off at once. |
 | `PARENT_SERVICE_KEY`, `VISITOR_ADMIN_KEY` | Shared keys with the external parent/visitor services | New value on both sides; coordinate the switch. |
 
-Not secrets (safe to keep as they are): `KHOTWA_PUBLIC_ORIGINS`, `KHOTWA_FROM_EMAIL`, `KHOTWA_APP_URL`, `KHOTWA_SMTP_HOST`, `KHOTWA_SMTP_PORT`, `VISITOR_PORTAL_URL`.
+Not secrets (safe to keep as they are): `KHOTWA_PUBLIC_ORIGINS`, `KHOTWA_FROM_EMAIL`, `KHOTWA_APP_URL`, `KHOTWA_REGISTRAR_ALIAS_EMAILS`, `KHOTWA_SMTP_HOST`, `KHOTWA_SMTP_PORT`, `VISITOR_PORTAL_URL`.
 
 Keys that carry an `..._EXPIRES_AT` are only accepted until that date. Leave them unset when the job they serve is not running.
 

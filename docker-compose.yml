@@ -16,6 +16,8 @@ services:
       # Hostinger SMTP preferred; Resend remains optional fallback when SMTP is not configured.
       KHOTWA_APP_URL: ${KHOTWA_APP_URL:-https://khotwa-ksa.com}
       KHOTWA_FROM_EMAIL: ${KHOTWA_FROM_EMAIL:-}
+      # Optional: comma-separated sign-in addresses shown as the school registrar (blank = none).
+      KHOTWA_REGISTRAR_ALIAS_EMAILS: ${KHOTWA_REGISTRAR_ALIAS_EMAILS:-}
       KHOTWA_SMTP_HOST: ${KHOTWA_SMTP_HOST:-smtp.hostinger.com}
       KHOTWA_SMTP_PORT: ${KHOTWA_SMTP_PORT:-465}
       KHOTWA_SMTP_USER: ${KHOTWA_SMTP_USER:-}
