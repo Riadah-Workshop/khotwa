@@ -1,0 +1,70 @@
+name: Android app
+
+# Builds and tests the native Android app in android/ (Kotlin + Jetpack Compose), the twin of the iPhone app in ios/. Runs only when the
+# app changes (or by hand), never for website-only changes. The test APK it makes can be installed on any Android phone to try the app
+# against the live school platform. Signing and Google Play are the owner's Google account (docs/ANDROID-APP.md); nothing here uploads.
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Android app (build, unit tests and lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KHOTWA_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build the test app, run the unit tests and lint
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest lintDebug
+
+      - name: Build the release bundle (unsigned; proves the shrinker keeps what the app needs)
+        working-directory: android
+        run: ./gradlew --no-daemon bundleRelease assembleRelease
+
+      - name: Keep the test app
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: khotwa-android-test-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Keep the test and lint reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: khotwa-android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

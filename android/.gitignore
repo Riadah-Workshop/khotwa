@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+# Firebase settings and the upload key never go in git: CI writes them from repository secrets (docs/ANDROID-APP.md).
+app/google-services.json
+*.jks
+*.keystore
+keystore.properties

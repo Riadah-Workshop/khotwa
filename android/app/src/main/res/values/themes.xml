@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Khotwa" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <!-- The launch screen is the brand green, like LaunchView on iOS, until the first frame is drawn. -->
+    <style name="Theme.Khotwa.Splash" parent="Theme.Khotwa">
+        <item name="android:windowBackground">@color/brand_deep</item>
+    </style>
+</resources>
