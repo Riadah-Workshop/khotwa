@@ -1,7 +1,7 @@
 'use client';
 // «تغيير كلمة المرور» for a parent (app/api/parent/password). The gateway opens this page first while the parent still has the temporary password
 // the school handed over (lib/parent-password.ts). On success every session of the account ends, so the parent signs in again with the new one.
-import {useEffect, useState} from 'react';
+import {useState, useSyncExternalStore} from 'react';
 import type {FormEvent} from 'react';
 import {Check, KeyRound, Languages, LogOut, X} from 'lucide-react';
 import '../../ui/kx.css';
@@ -9,8 +9,20 @@ import '../parent.css';
 import {Card, Notice} from '../../ui/kx';
 import {PasswordField} from '../../ui/password-field';
 
+const LANGUAGE_KEY = 'khotwa:parent-language';
+function savedLanguage(): 'ar' | 'en' {
+  try { return localStorage.getItem(LANGUAGE_KEY) === 'en' ? 'en' : 'ar'; } catch { return 'ar'; /* storage blocked: keep Arabic */ }
+}
+function onStorage(changed: () => void) {
+  window.addEventListener('storage', changed);
+  return () => window.removeEventListener('storage', changed);
+}
+
 export default function ParentPasswordChange() {
-  const [language, setLanguage] = useState<'ar' | 'en'>('ar');
+  // The parent portal's saved language, read after hydration (Arabic on the server).
+  const stored = useSyncExternalStore(onStorage, savedLanguage, () => 'ar' as const);
+  const [chosen, setChosen] = useState<'ar' | 'en' | null>(null);
+  const language = chosen ?? stored;
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -18,13 +30,10 @@ export default function ParentPasswordChange() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
-  useEffect(() => {
-    try { setLanguage(localStorage.getItem('khotwa:parent-language') === 'en' ? 'en' : 'ar'); } catch { /* storage blocked: keep Arabic */ }
-  }, []);
   function toggleLanguage() {
     const next = language === 'en' ? 'ar' : 'en';
-    setLanguage(next);
-    try { localStorage.setItem('khotwa:parent-language', next); } catch { /* storage blocked: the choice lasts until reload */ }
+    setChosen(next);
+    try { localStorage.setItem(LANGUAGE_KEY, next); } catch { /* storage blocked: the choice lasts until reload */ }
   }
 
   async function submit(e: FormEvent) {
@@ -33,7 +42,7 @@ export default function ParentPasswordChange() {
     setBusy(true);
     try {
       const r = await fetch('/api/parent/password', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({oldPassword, newPassword})});
-      const v = await r.json();
+      const v = (await r.json()) as {error?: string};
       if (!r.ok) throw new Error(v.error || t('تعذر تغيير كلمة المرور', 'The password could not be changed'));
       setOldPassword(''); setNewPassword(''); setAgain('');
       setNotice(t('تم تغيير كلمة المرور. سجّل الدخول من جديد بكلمة المرور الجديدة.', 'Password changed. Sign in again with the new password.'));

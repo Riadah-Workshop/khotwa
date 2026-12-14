@@ -102,8 +102,8 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         ? t(`تم إنشاء المدرسة. رمزها: ${createdCode}`, `School created. Its code is ${createdCode}`)
         : v.invitationStatus === 'failed'
         ? t('تم حفظ الحساب لكن إرسال البريد فشل: ', 'Account saved but email failed: ') + (errorCodes[v.invitationErrorCode]?.[en ? 1 : 0] || v.invitationErrorCode || 'Unknown')
-        : typeof v.lifted === 'boolean'
-        ? (v.lifted ? t('رُفع قفل تسجيل الدخول. يستطيع صاحب الحساب الدخول الآن بكلمة مروره.', 'The sign-in lock was lifted. The owner can sign in now with their password.') : t('لم يكن تسجيل الدخول مقفلًا لهذا الحساب.', 'Sign-in was not locked for this account.'))
+        : typeof (v as {lifted?: unknown}).lifted === 'boolean'
+        ? ((v as {lifted: boolean}).lifted ? t('رُفع قفل تسجيل الدخول. يستطيع صاحب الحساب الدخول الآن بكلمة مروره.', 'The sign-in lock was lifted. The owner can sign in now with their password.') : t('لم يكن تسجيل الدخول مقفلًا لهذا الحساب.', 'Sign-in was not locked for this account.'))
         : v.invitationStatus === 'smtp_accepted'
           ? t('قبل Hostinger إرسال الدعوة؛ لم يُؤكد التسليم. تابع التفعيل أدناه.', 'Hostinger accepted the email. Delivery is not confirmed; track activation below.')
           : t('تم تنفيذ العملية بنجاح', 'Saved successfully'));
