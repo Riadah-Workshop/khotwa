@@ -12,7 +12,7 @@ enum Fixtures {
     """#
 
     static let leaves = #"""
-    {"today":"2026-12-10","daysAhead":30,"requests":[
+    {"today":"2026-12-10","earliest":"2026-12-11","sameDayUntilHour":12,"daysAhead":30,"requests":[
       {"id":"r1","schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول","classroom":"أ",
        "date":"2026-12-14","reason":"موعد طبي","status":"pending","createdAt":"2026-12-10T08:00:00.000Z","decidedAt":"","note":""},
       {"id":"r2","schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول","classroom":"أ",

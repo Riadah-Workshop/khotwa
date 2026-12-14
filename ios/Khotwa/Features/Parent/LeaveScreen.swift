@@ -24,11 +24,11 @@ struct LeaveFormView: View {
                         }
                     }
                 }
-                Section(lang.t("تاريخ الاستئذان", "Day of leave")) {
+                Section(header: Text(lang.t("تاريخ الاستئذان", "Day of leave")), footer: Text(dateHint)) {
                     DatePicker(
                         lang.t("التاريخ", "Date"),
                         selection: $date,
-                        in: Date()...DateText.addingDays(store.leaves?.daysAhead ?? 30),
+                        in: earliestDate...max(DateText.addingDays(store.leaves?.daysAhead ?? 30), earliestDate),
                         displayedComponents: .date
                     )
                 }
@@ -61,8 +61,27 @@ struct LeaveFormView: View {
             .onAppear {
                 store.actionError = nil
                 if childKey.isEmpty { childKey = preselected?.listID ?? store.children.first?.listID ?? "" }
+                // Today is closed after the same-day hour: the form opens on the first day the school will take.
+                if DateText.day(date) < earliestDay { date = earliestDate }
             }
         }
+    }
+
+    /// The first day the server takes a request for right now: today until 12 noon (Riyadh), then tomorrow. An older server does not say: today.
+    private var earliestDay: String { store.leaves?.earliest ?? DateText.today() }
+    private var earliestDate: Date {
+        guard let day = store.leaves?.earliest, day > DateText.today(), let date = DateText.date(fromDay: day) else { return Date() }
+        return date
+    }
+    private var sameDayHour: Int { store.leaves?.sameDayUntilHour ?? 12 }
+    private var todayClosed: Bool { earliestDay > DateText.today() }
+    private var dateHint: String {
+        if todayClosed {
+            return lang.t("انتهى وقت طلب الاستئذان لليوم (حتى الساعة \(sameDayHour) ظهرًا). أقرب يوم متاح الآن هو الغد.",
+                          "Leave requests for today closed at \(sameDayHour) noon. The earliest day you can ask for now is tomorrow.")
+        }
+        return lang.t("طلب الاستئذان لليوم الحالي مقبول حتى الساعة \(sameDayHour) ظهرًا (بتوقيت الرياض). بعد ذلك اختر الغد أو ما بعده.",
+                      "A request for today is accepted until \(sameDayHour) noon (Riyadh time). After that, choose tomorrow or a later day.")
     }
 
     private var selected: Child? { store.children.first(where: { $0.listID == childKey }) }

@@ -11,6 +11,7 @@ Tests: `scripts/test-leave-requests.mjs`.
 ## What the parent can do
 
 * Press **استئذان** on a child's card, choose **the date** (today up to 30 days ahead) and write **the reason** (3–500 characters).
+* **A request for today is taken until 12 noon, Riyadh time.** From 12:00 until midnight the earliest day is tomorrow (the date field starts there and the form says so); a request for tomorrow or any later day is taken at any hour, and at midnight today opens again. After noon the server answers «لا يمكن طلب استئذان لليوم بعد الساعة 12 ظهرًا. اختر يوم الغد أو ما بعده» (`problem: late`). The list the apps load carries `earliest` and `sameDayUntilHour` so they start the date field on the right day.
 * See her own requests with their answer and the school's note; **take back** a request nobody has answered yet.
 * Send at most **20 requests a day** (all children and schools together).
 * A child has **one open request per day**: a second one for the same day is refused while the first is waiting or approved. After a
@@ -48,7 +49,7 @@ date and the school's note. It reaches the parent's inbox exactly like every oth
 
 * The request is for **a whole day**, not a time of day; the reason is free text. A time field can be added later without a migration
   change to the existing columns.
-* **30 days ahead** and **20 requests a day** are fixed in `LEAVE_LIMITS`.
+* **30 days ahead**, **20 requests a day** and the **12 noon** same-day hour are fixed in `LEAVE_LIMITS` (`sameDayUntilHour`), the same for every school. The cutoff is for a parent's request only; Student Affairs answering a request is not limited by the hour. The hour is read from the server's clock in Riyadh (UTC+3, no daylight saving).
 * Approving a request **does not by itself mark attendance or log an exit**; it is the school's record that the parent asked and the
   school agreed. Marking the child's day stays with the existing attendance and exit screens.
 * The migration only **adds** a table; nothing existing is changed or removed.

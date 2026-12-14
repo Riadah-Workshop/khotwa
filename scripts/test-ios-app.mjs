@@ -832,4 +832,15 @@ else {
   ok(read('ios/KhotwaTests/ServerMessagesTests.swift').includes('testTheReasonCodeAfterAnOriginRefusalIsKept'), 'the Swift tests cover the answers and the reason code');
 }
 
+// ---- The same-day leave hour (a request for today is taken until 12 noon, Riyadh) ----
+{
+  const form = read('ios/Khotwa/Features/Parent/LeaveScreen.swift');
+  const models = read('ios/Khotwa/Core/Models.swift');
+  ok(/let earliest: String\?/.test(models) && /let sameDayUntilHour: Int\?/.test(models), 'the leave list carries the first day and the hour (both optional: an older server does not say)');
+  ok(/in: earliestDate\.\.\./.test(form) && /DateText\.day\(date\) < earliestDay/.test(form), 'the date field starts on the first day the school takes');
+  ok(form.includes('انتهى وقت طلب الاستئذان لليوم') && form.includes('Leave requests for today closed at'), 'the form says today is closed after the hour, in both languages');
+  const web = read('app/parent/leave-request.tsx');
+  ok(/min=\{earliest \|\| today/.test(web) && /answer\.earliest/.test(web), 'the web form starts on the first day too');
+}
+
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

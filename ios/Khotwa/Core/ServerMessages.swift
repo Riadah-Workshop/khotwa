@@ -10,6 +10,7 @@ enum ServerMessages {
         // The leave request (Istithan) rules.
         "اختر تاريخًا صحيحًا": "Choose a valid date.",
         "لا يمكن طلب استئذان لتاريخ مضى": "A leave request cannot be made for a date that has passed.",
+        "لا يمكن طلب استئذان لليوم بعد الساعة 12 ظهرًا. اختر يوم الغد أو ما بعده": "A leave request for today cannot be made after 12 noon. Choose tomorrow or a later day.",
         "يمكن طلب الاستئذان حتى 30 يومًا من اليوم": "Leave can be requested up to 30 days ahead.",
         "اكتب سبب الاستئذان (من 3 إلى 500 حرفًا)": "Write the reason for the leave (3 to 500 characters).",
         "اختر أحد أبنائك": "Choose one of your children.",

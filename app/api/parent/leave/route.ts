@@ -14,7 +14,7 @@ import {originRefusal} from '../../../../lib/request-origin';
 import {parentLinkedSchools} from '../../../../lib/parent-identities';
 import {parentPhone} from '../../../../lib/parent-view';
 import {saudiDay} from '../../../../lib/notifications';
-import {LEAVE_LIMITS, LEAVE_PROBLEMS, leaveDateProblem, leaveReason, parentLeaveView} from '../../../../lib/leave-requests';
+import {LEAVE_LIMITS, LEAVE_PROBLEMS, earliestLeaveDay, leaveDateProblem, leaveReason, parentLeaveView, saudiHour} from '../../../../lib/leave-requests';
 import type {LeaveRow} from '../../../../lib/leave-requests';
 import {jsonPrivate as json, problemResponder} from '../../../../lib/api-response';
 
@@ -46,7 +46,10 @@ export async function GET() {
       `SELECT r.*, s.name AS school_name FROM khotwa_leave_requests r JOIN khotwa_schools s ON s.id = r.school_id
         WHERE r.parent_phone = ? ORDER BY r.created_at DESC LIMIT ?`,
     ).bind(access.parentPhone, LEAVE_LIMITS.list).all<LeaveRow & {school_name: string}>()).results;
-    return json({today: saudiDay(), daysAhead: LEAVE_LIMITS.daysAhead, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
+    const moment = new Date();
+    const today = saudiDay(moment);
+    // `earliest` is the first day a request may be for right now (today before the same-day hour, tomorrow after it): the apps start their date field there.
+    return json({today, earliest: earliestLeaveDay(today, saudiHour(moment)), sameDayUntilHour: LEAVE_LIMITS.sameDayUntilHour, daysAhead: LEAVE_LIMITS.daysAhead, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
   } catch {
     return json({error: 'تعذر تحميل طلبات الاستئذان'}, 503);
   }
@@ -82,7 +85,7 @@ export async function POST(request: Request) {
 
     if (body.op !== 'create') return json({error: 'طلب غير صحيح'}, 400);
     const today = saudiDay(now);
-    const problem = leaveDateProblem(body.date, today);
+    const problem = leaveDateProblem(body.date, today, saudiHour(now));
     if (problem) return refuse(problem);
     const reason = leaveReason(body.reason);
     if (!reason.ok) return refuse('reason');

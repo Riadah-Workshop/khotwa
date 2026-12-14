@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {runner} from './support/checks.mjs';
 import {
-  LEAVE_LIMITS, STATUS_LABELS, addDays, cleanLeaveText, decisionNotice, isLeaveDecision, isLeaveStatus, isRealDay, leaveDateProblem, leaveReason, parentLeaveView, staffLeaveView,
+  LEAVE_LIMITS, LEAVE_PROBLEMS, STATUS_LABELS, addDays, cleanLeaveText, decisionNotice, earliestLeaveDay, isLeaveDecision, isLeaveStatus, isRealDay, leaveDateProblem, leaveReason, parentLeaveView, saudiHour, staffLeaveView,
 } from '../lib/leave-requests.ts';
 import {saudiDay} from '../lib/notifications.ts';
 import {createHarness} from './support/school-harness.mjs';
@@ -27,6 +27,33 @@ await check('a leave date is a real day, from today to thirty days ahead', () =>
   assert.equal(isRealDay('2028-02-29'), true);
   assert.equal(isRealDay('2027-02-29'), false);
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+});
+
+await check('a request for today is taken until 12 noon in Riyadh; from 12:00 the earliest day is tomorrow, and midnight opens today again', () => {
+  assert.equal(LEAVE_LIMITS.sameDayUntilHour, 12);
+  // Riyadh is UTC+3 all year: 11:59:59 is 08:59:59Z, noon is 09:00Z, 23:59:59 is 20:59:59Z, midnight is 21:00Z.
+  const at = (iso) => saudiHour(new Date(iso));
+  assert.equal(at('2026-12-09T08:59:59Z'), 11);
+  assert.equal(at('2026-12-09T09:00:00Z'), 12);
+  assert.equal(at('2026-12-09T20:59:59Z'), 23);
+  assert.equal(at('2026-12-09T21:00:00Z'), 0);
+  assert.equal(saudiDay(new Date('2026-12-09T20:59:59Z')), '2026-12-09');
+  assert.equal(saudiDay(new Date('2026-12-09T21:00:00Z')), '2026-12-10', 'midnight in Riyadh is a new day: today is open again');
+  for (const hour of [0, 6, 11]) {
+    assert.equal(leaveDateProblem(TODAY, TODAY, hour), null, `today at ${hour}`);
+    assert.equal(earliestLeaveDay(TODAY, hour), TODAY);
+  }
+  for (const hour of [12, 13, 18, 23]) {
+    assert.equal(leaveDateProblem(TODAY, TODAY, hour), 'late', `today at ${hour}`);
+    assert.equal(earliestLeaveDay(TODAY, hour), '2026-12-10');
+    assert.equal(leaveDateProblem('2026-12-10', TODAY, hour), null, `tomorrow at ${hour}`);
+    assert.equal(leaveDateProblem(addDays(TODAY, 30), TODAY, hour), null);
+    assert.equal(leaveDateProblem(addDays(TODAY, 31), TODAY, hour), 'far');
+    assert.equal(leaveDateProblem('2026-12-08', TODAY, hour), 'past', 'a day gone is «past», not «late»');
+    assert.equal(leaveDateProblem('2026-02-30', TODAY, hour), 'format');
+  }
+  assert.equal(leaveDateProblem(TODAY, TODAY), null, 'without an hour only the date is judged (the school side)');
+  assert.ok(/12/.test(LEAVE_PROBLEMS.late) && LEAVE_PROBLEMS.late.includes('ظهرًا') && LEAVE_PROBLEMS.late.includes('الغد'), 'the refusal says noon and offers tomorrow');
 });
 
 await check('a reason is plain text of three to five hundred characters', () => {
@@ -340,6 +367,30 @@ try {
     const all = await list(sessions.deputy.a, 'all');
     assert.equal(all.json.requests.length, approved.json.requests.length + declined.json.requests.length + cancelled.json.requests.length + (await list(sessions.deputy.a)).json.requests.length);
     assert.equal(all.json.requests[0].status, 'pending', 'waiting requests come first');
+  });
+
+  await check('a request for today is taken before 12 noon in Riyadh and refused after it; the list names the first day; tomorrow is always open', async () => {
+    const hour = saudiHour(new Date());
+    const first = earliestLeaveDay(today, hour);
+    const mine = await parentGet('a');
+    assert.equal(mine.json.earliest, first, 'the list says the first day a request may be for');
+    assert.equal(mine.json.sameDayUntilHour, 12);
+    const before = (await rows('SELECT COUNT(*) AS n FROM khotwa_leave_requests'))[0].n;
+    const tomorrowTooEarlyOrLate = await ask('a', {schoolId: A.id, studentId: childA.id, date: day(12), reason: 'سبب ليوم لاحق'});
+    assert.equal(tomorrowTooEarlyOrLate.status, 200, 'a later day is taken at any hour');
+    const sameDay = await ask('a', {schoolId: A.id, studentId: childA.id, date: today, reason: 'موعد اليوم'});
+    if (hour < LEAVE_LIMITS.sameDayUntilHour) {
+      assert.equal(sameDay.status, 200, `today at ${hour}: ${sameDay.text}`);
+      assert.equal(first, today);
+    } else {
+      assert.equal(sameDay.status, 400, `today at ${hour}: ${sameDay.text}`);
+      assert.equal(sameDay.json.problem, 'late');
+      assert.equal(sameDay.json.error, LEAVE_PROBLEMS.late);
+      assert.equal(first, day(1));
+    }
+    // The tomorrow request and, before noon, today's request were stored: clear them so the counts further down are unchanged.
+    await DB.prepare('DELETE FROM khotwa_leave_requests WHERE student_id=? AND leave_date IN (?, ?)').bind(childA.id, today, day(12)).run();
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM khotwa_leave_requests'))[0].n, before);
   });
 
   // -- what goes with a student and with a school -------------------------------------------------------------------------------------------

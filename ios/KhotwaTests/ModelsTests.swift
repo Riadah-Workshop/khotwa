@@ -51,9 +51,19 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(child.cases[0].arrivalTime, "07:20")
     }
 
+    func testLeaveListFromAnOlderServerStillDecodes() throws {
+        let list = try decode(LeaveList.self, #"{"today":"2026-12-10","daysAhead":30,"requests":[]}"#)
+        XCTAssertNil(list.earliest)
+        XCTAssertNil(list.sameDayUntilHour)
+        XCTAssertEqual(list.today, "2026-12-10")
+    }
+
     func testLeaveList() throws {
         let list = try decode(LeaveList.self, Fixtures.leaves)
         XCTAssertEqual(list.daysAhead, 30)
+        // After 12 noon today is closed: the server names the first day a request may be for.
+        XCTAssertEqual(list.earliest, "2026-12-11")
+        XCTAssertEqual(list.sameDayUntilHour, 12)
         XCTAssertEqual(list.requests.map { $0.status }, ["pending", "approved"])
         XCTAssertEqual(list.requests[1].note, "تمت الموافقة")
     }

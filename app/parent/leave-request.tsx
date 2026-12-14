@@ -17,6 +17,8 @@ const TONE: Record<string, Tone> = {pending: 'amber', approved: 'green', decline
 export default function LeaveRequest({child, language}: {child: LeaveChild; language: 'ar' | 'en'}) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const [today, setToday] = useState('');
+  // The first day a request may be for right now: today until the same-day hour (12 noon, Riyadh), then tomorrow. The server decides; this only starts the field there.
+  const [earliest, setEarliest] = useState('');
   const [requests, setRequests] = useState<Leave[]>([]);
   // Loading is derived, not set inside the effect: the list is current once the answer for this `tick` has arrived.
   const [tick, setTick] = useState(0);
@@ -34,9 +36,11 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
     let live = true;
     requestApi('/api/parent/leave').then((answer) => {
       if (!live) return;
+      const first: string = answer.earliest || answer.today;
       setToday(answer.today);
+      setEarliest(first);
       setRequests(answer.requests);
-      setDate((current) => current || answer.today);
+      setDate((current) => (!current || current < first ? first : current));
       setLoadError('');
     }).catch((e: unknown) => {
       if (live) setLoadError(e instanceof Error ? e.message : language === 'en' ? 'Could not load the leave requests' : 'تعذر تحميل طلبات الاستئذان');
@@ -76,6 +80,7 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
 
   const mine = requests.filter((r) => r.schoolId === child.schoolId && r.studentId === child.id);
   const last = today ? addDays(today, LEAVE_LIMITS.daysAhead) : '';
+  const todayClosed = Boolean(today && earliest && earliest > today);
   const stamp = (iso: string) => (iso ? new Date(iso).toLocaleString(language === 'en' ? 'en-GB' : 'ar-SA', {timeZone: 'Asia/Riyadh', dateStyle: 'short', timeStyle: 'short'}) : '');
 
   return <div className="kx-grid">
@@ -83,10 +88,12 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
       description={t('اختر التاريخ واكتب السبب، وسيصل الطلب إلى وكيل شؤون الطلاب ليوافق عليه أو يعتذر.', 'Pick the date and write the reason. Student Affairs will approve or decline it.')}>
       {(error || loadError) && <Notice tone="red" icon={<X size={18}/>} role="alert">{error || loadError}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
+      {todayClosed && <Notice tone="amber" icon={<Clock size={18}/>} role="status">{t(`انتهى وقت طلب الاستئذان لليوم (حتى الساعة ${LEAVE_LIMITS.sameDayUntilHour} ظهرًا). أقرب يوم متاح الآن هو الغد.`, `Leave requests for today closed at ${LEAVE_LIMITS.sameDayUntilHour} noon. The earliest day you can ask for now is tomorrow.`)}</Notice>}
       <form className="kx-grid" onSubmit={send}>
         <div className="kx-form-grid">
           <label className="kx-field">{t('تاريخ الاستئذان', 'Date')}
-            <input className="kx-input" type="date" required dir="ltr" value={date} min={today || undefined} max={last || undefined} onChange={(e) => setDate(e.target.value)}/>
+            <input className="kx-input" type="date" required dir="ltr" value={date} min={earliest || today || undefined} max={last || undefined} onChange={(e) => setDate(e.target.value)}/>
+            {!todayClosed && <span className="parent-small-time">{t(`طلب الاستئذان لليوم الحالي مقبول حتى الساعة ${LEAVE_LIMITS.sameDayUntilHour} ظهرًا (بتوقيت الرياض). بعد ذلك اختر الغد أو ما بعده.`, `A request for today is accepted until ${LEAVE_LIMITS.sameDayUntilHour} noon (Riyadh time). After that, choose tomorrow or a later day.`)}</span>}
           </label>
           <label className="kx-field">{t('سبب الاستئذان', 'Reason')}
             <textarea className="kx-input" required rows={3} minLength={LEAVE_LIMITS.reason.min} maxLength={LEAVE_LIMITS.reason.max} value={reason} onChange={(e) => setReason(e.target.value)}

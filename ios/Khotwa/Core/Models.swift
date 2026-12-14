@@ -110,6 +110,9 @@ struct LeaveRequest: Codable, Equatable, Identifiable {
 
 struct LeaveList: Codable, Equatable {
     let today: String?
+    /// The first day a request may be for right now: today until `sameDayUntilHour` (Riyadh), then tomorrow. Older servers do not say.
+    let earliest: String?
+    let sameDayUntilHour: Int?
     let daysAhead: Int?
     let requests: [LeaveRequest]
 }

@@ -15,6 +15,11 @@ export const LEAVE_LIMITS = {
   note: {max: 300},
   /** How far ahead a request may be made, in days. */
   daysAhead: 30,
+  /**
+   * A request for TODAY is taken until this hour (Riyadh, 24 h, so 12 is noon). From then until midnight the earliest day is tomorrow, and at
+   * midnight today opens again. A request for tomorrow or later is taken at any hour. The wording of the «late» answer says noon: change both.
+   */
+  sameDayUntilHour: 12,
   /** Requests one parent may send in a day, over all children and schools. */
   perParentPerDay: 20,
   /** Rows a list returns. */
@@ -54,10 +59,24 @@ export function addDays(day: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-/** A leave date must be a real day, not before today and not further ahead than LEAVE_LIMITS.daysAhead. `today` is the school's own day (Riyadh). */
-export function leaveDateProblem(date: unknown, today: string): 'format' | 'past' | 'far' | null {
+/** The hour of the day in Riyadh (0 to 23) at a moment. Riyadh has no daylight saving: it is always UTC+3. */
+export function saudiHour(moment: Date): number {
+  return new Date(moment.getTime() + 3 * 3_600_000).getUTCHours();
+}
+
+/** The first day a parent may ask for: today until LEAVE_LIMITS.sameDayUntilHour (Riyadh), then tomorrow. */
+export function earliestLeaveDay(today: string, hour: number): string {
+  return hour >= LEAVE_LIMITS.sameDayUntilHour ? addDays(today, 1) : today;
+}
+
+/**
+ * A leave date must be a real day, not before today, not further ahead than LEAVE_LIMITS.daysAhead, and, when the hour is given (the parent's
+ * request), not today once the same-day hour has passed. `today` and `hour` are the school's own (Riyadh). Without an hour only the date is judged.
+ */
+export function leaveDateProblem(date: unknown, today: string, hour?: number): 'format' | 'past' | 'late' | 'far' | null {
   if (!isRealDay(date)) return 'format';
   if (date < today) return 'past';
+  if (hour !== undefined && date === today && hour >= LEAVE_LIMITS.sameDayUntilHour) return 'late';
   if (date > addDays(today, LEAVE_LIMITS.daysAhead)) return 'far';
   return null;
 }
@@ -65,6 +84,7 @@ export function leaveDateProblem(date: unknown, today: string): 'format' | 'past
 export const LEAVE_PROBLEMS: Record<string, string> = {
   format: 'اختر تاريخًا صحيحًا',
   past: 'لا يمكن طلب استئذان لتاريخ مضى',
+  late: `لا يمكن طلب استئذان لليوم بعد الساعة ${LEAVE_LIMITS.sameDayUntilHour} ظهرًا. اختر يوم الغد أو ما بعده`,
   far: `يمكن طلب الاستئذان حتى ${LEAVE_LIMITS.daysAhead} يومًا من اليوم`,
   reason: `اكتب سبب الاستئذان (من ${LEAVE_LIMITS.reason.min} إلى ${LEAVE_LIMITS.reason.max} حرفًا)`,
   child: 'اختر أحد أبنائك',
