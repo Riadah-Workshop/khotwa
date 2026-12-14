@@ -1,9 +1,10 @@
 // Push notifications for parents (docs/PUSH-NOTIFICATIONS.md).
 //
-// The rules and the sender in one place. A parent's phone registers its Apple token once (app/api/parent/push); when the school writes something
-// a parent should see (a notice from Student Affairs, the answer to a leave request, an announcement, a child marked absent) the site asks the
-// private relay (scripts/smtp-relay.mjs, the same local process that sends the invitation e-mails) to hand a short message to Apple. The relay
-// holds the Apple key; the website never sees it. Every function that sends is best-effort: a push that cannot be sent never fails the work it
+// The rules and the sender in one place. A parent's phone registers its token once (app/api/parent/push): an iPhone's Apple token or an Android
+// phone's Firebase token. When the school writes something a parent should see (a notice from Student Affairs, the answer to a leave request, an
+// announcement, a child marked absent) the site asks the private relay (scripts/smtp-relay.mjs, the same local process that sends the invitation
+// e-mails) to hand a short message to Apple (iPhones) or to Firebase Cloud Messaging (Android). The relay holds the Apple key and the Google
+// service account; the website never sees either. Every function that sends is best-effort: a push that cannot be sent never fails the work it
 // reports (the notice, the answer, the attendance), and it never throws.
 //
 // What a push says is kept short on purpose. A lock screen can be read by anybody holding the phone, so a push never carries a child's name,
@@ -18,6 +19,7 @@ export function pushPhone(v: unknown): string {
 
 export const PUSH_LIMITS = {devicesPerParent: 8, perSend: 400, lookup: 50, keepSentDays: 14, relayTimeoutMs: 5000, broadcastPages: 25} as const;
 export type PushEnvironment = 'production' | 'sandbox';
+export type PushPlatform = 'ios' | 'android';
 export type PushKind = 'notice' | 'leave' | 'announcement' | 'absence';
 export type PushMessage = {title: string; body: string; kind: PushKind; notificationId?: string};
 export type PushResult = {devices: number; sent: number; removed: number; failed: number};
@@ -25,13 +27,23 @@ export type PushEnv = {DB?: D1Database; KHOTWA_PUSH_RELAY_URL?: string; KHOTWA_S
 
 const NOTHING: PushResult = {devices: 0, sent: 0, removed: 0, failed: 0};
 
-/** Apple's device token: 32 bytes written as hex today (64 characters); the longer limit leaves room if Apple makes it longer. */
-export function cleanDeviceToken(value: unknown): string | null {
+/**
+ * A phone's push token, by platform.
+ *   ios       Apple's device token: 32 bytes written as hex today (64 characters); the longer limit leaves room if Apple makes it longer. Stored lower-case.
+ *   android   a Firebase Cloud Messaging registration token: letters, digits, '-', '_' and ':' (about 150 to 300 characters today; the limits leave
+ *             room). It is case-sensitive, so it is stored exactly as the phone sent it (only trimmed).
+ */
+export function cleanDeviceToken(value: unknown, platform: PushPlatform = 'ios'): string | null {
   if (typeof value !== 'string') return null;
+  if (platform === 'android') {
+    const token = value.trim();
+    return /^[A-Za-z0-9_:-]{32,1024}$/.test(token) ? token : null;
+  }
   const token = value.trim().toLowerCase();
   return /^[0-9a-f]{64,200}$/.test(token) ? token : null;
 }
 export const isPushEnvironment = (value: unknown): value is PushEnvironment => value === 'production' || value === 'sandbox';
+export const isPushPlatform = (value: unknown): value is PushPlatform => value === 'ios' || value === 'android';
 /** The app version is only shown to the administrator when something goes wrong; it is plain, short and never trusted. */
 export const cleanAppVersion = (value: unknown): string => (typeof value === 'string' ? value.replace(/[^0-9A-Za-z._-]/g, '').slice(0, 20) : '');
 
@@ -64,7 +76,7 @@ export function pushRelayUrl(env: PushEnv): string | null {
   return null;
 }
 
-type Device = {token: string; environment: PushEnvironment};
+type Device = {token: string; environment: PushEnvironment; platform: PushPlatform};
 type DeviceResult = {token: string; status: 'sent' | 'gone' | 'failed'};
 
 const placeholders = (count: number) => Array.from({length: count}, () => '?').join(',');
@@ -81,7 +93,7 @@ export async function phonesWithDevices(db: D1Database, phones: readonly string[
   return found;
 }
 
-/** Hand one batch of devices to the relay and switch off the ones Apple says are gone. Never throws. */
+/** Hand one batch of devices to the relay and switch off the ones Apple or Firebase says are gone. Never throws. */
 async function deliver(env: PushEnv, devices: readonly Device[], message: PushMessage): Promise<PushResult> {
   try {
     const url = pushRelayUrl(env);
@@ -119,7 +131,7 @@ async function deliver(env: PushEnv, devices: readonly Device[], message: PushMe
 
 /**
  * Send one message to every switched-on device of the given parents (by phone). Best-effort: it returns what happened and never throws.
- * A device Apple says is gone is switched off, so it is not tried again.
+ * A device Apple or Firebase says is gone is switched off, so it is not tried again.
  */
 export async function sendPush(env: PushEnv, phones: readonly string[], message: PushMessage): Promise<PushResult> {
   try {
@@ -129,7 +141,7 @@ export async function sendPush(env: PushEnv, phones: readonly string[], message:
     const list = [...new Set(phones.filter(Boolean))];
     for (let index = 0; index < list.length && devices.length < PUSH_LIMITS.perSend; index += PUSH_LIMITS.lookup) {
       const part = list.slice(index, index + PUSH_LIMITS.lookup);
-      const rows = (await db.prepare(`SELECT token, environment FROM khotwa_push_devices WHERE disabled_at IS NULL AND parent_phone IN (${placeholders(part.length)}) ORDER BY last_seen_at DESC LIMIT ?`).bind(...part, PUSH_LIMITS.perSend - devices.length).all<Device>()).results;
+      const rows = (await db.prepare(`SELECT token, environment, platform FROM khotwa_push_devices WHERE disabled_at IS NULL AND parent_phone IN (${placeholders(part.length)}) ORDER BY last_seen_at DESC LIMIT ?`).bind(...part, PUSH_LIMITS.perSend - devices.length).all<Device>()).results;
       devices.push(...rows);
     }
     return await deliver(env, devices, message);
@@ -148,7 +160,7 @@ export async function broadcastPush(env: PushEnv, schoolIds: readonly string[], 
     const scope = schoolIds.length ? ` AND parent_phone IN (SELECT phone FROM khotwa_parent_memberships WHERE enabled = 1 AND school_id IN (${placeholders(schoolIds.length)}))` : '';
     let after = '';
     for (let page = 0; page < PUSH_LIMITS.broadcastPages; page++) {
-      const rows = (await db.prepare(`SELECT token, environment FROM khotwa_push_devices WHERE disabled_at IS NULL AND token > ?${scope} ORDER BY token LIMIT ?`).bind(after, ...schoolIds, PUSH_LIMITS.perSend).all<Device>()).results;
+      const rows = (await db.prepare(`SELECT token, environment, platform FROM khotwa_push_devices WHERE disabled_at IS NULL AND token > ?${scope} ORDER BY token LIMIT ?`).bind(after, ...schoolIds, PUSH_LIMITS.perSend).all<Device>()).results;
       if (!rows.length) break;
       const result = await deliver(env, rows, message);
       total.devices += result.devices; total.sent += result.sent; total.removed += result.removed; total.failed += result.failed;

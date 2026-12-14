@@ -1,5 +1,7 @@
 # Khotwa mobile apps (Android and iOS)
 
+> The native apps are now in `ios/` ([IOS-APP.md](IOS-APP.md)) and `android/` ([ANDROID-APP.md](ANDROID-APP.md)). This page describes the older shell in `mobile/`, which uses the same application id `com.riadah.khotwa`: only one of them can be published under that id.
+
 > **A native iPhone app now exists** (`ios/`, SwiftUI, its own design, one screen set per role): see `docs/IOS-APP.md`. This page describes the older
 > Capacitor shell that frames the website.
 

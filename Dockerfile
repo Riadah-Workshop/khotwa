@@ -42,6 +42,7 @@ COPY --from=build /app/scripts/launch-vps-preview.mjs ./scripts/launch-vps-previ
 COPY --from=build /app/scripts/pre-migration-snapshot.mjs ./scripts/pre-migration-snapshot.mjs
 COPY --from=build /app/scripts/smtp-relay.mjs ./scripts/smtp-relay.mjs
 COPY --from=build /app/scripts/apns-sender.mjs ./scripts/apns-sender.mjs
+COPY --from=build /app/scripts/fcm-sender.mjs ./scripts/fcm-sender.mjs
 COPY --from=build /app/scripts/healthcheck-vps.mjs ./scripts/healthcheck-vps.mjs
 COPY --from=build /app/package.json ./package.json
 RUN mkdir -p /data/state /app/.wrangler \

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The name under the icon, as on the iPhone (CFBundleDisplayName). Every other text is written in the code in both languages. -->
+    <string name="app_name">خطوة</string>
+</resources>

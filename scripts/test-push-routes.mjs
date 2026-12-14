@@ -10,6 +10,7 @@ import {createHarness} from './support/school-harness.mjs';
 let checks = 0;
 const check = runner(() => { checks += 1; }, {named: true});
 const hex = (prefix, n = 0) => (prefix + n.toString(16).padStart(62, '0')).slice(0, 64);
+const fcm = (prefix, n = 0) => `${prefix}Xy_${n}:APA91b` + 'Hk-Q_z9'.repeat(20); // the shape of a Firebase registration token
 
 const harness = await createHarness();
 const realFetch = globalThis.fetch;
@@ -35,6 +36,7 @@ try {
   const register = (who, token, extra = {}) => call(sessions.parent[who], '/api/parent/push', {method: 'POST', body: {op: 'register', token, ...extra}});
   const unregister = (who, token) => call(sessions.parent[who], '/api/parent/push', {method: 'POST', body: {op: 'unregister', token}});
   const devicesOf = (phone) => rows('SELECT token, environment, app_version, disabled_at FROM khotwa_push_devices WHERE parent_phone = ? ORDER BY token', phone);
+  const platformsOf = (phone) => rows('SELECT token, platform FROM khotwa_push_devices WHERE parent_phone = ? ORDER BY token', phone);
 
   await check('only a signed-in parent reaches the push route; every other role and a stranger are turned away', async () => {
     const cookies = {anonymous: '', admin: sessions.admin.default, adminInSchool: sessions.admin.a, deputy: sessions.deputy.a, manager: sessions.manager.a, fushatiAdmin: sessions.fushatiAdmin, fushatiAgent: sessions.fushatiAgent};
@@ -64,6 +66,53 @@ try {
     }
     assert.equal((await call(sessions.parent.a, '/api/parent/push', {method: 'POST', body: {op: 'register', token: hex('a0', 2)}, headers: {origin: 'https://evil.example'}})).status, 403);
     assert.equal((await rows('SELECT COUNT(*) AS n FROM khotwa_push_devices'))[0].n, before);
+  });
+
+  await check('an iPhone is the default; an Android phone registers its Firebase token as sent (case kept) with platform android', async () => {
+    assert.deepEqual(await platformsOf(phones.a), [{token: hex('a0', 1), platform: 'ios'}], 'no platform means an iPhone');
+    const answer = await register('a', fcm('aB', 1), {platform: 'android', environment: 'production', appVersion: '1.0.0'});
+    assert.equal(answer.status, 200, answer.text);
+    assert.deepEqual(await platformsOf(phones.a), [{token: fcm('aB', 1), platform: 'android'}, {token: hex('a0', 1), platform: 'ios'}].sort((x, y) => (x.token < y.token ? -1 : 1)));
+    assert.equal((await devicesOf(phones.a)).find((r) => r.token === fcm('aB', 1)).app_version, '1.0.0');
+    assert.deepEqual((await call(sessions.parent.a, '/api/parent/push')).json, {devices: 2});
+    assert.equal((await register('a', hex('a0', 1), {platform: 'ios'})).status, 200, 'an explicit ios is fine too');
+  });
+
+  await check('a wrong platform, or a token that does not fit its platform, is refused with the route\'s own errors and nothing is stored', async () => {
+    const before = (await rows('SELECT COUNT(*) AS n FROM khotwa_push_devices'))[0].n;
+    const refused = [
+      [{op: 'register', token: fcm('a', 2), platform: 'web'}, 'نوع الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2), platform: 'Android'}, 'نوع الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2), platform: null}, 'نوع الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2), platform: 1}, 'نوع الجهاز غير صحيح'],
+      [{op: 'unregister', token: fcm('a', 2), platform: 'web'}, 'نوع الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2)}, 'رمز الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2), platform: 'ios'}, 'رمز الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2) + '/x', platform: 'android'}, 'رمز الجهاز غير صحيح'],
+      [{op: 'register', token: 'short:token', platform: 'android'}, 'رمز الجهاز غير صحيح'],
+      [{op: 'register', token: 'a'.repeat(1025), platform: 'android'}, 'رمز الجهاز غير صحيح'],
+      [{op: 'register', token: fcm('a', 2), platform: 'android', environment: 'dev'}, 'بيئة غير صحيحة'],
+      [{op: 'delete', token: fcm('a', 2), platform: 'android'}, 'طلب غير صحيح'],
+    ];
+    for (const [body, error] of refused) {
+      const answer = await call(sessions.parent.a, '/api/parent/push', {method: 'POST', body});
+      assert.deepEqual([answer.status, answer.json?.error], [400, error], JSON.stringify(body).slice(0, 90));
+    }
+    assert.equal((await call(sessions.parent.a, '/api/parent/push', {method: 'POST', body: {op: 'register', token: fcm('a', 2), platform: 'android'}, headers: {origin: 'https://evil.example'}})).status, 403, 'the origin check holds for Android too');
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM khotwa_push_devices'))[0].n, before);
+  });
+
+  await check('the Android app signs out without a platform and its phone is taken back; another parent cannot take it', async () => {
+    assert.equal((await unregister('b', fcm('aB', 1))).status, 200);
+    assert.ok((await platformsOf(phones.a)).some((r) => r.token === fcm('aB', 1)), 'parent b cannot remove parent a’s Android phone');
+    assert.equal((await unregister('a', fcm('aB', 1).toLowerCase())).status, 200);
+    assert.ok((await platformsOf(phones.a)).some((r) => r.token === fcm('aB', 1)), 'a Firebase token is matched exactly, not lower-cased');
+    assert.equal((await unregister('a', fcm('aB', 1))).status, 200);
+    assert.deepEqual(await platformsOf(phones.a), [{token: hex('a0', 1), platform: 'ios'}]);
+    assert.equal((await register('a', fcm('aB', 1), {platform: 'android'})).status, 200);
+    assert.equal((await call(sessions.parent.a, '/api/parent/push', {method: 'POST', body: {op: 'unregister', token: fcm('aB', 1), platform: 'android'}})).status, 200, 'with the platform named it works too');
+    assert.deepEqual(await platformsOf(phones.a), [{token: hex('a0', 1), platform: 'ios'}]);
+    assert.equal((await unregister('a', 'not a token!')).status, 400);
   });
 
   await check('a phone belongs to the parent who signed in last, and a parent can only take back her own', async () => {
@@ -111,6 +160,18 @@ try {
     assert.equal(relayCalls[0].message.kind, 'notice');
     const shown = relayCalls[0].message.title + relayCalls[0].message.body;
     for (const secret of [childA.name, notice.title, notice.body.slice(0, 10), '15']) assert.ok(!shown.includes(secret), `the lock screen does not show «${secret}»`);
+  });
+
+  await check('a parent with an Android phone gets the same notice there, sent to the relay with its platform', async () => {
+    assert.equal((await register('a', fcm('aB', 9), {platform: 'android'})).status, 200);
+    relayCalls.length = 0;
+    const sent = await call(sessions.deputy.a, '/api/inbox', {method: 'POST', body: {op: 'send-student', data: {...notice, title: 'عنوان للأندرويد', body: 'نص للأندرويد هنا.'}}});
+    assert.equal(sent.status, 200, sent.text);
+    assert.equal(relayCalls.length, 1);
+    const byToken = new Map(relayCalls[0].devices.map((d) => [d.token, d.platform]));
+    assert.deepEqual([byToken.get(hex('e0', 1)), byToken.get(fcm('aB', 9))], ['ios', 'android']);
+    assert.equal(relayCalls[0].message.kind, 'notice');
+    assert.equal((await unregister('a', fcm('aB', 9))).status, 200);
   });
 
   await check('a notice to a parent with no phone set up asks the relay for nothing', async () => {
