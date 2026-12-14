@@ -8,10 +8,12 @@ import tls from 'node:tls';
 import {randomUUID, timingSafeEqual} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {apnsConfigFrom,createApnsSender,KINDS} from './apns-sender.mjs';
+import {fcmConfigFrom,createFcmSender} from './fcm-sender.mjs';
 
 const BIND = '127.0.0.1';
 const DEFAULT_PORT = 3765;
 const MAX_REQUEST = 256 * 1024;
+const MAX_PUSH_REQUEST = 512 * 1024; // 400 devices with Firebase tokens (up to 1024 characters each) and the short message
 const TIMEOUT_MS = 20000;
 const VALID_CODES = new Set(['SMTP_STAGE_CONNECT','SMTP_STAGE_GREETING','SMTP_STAGE_EHLO','SMTP_STAGE_AUTH',
   'SMTP_STAGE_MAIL_FROM','SMTP_STAGE_RCPT_TO','SMTP_STAGE_DATA','SMTP_STAGE_ACCEPT',
@@ -125,21 +127,28 @@ function tokenEquals(a,b){
   const aa=Buffer.from(a),bb=Buffer.from(b);
   return aa.length===bb.length&&timingSafeEqual(aa,bb);
 }
-// Push notifications: the sender is made the first time one is asked for, from the Apple settings in the environment (scripts/apns-sender.mjs).
-// When those settings are missing the answer is {configured:false} and nothing is sent.
-let defaultPush;
+// Push notifications: each sender is made the first time one is asked for, from the settings in the environment: Apple for iPhones
+// (scripts/apns-sender.mjs), Firebase Cloud Messaging for Android phones (scripts/fcm-sender.mjs). The devices of a platform whose settings are
+// missing are skipped quietly (no answer for them); when no device could be handed to a sender the answer is {configured:false} and nothing is sent.
+let defaultPush,defaultFcm;
 function defaultPushSender(){
   if(defaultPush===undefined){const config=apnsConfigFrom(process.env);defaultPush=config?createApnsSender({config}):null;}
   return defaultPush;
 }
-const PUSH_TOKEN=/^[0-9a-f]{64,200}$/;
+function defaultFcmSender(){
+  if(defaultFcm===undefined){const config=fcmConfigFrom(process.env);defaultFcm=config?createFcmSender({config}):null;}
+  return defaultFcm;
+}
+// A device with no platform is an iPhone (the website sent none before Android existed).
+const PUSH_TOKEN={ios:/^[0-9a-f]{64,200}$/,android:/^[A-Za-z0-9_:-]{32,1024}$/};
+const platformOf=d=>d.platform===undefined?'ios':d.platform;
 const validPush=body=>{
   if(!body||typeof body!=='object'||!Array.isArray(body.devices)||body.devices.length<1||body.devices.length>400)return false;
-  if(!body.devices.every(d=>d&&typeof d.token==='string'&&PUSH_TOKEN.test(d.token)&&(d.environment==='production'||d.environment==='sandbox')))return false;
+  if(!body.devices.every(d=>d&&typeof d.token==='string'&&Object.hasOwn(PUSH_TOKEN,platformOf(d))&&PUSH_TOKEN[platformOf(d)].test(d.token)&&(d.environment==='production'||d.environment==='sandbox')))return false;
   const m=body.message;
   return Boolean(m)&&typeof m==='object'&&typeof m.title==='string'&&m.title.length>0&&m.title.length<=200&&typeof m.body==='string'&&m.body.length>0&&m.body.length<=400&&KINDS.has(m.kind)&&typeof m.notificationId==='string'&&m.notificationId.length<=80;
 };
-export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,deliver=sendViaNodeTls,push=null}={}){
+export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,deliver=sendViaNodeTls,push=null,fcm=null}={}){
   if(!token||token.length<32)throw new Error('Missing internal relay authorization token');
   return http.createServer(async(req,res)=>{
     const reply=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
@@ -149,13 +158,17 @@ export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,del
     if(req.url==='/internal/push'){
       let size=0;const chunks=[];
       try {
-        for await(const chunk of req){size+=chunk.length;if(size>MAX_REQUEST)return reply(413,{code:'PAYLOAD_TOO_LARGE'});chunks.push(chunk);}
+        for await(const chunk of req){size+=chunk.length;if(size>MAX_PUSH_REQUEST)return reply(413,{code:'PAYLOAD_TOO_LARGE'});chunks.push(chunk);}
         const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if(!validPush(body))return reply(400,{code:'INVALID_PUSH'});
-        const sender=push||defaultPushSender();
-        if(!sender)return reply(200,{configured:false,results:[]});
-        const results=await sender.send(body.devices.map(d=>({token:d.token,environment:d.environment})),{title:body.message.title,body:body.message.body,kind:body.message.kind,notificationId:body.message.notificationId});
-        return reply(200,{configured:true,results});
+        const message={title:body.message.title,body:body.message.body,kind:body.message.kind,notificationId:body.message.notificationId};
+        const apple=body.devices.filter(d=>platformOf(d)==='ios').map(d=>({token:d.token,environment:d.environment}));
+        const android=body.devices.filter(d=>platformOf(d)==='android').map(d=>({token:d.token}));
+        const appleSender=apple.length?push||defaultPushSender():null;
+        const androidSender=android.length?fcm||defaultFcmSender():null;
+        if(!appleSender&&!androidSender)return reply(200,{configured:false,results:[]});
+        const [fromApple,fromAndroid]=await Promise.all([appleSender?appleSender.send(apple,message):[],androidSender?androidSender.send(android,message):[]]);
+        return reply(200,{configured:true,results:[...fromApple,...fromAndroid]});
       }catch{
         // Nothing about the devices or the message is logged: a token is an address, and the message belongs to a family.
         console.error('khotwa_local_push_relay_failed');
