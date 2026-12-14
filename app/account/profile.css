@@ -23,6 +23,7 @@
 .acct-primary{background:#174f42;color:#fff;margin-top:16px}.acct-primary:hover:not(:disabled){background:#103d33}
 .acct-danger{background:#a52d2d;color:#fff}.acct-danger:hover:not(:disabled){background:#8a2323}
 .acct-ghost{background:#fff;color:#174f42;border-color:#b7c5cc;margin-top:6px}.acct-ghost:hover{background:#eef6f2}
+a.acct-ghost{text-decoration:none;margin-inline-end:8px}
 .acct-primary:disabled,.acct-danger:disabled{opacity:.5;cursor:not-allowed}
 .khotwa-profile button:focus-visible,.khotwa-profile summary:focus-visible{outline:3px solid #7fbfa8;outline-offset:2px}
 .acct-signins{list-style:none;margin:0;padding:0}.acct-signins li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #edf2f2}

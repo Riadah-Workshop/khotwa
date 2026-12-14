@@ -55,7 +55,8 @@ POLICY['/api/admin/restore'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/fushati'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/diagnostics'] = ['admin', 'adminInSchool'];
 POLICY['/api/trip-cleanup'] = ['admin', 'adminInSchool'];
-POLICY['/api/account/profile'] = ['deputy', 'deputyDefault'];
+POLICY['/api/account/profile'] = ['deputy', 'deputyDefault', 'manager', 'absenceOfficer']; // «حسابي»: the school's staff manage their own account (the manager too: it is his own account, not school records)
+POLICY['/api/admin/account-requests'] = ['admin', 'adminInSchool']; // account deletion requests: the administrator answers them (checked in test-account-lifecycle.mjs)
 POLICY['/api/manager/overview'] = ['admin', 'adminInSchool', 'manager']; // managers: GET only (checked below)
 POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
@@ -90,6 +91,7 @@ const WRITE_POLICY = {
   '/api/app/version': STAFF,
   '/api/webhooks/moyasar': EVERYONE, // the payment provider's call: no session, the route verifies the signature in its address and then asks the provider itself (checked in test-online-topup.mjs)
   '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
+  '/api/account/profile': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer'], // a person's own password, e-mail and name, the read-only manager included
 };
 const PUBLIC_ROUTES = new Set(['/api/webhooks/resend', '/api/visit']); // no session, so no role rule (not even the manager's read-only rule) applies
 // -----------------------------------------------------------------------------------------------------
@@ -99,7 +101,7 @@ const PAGES = {
   '/manager': ['admin', 'adminInSchool', 'manager'],
   '/parent': ['parent'],
   '/absence': ['absenceOfficer'],
-  '/account': ['deputy', 'deputyDefault'],
+  '/account': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer'],
   '/fushati/admin': ['admin', 'adminInSchool', 'fushatiAdmin'],
   '/fushati/agent': ['admin', 'adminInSchool', 'fushatiAgent'],
 };

@@ -1,12 +1,14 @@
 'use client';
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
-import {Check, Clock, LogOut, Mail, ShieldCheck} from 'lucide-react';
+import {Check, Clock, Download, LogOut, Mail, ShieldCheck, Trash2, UserRound} from 'lucide-react';
 import {PasswordField} from '../ui/password-field';
 import {checkPassword} from '../../lib/password-policy';
 import './profile.css';
 
 type SignIn = {at: string; channel: string};
-type Profile = {email: string; fullName: string; firstLoginAt: string | null; schoolName: string; roleLabel: string; passwordSetAt: string | null; recentSignIns: SignIn[]; pendingEmail: string};
+type Profile = {email: string; fullName: string; firstLoginAt: string | null; schoolName: string; roleLabel: string; role?: string; passwordSetAt: string | null; recentSignIns: SignIn[]; pendingEmail: string};
+/** Where «العودة» goes: each of the school's staff roles has its own home. */
+const HOME: Record<string, string> = {deputy: '/', manager: '/manager', absence_officer: '/absence'};
 const CHANNEL: Record<string, string> = {web: 'المتصفح', android: 'تطبيق أندرويد', ios: 'تطبيق آيفون'};
 const when = (value: string | null) => {
   if (!value) return '—';
@@ -15,19 +17,22 @@ const when = (value: string | null) => {
 };
 
 /**
- * «حسابي» — the Student Affairs agent's own account: who the account is, change the password (current password asked, a long
- * phrase welcomed, no symbol rules), change the e-mail (confirmed from the new address), see the latest sign-ins, and end every
- * session on every device. The rules are lib/password-policy.ts; the server enforces them, the screen only explains.
+ * «حسابي» — the own account of the school's staff (Student Affairs agent, school manager, absence officer): who the account is,
+ * change the name, change the password (current password asked, a long phrase welcomed, no symbol rules), change the e-mail
+ * (confirmed from the new address, the old address is told), see the latest sign-ins, end every session on every device,
+ * download a copy of the account's data and ask for the account to be deleted (/account/data and /account/delete, served by the
+ * gateway: lib/account-lifecycle.ts). The rules are lib/password-policy.ts; the server enforces them, the screen only explains.
  */
 export default function AccountPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [passwordCurrent, setPasswordCurrent] = useState(''), [passwordNew, setPasswordNew] = useState(''), [passwordAgain, setPasswordAgain] = useState('');
   const [emailCurrent, setEmailCurrent] = useState(''), [newEmail, setNewEmail] = useState('');
+  const [name, setName] = useState(''), [editingName, setEditingName] = useState(false);
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState(''), [confirmAll, setConfirmAll] = useState(false);
   const load = useCallback(() => fetch('/api/account/profile', {cache: 'no-store'}).then((r) => r.json() as Promise<Profile & {error?: string}>).then((v) => { if (v.error) throw new Error(v.error); setProfile(v); }).catch(() => setError('تعذر تحميل الحساب')), []);
   useEffect(() => { void load(); }, [load]);
 
-  async function send(op: 'password' | 'email' | 'signout-all', payload: Record<string, string>) {
+  async function send(op: 'password' | 'email' | 'signout-all' | 'name', payload: Record<string, string>) {
     setBusy(op); setError(''); setNotice('');
     try {
       const response = await fetch('/api/account/profile', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op, ...payload})});
@@ -52,12 +57,19 @@ export default function AccountPage() {
       setNewEmail(''); setEmailCurrent(''); void load();
     }
   }
+  const trimmedName = name.trim();
+  const canSaveName = !busy && trimmedName.length >= 3 && trimmedName.length <= 150 && trimmedName !== profile?.fullName;
+  async function changeName(event: FormEvent) {
+    event.preventDefault();
+    if (canSaveName && await send('name', {fullName: trimmedName})) { setEditingName(false); setNotice('حُفظ الاسم.'); void load(); }
+  }
+  const home = HOME[profile?.role || 'deputy'] || '/';
   const first = profile?.fullName?.trim().slice(0, 1) || 'خ';
   return <main className="khotwa-profile" dir="rtl">
     <header className="acct-head">
       <span className="acct-avatar" aria-hidden="true">{first}</span>
       <div><h1>حسابي</h1><p className="acct-sub">{profile ? `${profile.roleLabel} • ${profile.schoolName}` : 'جارٍ التحميل…'}</p></div>
-      <a href="/" className="acct-back">العودة إلى المنصة</a>
+      <a href={home} className="acct-back">العودة إلى المنصة</a>
     </header>
     {error && <p role="alert" className="acct-msg error">{error}</p>}
     {notice && <p role="status" className="acct-msg success"><Check size={16}/> {notice}</p>}
@@ -74,7 +86,16 @@ export default function AccountPage() {
           <div><dt>المدرسة</dt><dd>{profile.schoolName}</dd></div>
           <div><dt>آخر تغيير لكلمة المرور</dt><dd>{when(profile.passwordSetAt)}</dd></div>
         </dl> : <p className="acct-muted">…</p>}
-        <p className="acct-muted">الاسم الوظيفي وبيانات المدرسة يديرها مدير النظام.</p>
+        {editingName
+          ? <form onSubmit={changeName}>
+              <label className="acct-label">الاسم كما يظهر للمدرسة
+                <input type="text" required minLength={3} maxLength={150} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)}/>
+              </label>
+              <button className="acct-primary" disabled={!canSaveName}>{busy === 'name' ? 'جارٍ الحفظ…' : 'حفظ الاسم'}</button>
+              <button type="button" className="acct-ghost" onClick={() => setEditingName(false)}>إلغاء</button>
+            </form>
+          : <button type="button" className="acct-ghost" disabled={!profile?.firstLoginAt} onClick={() => { setName(profile?.fullName || ''); setEditingName(true); }}><UserRound size={16}/> تعديل الاسم</button>}
+        <p className="acct-muted">الدور والمدرسة يديرهما مدير النظام.</p>
       </section>
 
       <section className="acct-card" aria-labelledby="acct-password">
@@ -116,6 +137,13 @@ export default function AccountPage() {
           : <button type="button" className="acct-ghost" onClick={() => setConfirmAll(true)}><LogOut size={16}/> الخروج من كل الأجهزة</button>}
       </section>
     </div>
+
+    <section className="acct-card" aria-labelledby="acct-data">
+      <h2 id="acct-data"><Download size={19}/> بياناتك وحذف الحساب</h2>
+      <p className="acct-muted">نزّل نسخة من بيانات حسابك (الاسم والبريد وعمليات الدخول وما غيّرته)، أو اطلب حذف الحساب. حسابك أنشأته المدرسة، فيصل طلب الحذف إلى مدير النظام لينفذه خلال 30 يومًا، ويمكنك إلغاؤه ما دام مفتوحًا.</p>
+      <p><a className="acct-ghost" href="/account/data" download><Download size={16}/> تنزيل بياناتي</a>{' '}
+        <a className="acct-ghost" href="/account/delete"><Trash2 size={16}/> حذف الحساب</a></p>
+    </section>
 
     <details className="acct-card acct-tips">
       <summary>نصائح لكلمة مرور قوية</summary>

@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, Download, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Trash2, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
@@ -106,6 +106,9 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
           {label: language === 'en' ? 'العربية' : 'English', icon: <Languages size={18}/>, onSelect: toggleLanguage},
           {label: t('تحديث', 'Refresh'), icon: <RefreshCw size={18}/>, disabled: loading, onSelect: () => { void load(); }},
           {label: t('كلمة المرور', 'Password'), icon: <LockKeyhole size={18}/>, onSelect: () => setPasswordPanel(x => !x)},
+          // The account's own data and its deletion (lib/account-lifecycle.ts): a JSON copy, and a request that reaches the system administrator.
+          {label: t('تنزيل بياناتي', 'Download my data'), icon: <Download size={18}/>, href: '/account/data'},
+          {label: t('حذف الحساب', 'Delete account'), icon: <Trash2 size={18}/>, href: language === 'en' ? '/account/delete?lang=en' : '/account/delete'},
           {label: tourHelpLabel(language), icon: <CircleHelp size={18}/>, onSelect: tour.start, separatorBefore: true},
           {label: t('خروج', 'Sign out'), icon: <LogOut size={18}/>, tone: 'red', href: '/logout', separatorBefore: true},
         ]}/>

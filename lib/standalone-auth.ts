@@ -17,6 +17,7 @@ import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from 
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {noteSignIn} from './signin-alerts.ts';
+import {handleAccountLifecycle} from './account-lifecycle.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
@@ -185,6 +186,9 @@ function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='de
 function landing(c:PortalClaim,target:string):string{
  const home=homeFor(c);if(target==='/'||target===home)return home;
  const path=target.split(/[?#]/)[0];
+ // Every account's own pages: «حذف الحساب» and «تنزيل بياناتي» for all, «حسابي» for the school's staff (the stores link to /account/delete).
+ if(c.role!=='main_admin'&&(path==='/account/delete'||path==='/account/data'))return target;
+ if(path==='/account'&&(c.role==='deputy'||c.role==='manager'||c.role==='absence_officer'))return target;
  const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/absence')||path.startsWith('/fushati')):path===home;
  return own?target:home;
 }
@@ -504,6 +508,15 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(verifiedName||signedIn.role==='parent'){headers.set('oai-authenticated-user-full-name',encodeURIComponent(verifiedName||'ولي الأمر'));headers.set('oai-authenticated-user-full-name-encoding','percent-encoded-utf-8');}
   return {request:new Request(request,{headers}),school:{schoolId:signedIn.sid,role:signedIn.role,identity:signedIn.uid}};
  };
+ // «حذف الحساب» and «تنزيل بياناتي» (lib/account-lifecycle.ts): every role's own account, answered here, before the role walls below.
+ if(path==='/account/delete'||path==='/account/data')return {response:await handleAccountLifecycle(request,env,claim,request.method!=='POST'||!loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))};
+ // «حسابي»: the school's staff (Student Affairs agent, school manager, absence officer) manage their own account here. It is placed before
+ // the walls because it is the person's own account, not school records: the read-only manager may still change their own password.
+ if(path==='/account'||path.startsWith('/api/account/')){
+  if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer')return identified();
+  const home=claim.role==='main_admin'?'/admin':homeFor(claim);
+  return {response:path.startsWith('/api/')?Response.json({error:'School staff accounts only'},{status:403,headers:{'Cache-Control':'no-store'}}):redirect(home)};
+ }
  // Problem reports come from every signed-in role, the read-only manager included, and carry no school data.
  if(path==='/api/app/report'&&request.method==='POST')return identified();
  // Who is signed in, for the app: the same answer for every role, read from the session the gateway just verified.
@@ -517,9 +530,6 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  }
  // Notifications: every signed-in role has an inbox, the read-only manager and the parent included. The route itself decides who may send.
  if(path==='/api/inbox')return identified();
- if(path==='/account'||path.startsWith('/api/account/')){
-  if(claim.role!=='deputy')return {response:path.startsWith('/api/')?Response.json({error:'Student Affairs Agent only'},{status:403}):redirect(claim.role==='manager'?'/manager':claim.role==='parent'?'/parent':'/admin')};
- }
  if(claim.role==='main_admin'&&claim.sid==='default'&&path==='/')return {response:redirect('/admin')};
  if(claim.role==='fushati_admin'||claim.role==='fushati_agent'){
   const home=claim.role==='fushati_admin'?'/fushati/admin':'/fushati/agent';

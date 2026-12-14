@@ -251,7 +251,7 @@ export const CHANGE_ROLE_LABEL: Record<string, [string, string]> = {
 /** What each route does, and the operations of the routes that take an `op`. A route or operation not listed here is shown by its name. */
 export const CHANGE_ROUTE_LABEL: Record<string, [string, string]> = {
   '/api/data': ['بيانات المدرسة', 'School data'], '/api/admin': ['إدارة النظام', 'System administration'], '/api/admin/students': ['تنظيف الطلاب', 'Student clean-up'],
-  '/api/admin/restore': ['استعادة نسخة', 'Backup restore'], '/api/admin/fushati': ['إدارة فسحتي', 'Cafeteria administration'], '/api/admin/diagnostics': ['التشخيص والإصدارات', 'Diagnostics and releases'],
+  '/api/admin/restore': ['استعادة نسخة', 'Backup restore'], '/api/admin/account-requests': ['طلبات حذف الحسابات', 'Account deletion requests'], '/api/admin/fushati': ['إدارة فسحتي', 'Cafeteria administration'], '/api/admin/diagnostics': ['التشخيص والإصدارات', 'Diagnostics and releases'],
   '/api/account/profile': ['حساب المستخدم', 'User account'], '/api/fushati': ['فسحتي (المقصف)', 'Fushati (cafeteria)'], '/api/fushati/presence': ['حضور فسحتي', 'Cafeteria presence'],
   '/api/fushati/inventory': ['مخزون المقصف', 'Cafeteria stock'], '/api/fushati/subscription': ['اشتراك المقصف', 'Cafeteria subscription'], '/api/fushati/receipts': ['إيصالات التحويل', 'Transfer receipts'], '/api/fushati/topup': ['الشحن الإلكتروني', 'Online top-up'],
   '/api/inbox': ['الإشعارات', 'Notifications'], '/api/parents': ['حسابات أولياء الأمور', 'Parent accounts'], '/api/parent/password': ['كلمة مرور ولي الأمر', 'Parent password'],
@@ -277,6 +277,7 @@ export const CHANGE_OP_LABEL: Record<string, [string, string]> = {
   '/api/admin:delete-parent': ['حذف حساب ولي أمر', 'Delete a parent account'], '/api/admin:delete-record': ['حذف سجل', 'Delete a record'], '/api/admin:resend-account': ['إعادة إرسال دعوة', 'Resend an invitation'],
   '/api/admin:resend-deputy': ['إعادة إرسال دعوة', 'Resend an invitation'], '/api/admin:reset-deputy': ['إعادة تعيين كلمة مرور', 'Reset a password'], '/api/admin:switch-school': ['الدخول إلى مدرسة بصلاحية المدير', 'Open a school as administrator'],
   '/api/admin:update-admin-security': ['تغيير بريد أو كلمة مرور مدير النظام', 'Change administrator e-mail or password'],
+  '/api/admin/account-requests:resolve': ['إغلاق طلب حذف حساب', 'Close an account deletion request'], '/api/account/profile:name': ['تعديل الاسم', 'Change name'],
   '/api/account/profile:password': ['تغيير كلمة المرور', 'Change password'], '/api/account/profile:email': ['تغيير البريد الإلكتروني', 'Change e-mail'], '/api/account/profile:signout-all': ['إنهاء كل الجلسات', 'Sign out everywhere'],
   '/api/fushati:change-password': ['تغيير كلمة المرور', 'Change password'], '/api/fushati:purchase': ['عملية بيع', 'A sale'], '/api/fushati:stock-adjust': ['تعديل مخزون', 'Stock adjustment'],
   '/api/fushati:create-cafeteria': ['إنشاء مقصف', 'Create a cafeteria'], '/api/fushati:edit-cafeteria': ['تعديل مقصف', 'Edit a cafeteria'], '/api/fushati:delete-cafeteria': ['حذف مقصف', 'Delete a cafeteria'],

@@ -341,12 +341,16 @@ try {
     assert.equal((await gate(cookie, '/api/absence-officer', {method: 'POST'})).allowed, true);
     const home = await gate(cookie, '/');
     assert.deepEqual([home.allowed, home.location], [false, '/absence']);
-    for (const path of ['/api/data', '/api/inbox', '/api/backup', '/api/messages', '/api/visits', '/api/parents', '/api/fushati', '/api/admin', '/api/manager/overview', '/api/parent/status', '/api/absence-officers', '/api/account/profile', '/api/student-care', '/api/evidence-file', '/manager', '/parent', '/admin', '/account', '/fushati/admin', '/fushati/agent', '/gateway', '/api/absence-officer/extra']) {
+    for (const path of ['/api/data', '/api/inbox', '/api/backup', '/api/messages', '/api/visits', '/api/parents', '/api/fushati', '/api/admin', '/api/manager/overview', '/api/parent/status', '/api/absence-officers', '/api/student-care', '/api/evidence-file', '/manager', '/parent', '/admin', '/fushati/admin', '/fushati/agent', '/gateway', '/api/absence-officer/extra']) {
       for (const method of ['GET', 'POST']) {
         const answer = await gate(cookie, path, {method});
         assert.equal(answer.allowed, false, `${method} ${path} must not reach the officer`);
       }
     }
+    // «حسابي» is his own account (name, password, e-mail, sessions), not school records, and so are «حذف الحساب» and «تنزيل بياناتي».
+    for (const path of ['/account', '/api/account/profile']) assert.equal((await gate(cookie, path)).allowed, true, `${path} is the officer's own account`);
+    for (const path of ['/account/delete', '/account/data']) assert.equal((await gate(cookie, path)).status, 200, `${path} is answered by the gateway for the officer`);
+    assert.equal((await gate(cookie, '/api/account/profile', {method: 'POST'})).allowed, true);
     // The one thing every signed-in role may do besides: tell the owner of a problem, with no school data.
     assert.equal((await gate(cookie, '/api/app/report', {method: 'POST'})).allowed, true);
     // And nobody else reaches his API or page.
