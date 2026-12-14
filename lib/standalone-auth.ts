@@ -304,7 +304,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   if(request.method!=='GET')return {response:new Response('Method Not Allowed',{status:405})};
   if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
   try{
-   const result=await verifyAgentEmailChange(env.DB,url.searchParams.get('token')||'');
+   const result=await verifyAgentEmailChange(env.DB,url.searchParams.get('token')||'',env);
    const content=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>خطوة | تغيير البريد</title><style>${css}</style></head><body><main><h1>خطوة</h1><p>${result.ok?'تم تحديث البريد الإلكتروني بنجاح. سجل الدخول مجددًا بالبريد الجديد.':escapeHtml(result.error)}</p><a href="/login">تسجيل الدخول</a></main></body></html>`;
    return {response:new Response(content,{status:result.ok?200:400,headers:htmlHeaders})};
   }catch{return {response:new Response('Email confirmation unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}

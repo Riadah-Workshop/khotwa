@@ -3,7 +3,8 @@ import {z,ZodError} from 'zod';
 import {getKhotwaAccess,getChatGPTUser} from '../../chatgpt-auth';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {hashPassword,verifyPassword,temporaryPassword} from '../../../lib/account-security';
-import {PASSWORD_ALPHABET_TEXT,passwordUsesAllowedCharacters} from '../../../lib/password-policy';
+import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from '../../../lib/password-policy';
+import {spendAllowance} from '../../../lib/password-reset';
 import {parentLinkedSchools} from '../../../lib/parent-identities';
 import {tableName} from '../../../lib/school-sql';
 import {parentPhone as normalizeParentPhone} from '../../../lib/parent-view';
@@ -172,8 +173,13 @@ export async function POST(req:Request){
    if(!['fushati_admin','fushati_agent'].includes(access.role))return err('غير مسموح',403);
    const v=parse(data,z.object({oldPassword:z.string(),newPassword:z.string().min(12).max(128)}));
    if(!passwordUsesAllowedCharacters(v.newPassword))return err(PASSWORD_ALPHABET_TEXT.ar,400);
-   const row=await db().prepare('SELECT password_hash FROM fushati_users WHERE id=? AND active=1').bind(access.userId).first<any>();
+   // The shared rule (lib/password-policy.ts) and the same allowance as «حسابي»: ten wrong current passwords in a quarter of an hour.
+   const row=await db().prepare('SELECT password_hash,email,full_name FROM fushati_users WHERE id=? AND active=1').bind(access.userId).first<any>();
+   const check=checkPassword(v.newPassword,{email:row?.email||'',name:row?.full_name||''});
+   if(!check.ok)return err(firstPasswordProblem(check),400);
+   if(!await spendAllowance(db(),'acct:fushati:'+access.userId,10,Date.now(),15*60_000))return err('محاولات كثيرة. انتظر ربع ساعة ثم حاول مرة أخرى.',429);
    if(!row||!await verifyPassword(v.oldPassword,row.password_hash))return err('كلمة المرور الحالية غير صحيحة',403);
+   if(await verifyPassword(v.newPassword,row.password_hash))return err('اختر كلمة مرور جديدة مختلفة',400);
    const hash=await hashPassword(v.newPassword);
    await db().prepare('UPDATE fushati_users SET password_hash=?,must_change_password=0,session_version=session_version+1 WHERE id=?').bind(hash,access.userId).run();
    return response({ok:true,requiresLogin:true});
