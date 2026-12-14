@@ -2134,6 +2134,17 @@ Object.assign(UI_EN,{
  'اختر الصف ثم الفصل لتظهر قائمة الطلاب، أو اكتب اسم الطالب في خانة البحث.':'Choose a grade, then a class, to list the students, or type a student name in the search box.',
  'جرّب فصلًا آخر أو غيّر كلمة البحث.':'Try another class or change the search word.',
 });
+// Notice dialog of a case: send to the parent's app (a phone alert), besides WhatsApp.
+Object.assign(UI_EN,{
+ 'إرسال إلى التطبيق':'Send to the app',
+ 'جارٍ الإرسال…':'Sending…',
+ 'الإرسال إلى التطبيق يصل ولي الأمر كإشعار على جواله، حتى لو كان التطبيق مغلقًا والشاشة مقفلة.':"Sending to the app reaches the parent as an alert on their phone, even if the app is closed and the screen is locked.",
+ 'وصل الإشعار إلى صندوق ولي الأمر، لكن ليس لديه حساب في التطبيق بعد؛ أرسله أيضًا عبر واتساب.':'The notice is in the parent’s inbox, but they have no app account yet; send it by WhatsApp too.',
+ 'أُرسل الإشعار نفسه قبل لحظات.':'The same notice was sent a moment ago.',
+ 'الطالب غير نشط.':'The student is not active.',
+ 'لم يُرسل الإشعار. حاول مرة أخرى.':'The notice was not sent. Please try again.',
+ 'تعذر الإرسال':'Could not send',
+});
 Object.assign(UI_EN,{
  'بطاقة':'cards',
  'ورقة A4':'A4 sheets',
