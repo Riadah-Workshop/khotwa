@@ -8,7 +8,7 @@ object ReportShare {
     const val classLines = 10
     const val studentLines = 10
 
-    private fun clean(text: String): String = text.replace("⁦", "").replace("⁩", "")
+    private fun clean(text: String): String = text.replace("\u2066", "").replace("\u2069", "")
 
     private fun rate(value: Double?): String {
         val found = value ?: return "—"

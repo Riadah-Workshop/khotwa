@@ -511,7 +511,7 @@ object ReportLogic {
     // MARK: Reading the numbers back to the person
 
     /** Keeps a number and its % sign together when it sits inside Arabic text (otherwise the sign can land on the wrong side). */
-    fun ltr(text: String): String = "⁦" + text + "⁩"
+    fun ltr(text: String): String = "\u2066" + text + "\u2069"
 
     /** 95 or 95.3, as JavaScript writes the number. */
     fun number(value: Double): String =

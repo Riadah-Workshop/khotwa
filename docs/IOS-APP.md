@@ -170,7 +170,7 @@ options and the review notes with a demo school.
 * Face ID unlock, offline cache. (Push notifications for parents are built: `docs/PUSH-NOTIFICATIONS.md`; they start working once the owner adds the Apple key to the server.)
 * Cafeteria staff: the stock receiving and transfer desk (`/api/fushati/inventory`) and the detailed reports; cafeteria administration stays on the website. Student Affairs: the messages parents send to the school and visitors (they come from the external visitor portal), printing the group's entry permits, closing a trip, and the other school-work screens (in the app: cases, attendance, repeated-absence follow-up, leave requests, notices to parents, the group message, group case entry, trip and activity consents, admissions and transfers, the student directory (add, edit, archive, restore) and the attendance reports with their comparisons, Excel files and school calendar); manager reports and exports. (The parent's app is complete; the cafeteria till, transfers, menu and sales are in.)
 * The Student Affairs screens read the website's whole `/api/data` bundle (the same one the website loads), which is large for a big school; a lighter endpoint is the natural next step.
-* Android (same API; a Kotlin/Compose app or a shared plan can follow).
+* Android: the native twin of this app is in `android/` ([ANDROID-APP.md](ANDROID-APP.md)).
 * The app has not been run on a device by its author: it compiles and passes its tests on GitHub's macOS runner, and the first TestFlight build is the real check of layout and Arabic wording.
 
 ## School data window

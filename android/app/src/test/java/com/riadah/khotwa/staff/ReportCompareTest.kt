@@ -45,7 +45,7 @@ class ReportCompareTest {
     private fun place(grade: String, classroom: String, students: Int, present: Int, late: Int, absent: Int): ReportClass =
         ReportClass(grade, classroom, students, present, late, absent)
 
-    private fun iso(text: String): String = "⁦" + text + "⁩"
+    private fun iso(text: String): String = "\u2066" + text + "\u2069"
 
     /** Rates and points as boxed values, so 4 and 4.0 compare as the Swift tests do and null stays null. */
     private fun rates(vararg values: Double?): List<Double?> = values.map { it?.plus(0.0) }

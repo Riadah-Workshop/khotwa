@@ -45,6 +45,13 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest lintDebug
 
+      - name: Show the lint errors
+        if: failure()
+        working-directory: android
+        run: |
+          f=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          [ -f "$f" ] && grep -A4 ": Error:" "$f" || true
+
       - name: Build the release bundle (unsigned; proves the shrinker keeps what the app needs)
         working-directory: android
         run: ./gradlew --no-daemon bundleRelease assembleRelease

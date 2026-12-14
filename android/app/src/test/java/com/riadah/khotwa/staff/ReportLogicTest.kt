@@ -42,7 +42,7 @@ class ReportLogicTest {
     )
 
     /** A number as the notes write it: kept together with its % sign. */
-    private fun iso(text: String): String = "⁦" + text + "⁩"
+    private fun iso(text: String): String = "\u2066" + text + "\u2069"
 
     private fun day(date: String, present: Int, late: Int, absent: Int): ReportDay = ReportDay(date, present, late, absent)
 
@@ -395,7 +395,7 @@ class ReportLogicTest {
         assertTrue(text.contains("نسبة الحضور: 94.5%"))
         assertTrue(text.contains("سارة أحمد (الصف الأول / أ): غائب 3 • متأخر 1"))
         assertFalse("only students who were absent are listed", text.contains("منى خالد"))
-        assertFalse("the isolation marks are for the screen, not for a message", text.contains("⁦"))
+        assertFalse("the isolation marks are for the screen, not for a message", text.contains("\u2066"))
     }
 
     @Test
