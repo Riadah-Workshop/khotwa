@@ -67,5 +67,5 @@ export async function handleAccountData(request:Request,env:{DB?:D1Database},cla
   const data=await exportAccountData(db,claim);
   if(!data)return Response.json({error:'الحساب غير متاح'},{status:404,headers:noStore});
   return new Response(JSON.stringify(data,null,2),{headers:{'Content-Type':'application/json; charset=utf-8','Content-Disposition':`attachment; filename="khotwa-my-data-${new Date().toISOString().slice(0,10)}.json"`,'X-Content-Type-Options':'nosniff',...noStore}});
- }catch{return new Response('Service unavailable',{status:503,headers:noStore});}
+ }catch(error){console.error('account data export failed',claim.role,error instanceof Error?error.message:String(error));return new Response('Service unavailable',{status:503,headers:noStore});}
 }
