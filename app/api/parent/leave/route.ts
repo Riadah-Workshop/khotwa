@@ -10,7 +10,7 @@
 import {env} from 'cloudflare:workers';
 import {getKhotwaAccess} from '../../../chatgpt-auth';
 import {runWithSchool, getTenantDb} from '../../../../lib/school-tenancy';
-import {trustedBrowserOrigin} from '../../../../lib/request-origin';
+import {originRefusal} from '../../../../lib/request-origin';
 import {parentLinkedSchools} from '../../../../lib/parent-identities';
 import {parentPhone} from '../../../../lib/parent-view';
 import {saudiDay} from '../../../../lib/notifications';
@@ -55,7 +55,13 @@ export async function GET() {
 export async function POST(request: Request) {
   const access = await getKhotwaAccess();
   if (access?.role !== 'parent' || !access.parentPhone) return json({error: 'غير مصرح'}, 403);
-  if (!trustedBrowserOrigin(request, env.KHOTWA_PUBLIC_ORIGINS) || !request.headers.get('content-type')?.includes('application/json')) return json({error: 'طلب غير مسموح'}, 403);
+  // Same rule as before (the origin check, and a JSON body), but a refusal now says which check failed. The words after «طلب غير مسموح» are only
+  // a reason code (origin_not_allowed, no_origin, cross_site, bad_origin, content_type) so a parent's screenshot shows what to fix; no data is in it.
+  const refusal = originRefusal(request, env.KHOTWA_PUBLIC_ORIGINS) ?? (request.headers.get('content-type')?.includes('application/json') ? null : 'content_type');
+  if (refusal) {
+    console.warn('khotwa_leave_refused', refusal);
+    return json({error: `طلب غير مسموح (${refusal})`, problem: refusal}, 403);
+  }
   const phone = access.parentPhone;
   try {
     const raw = await request.text();

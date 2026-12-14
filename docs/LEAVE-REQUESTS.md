@@ -52,3 +52,10 @@ date and the school's note. It reaches the parent's inbox exactly like every oth
 * Approving a request **does not by itself mark attendance or log an exit**; it is the school's record that the parent asked and the
   school agreed. Marking the child's day stays with the existing attendance and exit screens.
 * The migration only **adds** a table; nothing existing is changed or removed.
+
+## When the server says «طلب غير مسموح (reason)»
+
+The parent route refuses a write that fails the website's origin check or does not send JSON. The answer now ends with the reason in brackets
+(`origin_not_allowed`: the address the request came from is not in `KHOTWA_PUBLIC_ORIGINS`; `no_origin`: no Origin header; `cross_site`: the
+request was marked cross-site; `bad_origin`; `content_type`), and the server log has a `khotwa_leave_refused` line with the same word. The rule is
+the same as before (`lib/request-origin.ts`, `originRefusal`); only the explanation is new.

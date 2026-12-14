@@ -11,6 +11,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {assertions} from './support/checks.mjs';
 import {channelOf} from '../lib/login-stamps.ts';
+import {LEAVE_PROBLEMS} from '../lib/leave-requests.ts';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const walk = (dir) => readdirSync(new URL('../' + dir, import.meta.url)).flatMap((name) => {
@@ -817,6 +818,18 @@ else {
   ok(/if account\.kind == \.mainAdmin \{ discardPendingLogin\(\) \} else \{ commitPendingLogin\(\) \}/.test(session), 'the system administrator\'s details are never saved');
   ok(/skipAutomaticBiometrics = true/.test(session) && /skipAutomaticBiometrics = false/.test(session), 'signing out on purpose does not sign back in; an ended session does');
   ok(read('ios/Khotwa/KhotwaApp.swift').includes('session.enableSavedLogin()'), 'the app turns the saved sign-in on');
+}
+
+// ---- Language switch and the server's Arabic refusals ----
+{
+  const root = read('ios/Khotwa/Features/Gateway/RootView.swift');
+  ok(/RoleRouter\(account: account\)\s*\.id\(lang\.language\)/.test(root), 'the signed-in home is built again when the language changes (lists kept the old direction and came out mirrored)');
+  const table = read('ios/Khotwa/Core/ServerMessages.swift');
+  const known = new Set([...table.matchAll(/^\s*"([^"]+)":\s*"/gm)].map((match) => match[1]));
+  for (const [code, sentence] of Object.entries(LEAVE_PROBLEMS)) ok(known.has(sentence), `the app has English for the leave answer «${code}»`);
+  for (const sentence of ['طلب غير مسموح', 'غير مصرح', 'يرجى تسجيل الدخول', 'الطلب كبير', 'طلب غير صحيح']) ok(known.has(sentence), `the app has English for «${sentence}»`);
+  ok(/ServerMessages\.english\(for: text\)/.test(read('ios/Khotwa/Core/APIClient.swift')) && /!lang\.language\.isArabic/.test(read('ios/Khotwa/Core/APIClient.swift')), 'English mode turns the known Arabic answers into English');
+  ok(read('ios/KhotwaTests/ServerMessagesTests.swift').includes('testTheReasonCodeAfterAnOriginRefusalIsKept'), 'the Swift tests cover the answers and the reason code');
 }
 
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

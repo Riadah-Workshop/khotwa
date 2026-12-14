@@ -186,7 +186,11 @@ extension APIError {
         case .unauthorized:
             return lang.t("انتهت الجلسة. سجّل الدخول من جديد.", "Your session ended. Please sign in again.")
         case .refused(let text), .rejected(let text, _):
-            if let text = text, !text.isEmpty { return text }
+            if let text = text, !text.isEmpty {
+                // The server writes its refusals in Arabic: in English the app says the ones it knows in English.
+                if !lang.language.isArabic, let english = ServerMessages.english(for: text) { return english }
+                return text
+            }
             return lang.t("لا يمكن إتمام هذا الإجراء.", "This could not be done.")
         case .unavailable:
             return lang.t("الخدمة غير متاحة الآن. حاول بعد قليل.", "The service is not available right now. Try again in a moment.")
