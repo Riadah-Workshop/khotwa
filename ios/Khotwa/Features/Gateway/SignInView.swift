@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One box for every account, as on the website: an email (Student Affairs, the school manager, the absence officer, cafeteria management)
-/// or a mobile number (parents, cafeteria staff) and the password. The server decides which account opens.
+/// One box for every account, as on the website: an email, a mobile number or an Iqama, and the password. Nothing else is said about the
+/// accounts here; the server decides which one opens. With Face ID set up, the next sign-in is one look at the phone.
 struct SignInView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
@@ -9,6 +9,8 @@ struct SignInView: View {
     @State private var identifier = ""
     @State private var password = ""
     @State private var reveal = false
+    /// Keep the details behind Face ID for the next time (on by default; only offered when the phone has Face ID or Touch ID).
+    @State private var remember = true
     @FocusState private var focus: Field?
 
     private enum Field { case identifier, password }
@@ -23,6 +25,10 @@ struct SignInView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .task {
+            // The saved sign-in opens by itself once (a session that ended, or the app opened again), never right after a sign-out.
+            await session.signInWithBiometrics(automatic: true)
         }
     }
 
@@ -52,11 +58,6 @@ struct SignInView: View {
                     .frame(width: 84, height: 84)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Text(lang.t("خطوة", "Khotwa")).font(.largeTitle.weight(.bold)).foregroundColor(.white)
-                Text(lang.t("منصة المدرسة: شؤون الطلاب والحضور والتواصل مع أولياء الأمور", "The school platform: students, attendance and parents"))
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
             }
             .padding(.horizontal, 20)
             .padding(.top, 14)
@@ -68,12 +69,13 @@ struct SignInView: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(lang.t("تسجيل الدخول", "Sign in")).font(.title2.weight(.bold))
-            Text(lang.t("بالبريد الإلكتروني أو رقم الجوال. يفتح التطبيق الصفحة المناسبة لحسابك.", "With your email or mobile number. The app opens the right home for your account."))
-                .font(.subheadline)
-                .foregroundColor(.secondary)
+
+            if session.hasSavedLogin {
+                savedLoginButton
+            }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(lang.t("البريد الإلكتروني أو رقم الجوال", "Email or mobile number")).font(.footnote.weight(.semibold))
+                Text(lang.t("البريد الإلكتروني أو رقم الجوال أو الإقامة", "Email, mobile number or Iqama")).font(.footnote.weight(.semibold))
                 TextField("", text: $identifier)
                     .textContentType(.username)
                     .keyboardType(.emailAddress)
@@ -119,6 +121,14 @@ struct SignInView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
+            if session.biometryKind != .none {
+                Toggle(isOn: $remember) {
+                    Label(biometricToggleText, systemImage: biometricIcon)
+                        .font(.subheadline)
+                }
+                .tint(Brand.solid)
+            }
+
             if let text = session.errorText {
                 Label(text, systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline)
@@ -152,10 +162,42 @@ struct SignInView: View {
         .padding(22)
     }
 
+    /// One press: Face ID, then the saved account opens. «Use another account» forgets the saved details.
+    private var savedLoginButton: some View {
+        VStack(spacing: 8) {
+            Button {
+                focus = nil
+                Task { await session.signInWithBiometrics() }
+            } label: {
+                Label(biometricButtonText, systemImage: biometricIcon)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(session.busy)
+            Button(lang.t("استخدام حساب آخر", "Use another account")) { session.forgetSavedLogin() }
+                .font(.footnote.weight(.semibold))
+                .disabled(session.busy)
+        }
+    }
+
+    private var biometricIcon: String { session.biometryKind == .touch ? "touchid" : "faceid" }
+
+    private var biometricButtonText: String {
+        session.biometryKind == .touch
+            ? lang.t("الدخول ببصمة الإصبع", "Sign in with Touch ID")
+            : lang.t("الدخول ببصمة الوجه", "Sign in with Face ID")
+    }
+
+    private var biometricToggleText: String {
+        session.biometryKind == .touch
+            ? lang.t("حفظ الدخول ببصمة الإصبع", "Save sign-in with Touch ID")
+            : lang.t("حفظ الدخول ببصمة الوجه", "Save sign-in with Face ID")
+    }
+
     private func submit() {
         guard !session.busy else { return }
         focus = nil
-        Task { await session.signIn(identifier: identifier, password: password) }
+        Task { await session.signIn(identifier: identifier, password: password, remember: remember && session.biometryKind != .none) }
     }
 }
 
