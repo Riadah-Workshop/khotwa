@@ -5,7 +5,7 @@ import {useState, useSyncExternalStore} from 'react';
 import type {FormEvent} from 'react';
 import {Check, KeyRound, Languages, LogOut, X} from 'lucide-react';
 import '../../ui/kx.css';
-import '../parent.css';
+// No import of ../parent.css: shared with the portal, it became a CSS-only chunk that the build drops while a page still asks for it (a 404).
 import {Card, Notice} from '../../ui/kx';
 import {PasswordField} from '../../ui/password-field';
 
@@ -54,7 +54,7 @@ export default function ParentPasswordChange() {
     }
   }
 
-  return <main className="kx-scope parent-page" data-accent="green" dir={language === 'en' ? 'ltr' : 'rtl'} lang={language}>
+  return <main className="kx-scope parent-page" style={{gap: 16}} data-accent="green" dir={language === 'en' ? 'ltr' : 'rtl'} lang={language}>
     <div className="kx-btn-row">
       <button type="button" className="kx-btn is-small" onClick={toggleLanguage}><Languages size={16}/>{language === 'en' ? 'العربية' : 'English'}</button>
       <a className="kx-btn is-small" href="/logout"><LogOut size={16}/>{t('تسجيل الخروج', 'Sign out')}</a>
