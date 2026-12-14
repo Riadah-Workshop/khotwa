@@ -12,7 +12,9 @@ enum Fixtures {
     """#
 
     static let leaves = #"""
-    {"today":"2026-12-10","earliest":"2026-12-11","sameDayUntilHour":12,"daysAhead":30,"requests":[
+    {"now":"2026-12-10T10:00:00.000Z","today":"2026-12-10","earliest":"2026-12-10","daysAhead":30,
+     "schools":{"a3f9c19bb2ef":{"start":"08:00","end":"12:30","open":false,"why":"after","holiday":"","holidayEn":"","opensDay":"2026-12-13","opensAt":"08:00"}},
+     "holidays":[{"name":"إجازة منتصف العام الدراسي","nameEn":"Mid-year break","start":"2027-01-08","end":"2027-01-16"}],"requests":[
       {"id":"r1","schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول","classroom":"أ",
        "date":"2026-12-14","reason":"موعد طبي","status":"pending","createdAt":"2026-12-10T08:00:00.000Z","decidedAt":"","note":""},
       {"id":"r2","schoolId":"a3f9c19bb2ef","schoolName":"مدرسة أ","studentId":"s1","studentName":"سارة أحمد","grade":"الصف الأول","classroom":"أ",

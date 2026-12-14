@@ -34,6 +34,12 @@ final class ParentStore: RemoteStore {
         if let value = await run(asAction: true, { try await api.get(LeaveList.self, "/api/parent/leave") }) { leaves = value }
     }
 
+    /// The leave window moves with the clock (it opens when the school day starts and closes when it ends): the open form asks again every
+    /// half minute. A failed ask changes nothing and says nothing; the next real action reports a lost connection.
+    func refreshLeaveWindow() async {
+        if let value = try? await api.get(LeaveList.self, "/api/parent/leave") { leaves = value }
+    }
+
     /// Sends a new leave request. Returns true when the school received it.
     func requestLeave(child: Child, day: String, reason: String) async -> Bool {
         guard let schoolId = child.schoolId, !schoolId.isEmpty else {

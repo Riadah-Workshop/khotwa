@@ -13,8 +13,10 @@ import {runWithSchool, getTenantDb} from '../../../../lib/school-tenancy';
 import {originRefusal} from '../../../../lib/request-origin';
 import {parentLinkedSchools} from '../../../../lib/parent-identities';
 import {parentPhone} from '../../../../lib/parent-view';
-import {saudiDay} from '../../../../lib/notifications';
-import {LEAVE_LIMITS, LEAVE_PROBLEMS, earliestLeaveDay, leaveDateProblem, leaveReason, parentLeaveView, saudiHour} from '../../../../lib/leave-requests';
+import {LEAVE_LIMITS, LEAVE_PROBLEMS, leaveDateProblem, leaveReason, parentLeaveView} from '../../../../lib/leave-requests';
+import {HOURS_KEYS, firstSchoolDay, hoursFromSettings, leaveWindow, saudiNow} from '../../../../lib/school-calendar';
+import type {SchoolHours} from '../../../../lib/school-calendar';
+import {loadHolidays} from '../../../../lib/school-calendar-db';
 import type {LeaveRow} from '../../../../lib/leave-requests';
 import {jsonPrivate as json, problemResponder} from '../../../../lib/api-response';
 
@@ -22,6 +24,14 @@ export const dynamic = 'force-dynamic';
 const refuse = problemResponder(json, LEAVE_PROBLEMS);
 
 type Child = {id: string; name: string; grade: string; classroom: string; phone: string; active: number};
+
+/** The school's hours for leave requests (its own setting, else 8:00 to 12:30), read in the school's own tables. */
+async function hoursOf(schoolId: string, phone: string): Promise<SchoolHours> {
+  return runWithSchool({schoolId, role: 'parent', identity: phone}, async () => {
+    const rows = (await getTenantDb().prepare('SELECT id, value FROM settings WHERE id IN (?, ?)').bind(HOURS_KEYS.start, HOURS_KEYS.end).all<{id: string; value: string}>()).results;
+    return hoursFromSettings(rows);
+  });
+}
 
 /** The child, when this parent may ask for him in this school (the school comes from the parent's own links, read by the caller). */
 async function childOf(schoolId: string, phone: string, studentId: string): Promise<Child | null> {
@@ -47,9 +57,19 @@ export async function GET() {
         WHERE r.parent_phone = ? ORDER BY r.created_at DESC LIMIT ?`,
     ).bind(access.parentPhone, LEAVE_LIMITS.list).all<LeaveRow & {school_name: string}>()).results;
     const moment = new Date();
-    const today = saudiDay(moment);
-    // `earliest` is the first day a request may be for right now (today before the same-day hour, tomorrow after it): the apps start their date field there.
-    return json({today, earliest: earliestLeaveDay(today, saudiHour(moment)), sameDayUntilHour: LEAVE_LIMITS.sameDayUntilHour, daysAhead: LEAVE_LIMITS.daysAhead, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
+    const now = saudiNow(moment);
+    const today = now.day;
+    const holidays = await loadHolidays(env.DB!);
+    // For each school the account is linked to: its hours and whether a request can be sent right now (and if not, why and when it opens).
+    const schools: Record<string, unknown> = {};
+    for (const school of await parentLinkedSchools(env.DB!, access.parentPhone)) {
+      const hours = await hoursOf(school.id, access.parentPhone);
+      const window = leaveWindow(now, hours, holidays);
+      schools[school.id] = {start: hours.start, end: hours.end, open: window.open, why: window.why, holiday: window.holiday?.name ?? '', holidayEn: window.holiday?.nameEn ?? '', opensDay: window.opensDay ?? '', opensAt: window.opensAt ?? ''};
+    }
+    // `earliest` is the first day a request may be for: today when it is a school day, otherwise the next one. The apps start their date field there.
+    const upcoming = holidays.filter((holiday) => holiday.end >= today).map((holiday) => ({name: holiday.name, nameEn: holiday.nameEn ?? '', start: holiday.start, end: holiday.end}));
+    return json({now: moment.toISOString(), today, earliest: firstSchoolDay(today, holidays) ?? today, daysAhead: LEAVE_LIMITS.daysAhead, schools, holidays: upcoming, requests: rows.filter((row) => linked.has(row.school_id)).map(parentLeaveView)});
   } catch {
     return json({error: 'تعذر تحميل طلبات الاستئذان'}, 503);
   }
@@ -84,8 +104,10 @@ export async function POST(request: Request) {
     }
 
     if (body.op !== 'create') return json({error: 'طلب غير صحيح'}, 400);
-    const today = saudiDay(now);
-    const problem = leaveDateProblem(body.date, today, saudiHour(now));
+    const clock = saudiNow(now);
+    const today = clock.day;
+    const holidays = await loadHolidays(env.DB!);
+    const problem = leaveDateProblem(body.date, today, holidays);
     if (problem) return refuse(problem);
     const reason = leaveReason(body.reason);
     if (!reason.ok) return refuse('reason');
@@ -95,6 +117,8 @@ export async function POST(request: Request) {
     if (!school) return refuse('child');
     const child = await childOf(school.id, phone, body.studentId);
     if (!child) return refuse('child');
+    // A request is taken only on a school day and inside the school's hours (its own setting, else 8:00 to 12:30).
+    if (!leaveWindow(clock, await hoursOf(school.id, phone), holidays).open) return refuse('closed');
 
     const dayStart = new Date(`${today}T00:00:00+03:00`).toISOString();
     const sentToday = (await env.DB!.prepare('SELECT COUNT(*) AS n FROM khotwa_leave_requests WHERE parent_phone = ? AND created_at >= ?').bind(phone, dayStart).first<{n: number}>())?.n ?? 0;

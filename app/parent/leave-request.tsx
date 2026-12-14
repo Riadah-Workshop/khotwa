@@ -1,15 +1,20 @@
 'use client';
 // The "Leave request" (Istithan) section of the Parent Portal: one form for the chosen child (the date and the reason), and the requests
 // already sent for that child with the school's answer. lib/leave-requests.ts holds the rules, app/api/parent/leave the route.
-import {useEffect, useState} from 'react';
+// A request is taken only on a school day (not Friday, Saturday or a holiday) and only inside the school's hours (8:00 to 12:30 unless the
+// school set others): outside them the form says so and the button stays off. The server decides; lib/school-calendar.ts is the shared rule.
+import {useEffect, useRef, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Check, Clock, DoorOpen, X} from 'lucide-react';
+import {CalendarOff, Check, Clock, DoorOpen, X} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
 import type {Tone} from '../ui/kx';
 import {requestApi} from '../../lib/client-api';
 import {LEAVE_LIMITS, STATUS_LABELS, addDays} from '../../lib/leave-requests';
+import {isSchoolDay, leaveWindow, saudiNow} from '../../lib/school-calendar';
+import type {Holiday} from '../../lib/school-calendar';
 
 export type LeaveChild = {schoolId: string; schoolName: string; id: string; name: string; grade: string; classroom: string};
+type Hours = {start: string; end: string; open: boolean; why: 'weekend' | 'holiday' | 'before' | 'after' | null; holiday: string; holidayEn: string; opensDay: string; opensAt: string};
 type Leave = {id: string; schoolId: string; studentId: string; studentName: string; date: string; reason: string; status: string; createdAt: string; decidedAt: string; note: string};
 
 const TONE: Record<string, Tone> = {pending: 'amber', approved: 'green', declined: 'red', cancelled: 'slate'};
@@ -17,8 +22,18 @@ const TONE: Record<string, Tone> = {pending: 'amber', approved: 'green', decline
 export default function LeaveRequest({child, language}: {child: LeaveChild; language: 'ar' | 'en'}) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const [today, setToday] = useState('');
-  // The first day a request may be for right now: today until the same-day hour (12 noon, Riyadh), then tomorrow. The server decides; this only starts the field there.
+  // The first school day a request may be for (today when it is one): the date field starts there. The server decides; this only presents it.
   const [earliest, setEarliest] = useState('');
+  const [hours, setHours] = useState<Hours | null>(null);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  // The server's time (milliseconds), kept moving by the device's clock from the offset seen at load, so a wrong phone clock does not open or
+  // close the form. Moved on every 30 seconds so the form closes by itself when the school day ends.
+  const [nowMs, setNowMs] = useState(0);
+  const skew = useRef(0);
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now() + skew.current), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [requests, setRequests] = useState<Leave[]>([]);
   // Loading is derived, not set inside the effect: the list is current once the answer for this `tick` has arrived.
   const [tick, setTick] = useState(0);
@@ -39,6 +54,11 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
       const first: string = answer.earliest || answer.today;
       setToday(answer.today);
       setEarliest(first);
+      setHours(answer.schools?.[child.schoolId] ?? null);
+      setHolidays((answer.holidays ?? []).map((h: {name: string; nameEn: string; start: string; end: string}) => ({name: h.name, nameEn: h.nameEn, start: h.start, end: h.end})));
+      const server = typeof answer.now === 'string' ? Date.parse(answer.now) : NaN;
+      skew.current = Number.isFinite(server) ? server - Date.now() : 0;
+      setNowMs(Number.isFinite(server) ? server : Date.now());
       setRequests(answer.requests);
       setDate((current) => (!current || current < first ? first : current));
       setLoadError('');
@@ -48,7 +68,8 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
       if (live) setLoadedTick(tick);
     });
     return () => { live = false; };
-  }, [tick, language]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, language, child.schoolId]);
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -80,7 +101,20 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
 
   const mine = requests.filter((r) => r.schoolId === child.schoolId && r.studentId === child.id);
   const last = today ? addDays(today, LEAVE_LIMITS.daysAhead) : '';
-  const todayClosed = Boolean(today && earliest && earliest > today);
+  // Whether a request can be sent right now, from the school's hours and the holiday list (the server's answer at load, then the clock).
+  const opening = hours && nowMs ? leaveWindow(saudiNow(new Date(nowMs)), {start: hours.start, end: hours.end}, holidays) : null;
+  const closed = Boolean(opening && !opening.open);
+  const dayProblem = Boolean(date && !isSchoolDay(date, holidays));
+  const dayName = (day: string | null) => (day ? new Date(`${day}T00:00:00Z`).toLocaleDateString(language === 'en' ? 'en-GB' : 'ar-SA', {timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long'}) : '');
+  const holidayName = opening?.holiday ? (language === 'en' && opening.holiday.nameEn ? opening.holiday.nameEn : opening.holiday.name) : '';
+  const opens = opening && !opening.open && opening.opensDay ? (opening.why === 'before' ? t(`اليوم الساعة ${hours?.start}`, `today at ${hours?.start}`) : t(`${dayName(opening.opensDay)} الساعة ${hours?.start}`, `${dayName(opening.opensDay)} at ${hours?.start}`)) : '';
+  const whyClosed = !opening || opening.open ? '' : opening.why === 'before'
+    ? t(`طلبات الاستئذان تُقبل في أيام الدراسة من الساعة ${hours?.start} إلى ${hours?.end}. تُفتح ${opens}.`, `Leave requests are taken on school days from ${hours?.start} to ${hours?.end}. They open ${opens}.`)
+    : opening.why === 'after'
+      ? t(`انتهى وقت طلب الاستئذان لليوم (من ${hours?.start} إلى ${hours?.end}). تُفتح الطلبات من جديد ${opens}.`, `Leave requests are closed for today (${hours?.start} to ${hours?.end}). They open again ${opens}.`)
+      : opening.why === 'holiday'
+        ? t(`اليوم إجازة${holidayName ? ` (${holidayName})` : ''}، فلا تُقبل طلبات الاستئذان. تُفتح الطلبات ${opens}.`, `Today is a holiday${holidayName ? ` (${holidayName})` : ''}, so leave requests are not taken. They open again ${opens}.`)
+        : t(`اليوم من عطلة نهاية الأسبوع (الجمعة والسبت)، فلا تُقبل طلبات الاستئذان. تُفتح الطلبات ${opens}.`, `Today is the weekend (Friday and Saturday), so leave requests are not taken. They open again ${opens}.`);
   const stamp = (iso: string) => (iso ? new Date(iso).toLocaleString(language === 'en' ? 'en-GB' : 'ar-SA', {timeZone: 'Asia/Riyadh', dateStyle: 'short', timeStyle: 'short'}) : '');
 
   return <div className="kx-grid">
@@ -88,19 +122,21 @@ export default function LeaveRequest({child, language}: {child: LeaveChild; lang
       description={t('اختر التاريخ واكتب السبب، وسيصل الطلب إلى وكيل شؤون الطلاب ليوافق عليه أو يعتذر.', 'Pick the date and write the reason. Student Affairs will approve or decline it.')}>
       {(error || loadError) && <Notice tone="red" icon={<X size={18}/>} role="alert">{error || loadError}</Notice>}
       {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
-      {todayClosed && <Notice tone="amber" icon={<Clock size={18}/>} role="status">{t(`انتهى وقت طلب الاستئذان لليوم (حتى الساعة ${LEAVE_LIMITS.sameDayUntilHour} ظهرًا). أقرب يوم متاح الآن هو الغد.`, `Leave requests for today closed at ${LEAVE_LIMITS.sameDayUntilHour} noon. The earliest day you can ask for now is tomorrow.`)}</Notice>}
+      {closed && <Notice tone="amber" icon={<CalendarOff size={18}/>} role="status">{whyClosed}</Notice>}
       <form className="kx-grid" onSubmit={send}>
         <div className="kx-form-grid">
           <label className="kx-field">{t('تاريخ الاستئذان', 'Date')}
             <input className="kx-input" type="date" required dir="ltr" value={date} min={earliest || today || undefined} max={last || undefined} onChange={(e) => setDate(e.target.value)}/>
-            {!todayClosed && <span className="parent-small-time">{t(`طلب الاستئذان لليوم الحالي مقبول حتى الساعة ${LEAVE_LIMITS.sameDayUntilHour} ظهرًا (بتوقيت الرياض). بعد ذلك اختر الغد أو ما بعده.`, `A request for today is accepted until ${LEAVE_LIMITS.sameDayUntilHour} noon (Riyadh time). After that, choose tomorrow or a later day.`)}</span>}
+            {dayProblem
+              ? <span className="parent-small-time" role="alert">{t('هذا اليوم عطلة (الجمعة والسبت والإجازات الرسمية). اختر يوم دراسة.', 'That day is a day off (Friday, Saturday or a holiday). Choose a school day.')}</span>
+              : hours && <span className="parent-small-time">{t(`تُقبل الطلبات في أيام الدراسة من الساعة ${hours.start} إلى ${hours.end} (بتوقيت الرياض)، لليوم أو لأيام الدراسة القادمة.`, `Requests are taken on school days from ${hours.start} to ${hours.end} (Riyadh time), for today or a coming school day.`)}</span>}
           </label>
           <label className="kx-field">{t('سبب الاستئذان', 'Reason')}
             <textarea className="kx-input" required rows={3} minLength={LEAVE_LIMITS.reason.min} maxLength={LEAVE_LIMITS.reason.max} value={reason} onChange={(e) => setReason(e.target.value)}
               placeholder={t('مثال: موعد في المستشفى', 'For example: a hospital appointment')}/>
           </label>
         </div>
-        <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="amber" disabled={busy || loading || !date || !reason.trim()}><DoorOpen size={18}/>{t('إرسال طلب الاستئذان', 'Send the request')}</button></div>
+        <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="amber" disabled={busy || loading || closed || dayProblem || !date || !reason.trim()}><DoorOpen size={18}/>{t('إرسال طلب الاستئذان', 'Send the request')}</button></div>
       </form>
     </Card>
 

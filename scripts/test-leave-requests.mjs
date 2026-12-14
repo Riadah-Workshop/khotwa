@@ -1,12 +1,15 @@
 // Leave requests ("Istithan") from the Parent Portal (lib/leave-requests.ts, app/api/parent/leave, app/api/leave, docs/LEAVE-REQUESTS.md).
-//   1. The rules: dates, reasons, the parent's notice, what each side is shown
+//   1. The rules: dates (school days only), reasons, the parent's notice, what each side is shown
 //   2. The routes, through the real gateway on a real database: a parent asks, cancels and sees the answer; Student Affairs answers; the
 //      parent is notified; one school and one parent never see another's; the refusals; and what is deleted with a student or a school
+// The clock is moved to a Monday morning in Riyadh (a school day inside school hours) so the answers do not depend on when the test runs.
+import {setClock} from './support/fixed-clock.mjs';
 import assert from 'node:assert/strict';
 import {runner} from './support/checks.mjs';
 import {
-  LEAVE_LIMITS, LEAVE_PROBLEMS, STATUS_LABELS, addDays, cleanLeaveText, decisionNotice, earliestLeaveDay, isLeaveDecision, isLeaveStatus, isRealDay, leaveDateProblem, leaveReason, parentLeaveView, saudiHour, staffLeaveView,
+  LEAVE_LIMITS, LEAVE_PROBLEMS, STATUS_LABELS, addDays, cleanLeaveText, decisionNotice, isLeaveDecision, isLeaveStatus, isRealDay, leaveDateProblem, leaveReason, parentLeaveView, staffLeaveView,
 } from '../lib/leave-requests.ts';
+import {isSchoolDay} from '../lib/school-calendar.ts';
 import {saudiDay} from '../lib/notifications.ts';
 import {createHarness} from './support/school-harness.mjs';
 
@@ -16,11 +19,12 @@ const check = runner(() => { checks += 1; }, {named: true});
 
 // ---- 1. The rules ---------------------------------------------------------------------------------------------------------------------
 
-const TODAY = '2026-12-09';
-await check('a leave date is a real day, from today to thirty days ahead', () => {
+const TODAY = '2026-12-09'; // a Wednesday
+await check('a leave date is a real school day, from today to thirty days ahead', () => {
   assert.equal(leaveDateProblem(TODAY, TODAY), null);
   assert.equal(leaveDateProblem('2026-12-10', TODAY), null);
-  assert.equal(leaveDateProblem(addDays(TODAY, 30), TODAY), null);
+  assert.equal(leaveDateProblem('2027-01-07', TODAY), null, 'the last school day inside thirty days (the thirtieth day itself is a Friday)');
+  assert.equal(leaveDateProblem(addDays(TODAY, 30), TODAY), 'school_day');
   assert.equal(leaveDateProblem(addDays(TODAY, 31), TODAY), 'far');
   assert.equal(leaveDateProblem('2026-12-08', TODAY), 'past');
   for (const bad of ['2026-02-30', '2026-13-01', '26-12-09', '2026/12/09', '', 'غدا', 20261209, null, undefined, {}]) assert.equal(leaveDateProblem(bad, TODAY), 'format', String(bad));
@@ -29,31 +33,20 @@ await check('a leave date is a real day, from today to thirty days ahead', () =>
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
 });
 
-await check('a request for today is taken until 12 noon in Riyadh; from 12:00 the earliest day is tomorrow, and midnight opens today again', () => {
-  assert.equal(LEAVE_LIMITS.sameDayUntilHour, 12);
-  // Riyadh is UTC+3 all year: 11:59:59 is 08:59:59Z, noon is 09:00Z, 23:59:59 is 20:59:59Z, midnight is 21:00Z.
-  const at = (iso) => saudiHour(new Date(iso));
-  assert.equal(at('2026-12-09T08:59:59Z'), 11);
-  assert.equal(at('2026-12-09T09:00:00Z'), 12);
-  assert.equal(at('2026-12-09T20:59:59Z'), 23);
-  assert.equal(at('2026-12-09T21:00:00Z'), 0);
-  assert.equal(saudiDay(new Date('2026-12-09T20:59:59Z')), '2026-12-09');
-  assert.equal(saudiDay(new Date('2026-12-09T21:00:00Z')), '2026-12-10', 'midnight in Riyadh is a new day: today is open again');
-  for (const hour of [0, 6, 11]) {
-    assert.equal(leaveDateProblem(TODAY, TODAY, hour), null, `today at ${hour}`);
-    assert.equal(earliestLeaveDay(TODAY, hour), TODAY);
-  }
-  for (const hour of [12, 13, 18, 23]) {
-    assert.equal(leaveDateProblem(TODAY, TODAY, hour), 'late', `today at ${hour}`);
-    assert.equal(earliestLeaveDay(TODAY, hour), '2026-12-10');
-    assert.equal(leaveDateProblem('2026-12-10', TODAY, hour), null, `tomorrow at ${hour}`);
-    assert.equal(leaveDateProblem(addDays(TODAY, 30), TODAY, hour), null);
-    assert.equal(leaveDateProblem(addDays(TODAY, 31), TODAY, hour), 'far');
-    assert.equal(leaveDateProblem('2026-12-08', TODAY, hour), 'past', 'a day gone is «past», not «late»');
-    assert.equal(leaveDateProblem('2026-02-30', TODAY, hour), 'format');
-  }
-  assert.equal(leaveDateProblem(TODAY, TODAY), null, 'without an hour only the date is judged (the school side)');
-  assert.ok(/12/.test(LEAVE_PROBLEMS.late) && LEAVE_PROBLEMS.late.includes('ظهرًا') && LEAVE_PROBLEMS.late.includes('الغد'), 'the refusal says noon and offers tomorrow');
+await check('Friday, Saturday and a holiday are no days for a leave request; the next school day is', () => {
+  assert.equal(leaveDateProblem('2026-12-11', TODAY), 'school_day', 'Friday');
+  assert.equal(leaveDateProblem('2026-12-12', TODAY), 'school_day', 'Saturday');
+  assert.equal(leaveDateProblem('2026-12-13', TODAY), null, 'Sunday is a school day');
+  assert.equal(leaveDateProblem('2026-12-17', TODAY), null, 'Thursday is a school day');
+  const holidays = [{name: 'إجازة اختبار', start: '2026-12-14', end: '2026-12-16'}];
+  assert.equal(leaveDateProblem('2026-12-14', TODAY, holidays), 'school_day', 'first day of a holiday');
+  assert.equal(leaveDateProblem('2026-12-15', TODAY, holidays), 'school_day', 'inside');
+  assert.equal(leaveDateProblem('2026-12-16', TODAY, holidays), 'school_day', 'last day');
+  assert.equal(leaveDateProblem('2026-12-17', TODAY, holidays), null, 'the day after');
+  assert.equal(leaveDateProblem('2026-12-15', TODAY), null, 'without a list only the weekend counts');
+  assert.equal(leaveDateProblem('2026-12-08', TODAY, holidays), 'past', 'a day gone is «past»');
+  assert.equal(leaveDateProblem('2027-02-01', TODAY, holidays), 'far');
+  assert.ok(LEAVE_PROBLEMS.school_day.includes('الجمعة والسبت') && LEAVE_PROBLEMS.closed.includes('الدوام') && LEAVE_PROBLEMS.closed.includes('أيام الدراسة'), 'the refusals say what is wrong');
 });
 
 await check('a reason is plain text of three to five hundred characters', () => {
@@ -111,7 +104,10 @@ try {
   const {sessions, serve, gate, DB, seeded, sharedChildren, phones, schoolByKey} = harness;
   const A = schoolByKey.a, B = schoolByKey.b;
   const today = saudiDay();
-  const day = (n) => addDays(today, n);
+  assert.equal(today, '2026-12-07', 'the clock is fixed on a Monday');
+  // The n-th school day after today (today is 0) for a request that must succeed; a day gone or too far is a plain count of days.
+  const schoolDay = (n) => { let found = today; for (let left = n; left > 0;) { found = addDays(found, 1); if (isSchoolDay(found)) left -= 1; } return found; };
+  const day = (n) => (n < 0 || n > LEAVE_LIMITS.daysAhead ? addDays(today, n) : schoolDay(n));
   const rows = async (sql, ...params) => (await DB.prepare(sql).bind(...params).all()).results;
   const one = async (sql, ...params) => (await rows(sql, ...params))[0];
   const call = async (cookie, pathname, {method = 'GET', body, headers} = {}) => {
@@ -161,7 +157,7 @@ try {
   await check('a request is refused when the date, the reason or the child is wrong, and nothing is stored', async () => {
     const before = (await rows('SELECT COUNT(*) AS n FROM khotwa_leave_requests'))[0].n;
     const wrong = [
-      ['yesterday', {date: day(-1)}, 'past'], ['too far', {date: day(31)}, 'far'], ['bad date', {date: '2026-02-30'}, 'format'], ['no date', {date: undefined}, 'format'],
+      ['yesterday', {date: day(-1)}, 'past'], ['too far', {date: day(31)}, 'far'], ['a Friday', {date: '2026-12-11'}, 'school_day'], ['a Saturday', {date: '2026-12-12'}, 'school_day'], ['bad date', {date: '2026-02-30'}, 'format'], ['no date', {date: undefined}, 'format'],
       ['short reason', {reason: 'ab'}, 'reason'], ['no reason', {reason: undefined}, 'reason'], ['long reason', {reason: 'س'.repeat(501)}, 'reason'],
       ['no child', {studentId: undefined}, 'child'], ['empty child', {studentId: ''}, 'child'], ['unknown child', {studentId: 'nobody'}, 'child'],
       ['no school', {schoolId: undefined}, 'child'], ['unknown school', {schoolId: 'ffffffffffff'}, 'child'],
@@ -201,13 +197,19 @@ try {
     const mine = await parentGet('a');
     assert.equal(mine.status, 200, mine.text);
     assert.equal(mine.json.today, today);
+    assert.equal(mine.json.earliest, today, 'a Monday is a school day: a request may be for today');
+    assert.equal(typeof mine.json.now, 'string');
     assert.equal(mine.json.daysAhead, LEAVE_LIMITS.daysAhead);
+    // Her school's hours and whether she can send now (Monday 10:00 in Riyadh, default hours 8:00 to 12:30); only the schools she is linked to.
+    assert.deepEqual(mine.json.schools, {[A.id]: {start: '08:00', end: '12:30', open: true, why: null, holiday: '', holidayEn: '', opensDay: '', opensAt: ''}});
+    assert.ok(Array.isArray(mine.json.holidays) && mine.json.holidays.every((h) => h.name && h.start && h.end >= h.start && h.end >= today), 'only holidays still to come');
     assert.ok(mine.json.requests.length >= 2);
     assert.ok(mine.json.requests.every((r) => r.studentId === childA.id), 'only her child');
     const text = mine.text;
     for (const secret of [phones.ab, phones.a, 'decidedBy', 'parent_phone', childAB_A.id, childAB_B.id]) assert.ok(!text.includes(secret), `the answer holds ${secret}`);
     const both = await parentGet('ab');
     assert.deepEqual(both.json.requests.map((r) => r.studentId).sort(), [childAB_A.id, childAB_B.id].sort());
+    assert.deepEqual(Object.keys(both.json.schools).sort(), [A.id, B.id].sort(), 'a parent with children in two schools gets both windows');
     assert.ok(both.json.requests.every((r) => r.schoolName && r.reason === 'سفر عائلي'));
     assert.deepEqual((await parentGet('b')).json.requests, [], 'a parent who asked for nothing sees nothing');
   });
@@ -369,28 +371,193 @@ try {
     assert.equal(all.json.requests[0].status, 'pending', 'waiting requests come first');
   });
 
-  await check('a request for today is taken before 12 noon in Riyadh and refused after it; the list names the first day; tomorrow is always open', async () => {
-    const hour = saudiHour(new Date());
-    const first = earliestLeaveDay(today, hour);
-    const mine = await parentGet('a');
-    assert.equal(mine.json.earliest, first, 'the list says the first day a request may be for');
-    assert.equal(mine.json.sameDayUntilHour, 12);
-    const before = (await rows('SELECT COUNT(*) AS n FROM khotwa_leave_requests'))[0].n;
-    const tomorrowTooEarlyOrLate = await ask('a', {schoolId: A.id, studentId: childA.id, date: day(12), reason: 'سبب ليوم لاحق'});
-    assert.equal(tomorrowTooEarlyOrLate.status, 200, 'a later day is taken at any hour');
-    const sameDay = await ask('a', {schoolId: A.id, studentId: childA.id, date: today, reason: 'موعد اليوم'});
-    if (hour < LEAVE_LIMITS.sameDayUntilHour) {
-      assert.equal(sameDay.status, 200, `today at ${hour}: ${sameDay.text}`);
-      assert.equal(first, today);
-    } else {
-      assert.equal(sameDay.status, 400, `today at ${hour}: ${sameDay.text}`);
-      assert.equal(sameDay.json.problem, 'late');
-      assert.equal(sameDay.json.error, LEAVE_PROBLEMS.late);
-      assert.equal(first, day(1));
+  // -- the school day and its hours: when a parent can send a request -----------------------------------------------------------------------
+  // Riyadh is UTC+3 all year, so «2026-12-08T07:58:00+03:00» is 07:58 in Riyadh. The clock only moves forward (the sessions were made on Monday).
+  // A session lives 12 hours: the accounts sign in again when the clock has moved more than ten hours from their last sign-in.
+  let signedInAt = Date.now();
+  const at = async (dayText, time) => {
+    setClock(`${dayText}T${time}:00+03:00`);
+    if (Math.abs(Date.now() - signedInAt) > 10 * 3600_000) { await harness.renewSessions(); signedInAt = Date.now(); }
+  };
+  const windowOf = async (who, school) => (await parentGet(who)).json.schools[school.id];
+  const sendOne = (date) => ask('a', {schoolId: A.id, studentId: childA.id, date, reason: 'سبب نافذة الدوام'});
+  const clearTest = () => DB.prepare("DELETE FROM khotwa_leave_requests WHERE reason='سبب نافذة الدوام'").run();
+  const holidayCall = (body, cookie = sessions.admin.default, init = {}) => call(cookie, '/api/admin/holidays', {method: 'POST', body, ...init});
+  const countAll = async () => (await rows('SELECT COUNT(*) AS n FROM khotwa_leave_requests'))[0].n;
+
+  await check('a request is taken from 8:00 up to, not including, 12:30 on a school day, and refused before and after', async () => {
+    const start = await countAll();
+    const refused = async (label, why, opensDay) => {
+      const w = await windowOf('a', A);
+      assert.deepEqual({open: w.open, why: w.why, opensDay: w.opensDay, opensAt: w.opensAt, start: w.start, end: w.end}, {open: false, why, opensDay, opensAt: '08:00', start: '08:00', end: '12:30'}, label);
+      const answer = await sendOne('2026-12-13');
+      assert.equal(answer.status, 400, `${label}: ${answer.text}`);
+      assert.equal(answer.json.problem, 'closed', label);
+      assert.equal(answer.json.error, LEAVE_PROBLEMS.closed);
+    };
+    const accepted = async (label, date = '2026-12-13') => {
+      assert.equal((await windowOf('a', A)).open, true, label);
+      const answer = await sendOne(date);
+      assert.equal(answer.status, 200, `${label}: ${answer.text}`);
+      await clearTest();
+    };
+    await at('2026-12-08', '07:58'); await refused('Tuesday 07:58', 'before', '2026-12-08');
+    await at('2026-12-08', '08:00'); await accepted('Tuesday 08:00 (the first minute)');
+    await at('2026-12-08', '12:29'); await accepted('Tuesday 12:29 (the last minute)');
+    await at('2026-12-08', '12:30'); await refused('Tuesday 12:30', 'after', '2026-12-09');
+    await at('2026-12-08', '23:45'); await refused('Tuesday 23:45', 'after', '2026-12-09');
+    await at('2026-12-09', '08:30'); await accepted('Wednesday 08:30: the next day opens again');
+    await at('2026-12-10', '08:00'); await accepted('Thursday 08:00, for today', '2026-12-10');
+    await at('2026-12-10', '13:00'); await refused('Thursday 13:00', 'after', '2026-12-13'); // Friday and Saturday are skipped
+    assert.equal(await countAll(), start, 'nothing was stored by a refused request');
+  });
+
+  await check('on Friday and Saturday nothing is taken, the list names Sunday as the first day, and a request for a Friday says so', async () => {
+    for (const [name, dayText] of [['Friday', '2026-12-11'], ['Saturday', '2026-12-12']]) {
+      await at(dayText, '10:00');
+      const w = await windowOf('a', A);
+      assert.deepEqual({open: w.open, why: w.why, opensDay: w.opensDay}, {open: false, why: 'weekend', opensDay: '2026-12-13'}, name);
+      assert.equal((await parentGet('a')).json.earliest, '2026-12-13', `${name}: the first day to ask for`);
+      const forSunday = await sendOne('2026-12-13');
+      assert.equal(forSunday.json.problem, 'closed', `${name}: even for a good day, the form is closed`);
+      assert.equal((await sendOne(dayText)).json.problem, 'school_day', `${name}: a day off is named first`);
     }
-    // The tomorrow request and, before noon, today's request were stored: clear them so the counts further down are unchanged.
-    await DB.prepare('DELETE FROM khotwa_leave_requests WHERE student_id=? AND leave_date IN (?, ?)').bind(childA.id, today, day(12)).run();
-    assert.equal((await rows('SELECT COUNT(*) AS n FROM khotwa_leave_requests'))[0].n, before);
+    await at('2026-12-13', '10:00');
+    const sunday = await sendOne('2026-12-13');
+    assert.equal(sunday.status, 200, `Sunday 10:00: ${sunday.text}`);
+    await clearTest();
+  });
+
+  await check('the administrator keeps the holidays: validation, who may, and the Ministry’s list that comes with the system', async () => {
+    for (const [who, cookie] of Object.entries({anonymous: '', deputy: sessions.deputy.a, deputyDefault: sessions.deputy.default, manager: sessions.manager.a, parent: sessions.parent.a, fushatiAdmin: sessions.fushatiAdmin})) {
+      assert.equal((await gate(cookie, '/api/admin/holidays')).allowed, false, `${who} GET`);
+      assert.equal((await gate(cookie, '/api/admin/holidays', {method: 'POST'})).allowed, false, `${who} POST`);
+    }
+    for (const [who, cookie] of Object.entries({admin: sessions.admin.default, adminInSchool: sessions.admin.a})) assert.equal((await gate(cookie, '/api/admin/holidays')).allowed, true, who);
+    const seeded = (await call(sessions.admin.default, '/api/admin/holidays')).json.holidays;
+    const byId = Object.fromEntries(seeded.map((h) => [h.id, h]));
+    assert.deepEqual({name: byId['moe-1448-national-day'].nameEn, start: byId['moe-1448-national-day'].start, end: byId['moe-1448-national-day'].end}, {name: 'National Day holiday', start: '2026-09-23', end: '2026-09-26'});
+    for (const id of ['moe-1448-autumn', 'moe-1448-mid-year', 'moe-1448-founding-day', 'moe-1448-eid-al-fitr', 'moe-1448-eid-al-adha', 'moe-1448-summer']) assert.ok(byId[id] && byId[id].name && byId[id].start <= byId[id].end, id);
+    assert.deepEqual(seeded.map((h) => h.start), seeded.map((h) => h.start).sort(), 'oldest first');
+    const wrong = [
+      ['no name', {name: ''}, 'name'], ['one letter', {name: 'ا'}, 'name'], ['long name', {name: 'ا'.repeat(81)}, 'name'], ['long English name', {nameEn: 'a'.repeat(81)}, 'name'],
+      ['no dates', {start: undefined, end: undefined}, 'dates'], ['no end', {end: undefined}, 'dates'], ['bad date', {start: '2026-02-30'}, 'dates'], ['text date', {end: 'غدا'}, 'dates'],
+      ['backwards', {start: '2026-12-20', end: '2026-12-19'}, 'order'],
+    ];
+    const before = (await call(sessions.admin.default, '/api/admin/holidays')).json.holidays.length;
+    for (const [label, change, problem] of wrong) {
+      const answer = await holidayCall({op: 'save', name: 'إجازة اختبار', start: '2026-12-16', end: '2026-12-17', ...change});
+      assert.equal(answer.status, 400, `${label}: ${answer.text}`);
+      assert.equal(answer.json.problem, problem, label);
+    }
+    assert.equal((await holidayCall({op: 'save', id: 'nothing', name: 'إجازة', start: '2026-12-16', end: '2026-12-17'})).status, 404);
+    assert.equal((await holidayCall({op: 'delete', id: 'nothing'})).status, 404);
+    assert.equal((await holidayCall({op: 'delete'})).status, 404);
+    assert.equal((await holidayCall({op: 'explode'})).status, 400);
+    assert.equal((await call(sessions.admin.default, '/api/admin/holidays', {method: 'POST', body: [1]})).status, 400);
+    assert.equal((await holidayCall({op: 'save', name: 'ن'.repeat(3000), start: '2026-12-16', end: '2026-12-17'})).status, 413);
+    assert.equal((await holidayCall({op: 'save', name: 'إجازة', start: '2026-12-16', end: '2026-12-17'}, sessions.admin.default, {headers: {origin: 'https://evil.example'}})).status, 403);
+    assert.equal((await call(sessions.admin.default, '/api/admin/holidays')).json.holidays.length, before, 'nothing was stored');
+    // the list has a limit
+    for (let n = 0; n < 200 - before; n++) await DB.prepare("INSERT INTO khotwa_holidays(id,name,name_en,start_date,end_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(`fill-${n}`, 'ملء', '', '2030-01-01', '2030-01-01', 'x', 'x').run();
+    const full = await holidayCall({op: 'save', name: 'إجازة', start: '2026-12-16', end: '2026-12-17'});
+    assert.equal(full.status, 409, full.text);
+    assert.equal(full.json.problem, 'limit');
+    await DB.prepare("DELETE FROM khotwa_holidays WHERE id LIKE 'fill-%'").run();
+  });
+
+  await check('a holiday the administrator adds closes its days and the form; changing or removing it opens them again', async () => {
+    const added = await holidayCall({op: 'save', name: '  إجازة   اختبار ', nameEn: 'Test break', start: '2026-12-16', end: '2026-12-17'});
+    assert.equal(added.status, 200, added.text);
+    const id = added.json.id;
+    assert.deepEqual(await one('SELECT name, name_en, start_date, end_date FROM khotwa_holidays WHERE id=?', id), {name: 'إجازة اختبار', name_en: 'Test break', start_date: '2026-12-16', end_date: '2026-12-17'});
+    await at('2026-12-13', '10:00');
+    const listed = (await parentGet('a')).json.holidays;
+    assert.ok(listed.some((h) => h.name === 'إجازة اختبار' && h.nameEn === 'Test break' && h.start === '2026-12-16' && h.end === '2026-12-17'), 'the parent’s list has it');
+    assert.ok(!listed.some((h) => h.end < '2026-12-13'), 'a holiday that is over is not sent');
+    for (const date of ['2026-12-16', '2026-12-17']) {
+      const answer = await sendOne(date);
+      assert.equal(answer.status, 400, date);
+      assert.equal(answer.json.problem, 'school_day', date);
+    }
+    assert.equal((await sendOne('2026-12-15')).status, 200, 'the day before');
+    assert.equal((await sendOne('2026-12-20')).status, 200, 'the next school day (the 18th and 19th are the weekend)');
+    await clearTest();
+    // on the holiday itself the form is closed and says when it opens
+    await at('2026-12-16', '10:00');
+    const w = await windowOf('a', A);
+    assert.deepEqual({open: w.open, why: w.why, holiday: w.holiday, holidayEn: w.holidayEn, opensDay: w.opensDay}, {open: false, why: 'holiday', holiday: 'إجازة اختبار', holidayEn: 'Test break', opensDay: '2026-12-20'});
+    assert.equal((await parentGet('a')).json.earliest, '2026-12-20');
+    assert.equal((await sendOne('2026-12-20')).json.problem, 'closed');
+    // shortened to one day: the 17th is a school day again
+    const changed = await holidayCall({op: 'save', id, name: 'إجازة اختبار', nameEn: 'Test break', start: '2026-12-16', end: '2026-12-16'});
+    assert.equal(changed.status, 200, changed.text);
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM khotwa_holidays WHERE name=?', 'إجازة اختبار'))[0].n, 1, 'changed in place, not added');
+    await at('2026-12-17', '10:00');
+    assert.equal((await windowOf('a', A)).open, true);
+    assert.equal((await sendOne('2026-12-17')).status, 200);
+    await clearTest();
+    // removed: a new holiday on the 21st and 22nd shuts those days, deleting it opens them
+    const second = await holidayCall({op: 'save', name: 'إجازة ثانية', start: '2026-12-21', end: '2026-12-22'});
+    assert.equal((await sendOne('2026-12-21')).json.problem, 'school_day');
+    assert.equal((await holidayCall({op: 'delete', id: second.json.id})).status, 200);
+    assert.equal((await sendOne('2026-12-21')).status, 200);
+    await clearTest();
+    assert.equal((await holidayCall({op: 'delete', id})).status, 200);
+    assert.equal((await rows('SELECT COUNT(*) AS n FROM khotwa_holidays WHERE id IN (?, ?)', id, second.json.id))[0].n, 0);
+  });
+
+  await check('each school sets its own hours, and a parent’s form follows them', async () => {
+    const hoursOf = async (cookie) => (await call(cookie, '/api/leave')).json.hours;
+    assert.deepEqual(await hoursOf(sessions.deputy.a), {start: '08:00', end: '12:30'}, 'the default');
+    const set = await call(sessions.deputy.a, '/api/leave', {method: 'POST', body: {op: 'hours', start: '07:00', end: '11:00'}});
+    assert.equal(set.status, 200, set.text);
+    assert.deepEqual(await hoursOf(sessions.deputy.a), {start: '07:00', end: '11:00'});
+    assert.deepEqual(await hoursOf(sessions.admin.a), {start: '07:00', end: '11:00'}, 'the administrator inside the school sees the same');
+    assert.deepEqual(await hoursOf(sessions.deputy.b), {start: '08:00', end: '12:30'}, 'another school keeps its own');
+    assert.deepEqual((await rows(`SELECT id, value FROM tenant_${A.id}_settings WHERE id IN ('schoolHoursStart','schoolHoursEnd') ORDER BY id`)), [{id: 'schoolHoursEnd', value: '11:00'}, {id: 'schoolHoursStart', value: '07:00'}]);
+    // the form follows them: school a is 7:00 to 11:00, school b still 8:00 to 12:30
+    const both = async () => { const g = (await parentGet('ab')).json.schools; return [g[A.id].open, g[B.id].open]; };
+    await at('2026-12-20', '06:58'); assert.deepEqual(await both(), [false, false]);
+    await at('2026-12-20', '07:00'); assert.deepEqual(await both(), [true, false], '7:00 is open for school a only');
+    await at('2026-12-20', '10:59'); assert.deepEqual(await both(), [true, true]);
+    await at('2026-12-20', '11:00'); assert.deepEqual(await both(), [false, true], '11:00 closes school a; school b is still open');
+    const schools = (await parentGet('ab')).json.schools;
+    assert.deepEqual({start: schools[A.id].start, end: schools[A.id].end, why: schools[A.id].why}, {start: '07:00', end: '11:00', why: 'after'});
+    const toA = await ask('ab', {schoolId: A.id, studentId: childAB_A.id, date: '2026-12-21', reason: 'سفر عائلي'});
+    assert.equal(toA.json.problem, 'closed', 'a request to the school that is closed');
+    const toB = await ask('ab', {schoolId: B.id, studentId: childAB_B.id, date: '2026-12-21', reason: 'سفر عائلي'});
+    assert.equal(toB.status, 200, `a request to the school that is open: ${toB.text}`);
+    await DB.prepare("DELETE FROM khotwa_leave_requests WHERE student_id=? AND leave_date='2026-12-21'").bind(childAB_B.id).run();
+  });
+
+  await check('the school’s hours are checked, kept in its own settings, and only a school’s own staff may set them', async () => {
+    const post = (cookie, body, init = {}) => call(cookie, '/api/leave', {method: 'POST', body, ...init});
+    const wrong = [
+      ['no time', {start: undefined, end: undefined}, 'hours_format'], ['one digit', {start: '8:00'}, 'hours_format'], ['hour 25', {start: '25:00'}, 'hours_format'], ['minute 60', {end: '12:60'}, 'hours_format'],
+      ['text', {start: 'صباحًا'}, 'hours_format'], ['a number', {end: 1230}, 'hours_format'], ['seconds', {end: '12:30:00'}, 'hours_format'],
+      ['ends before it starts', {start: '12:00', end: '08:00'}, 'hours_order'], ['ends when it starts', {start: '08:00', end: '08:00'}, 'hours_order'],
+    ];
+    for (const [label, change, problem] of wrong) {
+      const answer = await post(sessions.deputy.a, {op: 'hours', start: '08:00', end: '12:30', ...change});
+      assert.equal(answer.status, 400, `${label}: ${answer.text}`);
+      assert.equal(answer.json.problem, problem, label);
+    }
+    assert.deepEqual((await call(sessions.deputy.a, '/api/leave')).json.hours, {start: '07:00', end: '11:00'}, 'refused hours change nothing');
+    assert.equal((await post(sessions.deputy.a, {op: 'hours', start: '08:00', end: '12:30'}, {headers: {origin: 'https://evil.example'}})).status, 403);
+    // an unusable value already in the settings falls back to the default instead of closing the form for good
+    await DB.prepare(`UPDATE tenant_${A.id}_settings SET value='abc' WHERE id='schoolHoursEnd'`).run();
+    assert.deepEqual((await call(sessions.deputy.a, '/api/leave')).json.hours, {start: '08:00', end: '12:30'});
+    assert.deepEqual((await parentGet('a')).json.schools[A.id].end, '12:30');
+    // school b's staff change school b only
+    assert.equal((await post(sessions.deputy.b, {op: 'hours', start: '07:30', end: '12:00'})).status, 200);
+    assert.deepEqual((await call(sessions.deputy.b, '/api/leave')).json.hours, {start: '07:30', end: '12:00'});
+    assert.ok(!(await rows(`SELECT id FROM tenant_${A.id}_settings WHERE value IN ('07:30','12:00')`)).length, 'school a was not touched');
+    // saved again, it is stored once (the same two rows are replaced, not added)
+    assert.equal((await post(sessions.deputy.a, {op: 'hours', start: '08:00', end: '12:30'})).status, 200);
+    assert.equal((await rows(`SELECT COUNT(*) AS n FROM tenant_${A.id}_settings WHERE id IN ('schoolHoursStart','schoolHoursEnd')`))[0].n, 2);
+    await DB.prepare(`DELETE FROM tenant_${A.id}_settings WHERE id IN ('schoolHoursStart','schoolHoursEnd')`).run();
+    await DB.prepare(`DELETE FROM tenant_${B.id}_settings WHERE id IN ('schoolHoursStart','schoolHoursEnd')`).run();
   });
 
   // -- what goes with a student and with a school -------------------------------------------------------------------------------------------
@@ -424,4 +591,4 @@ try {
   await harness.close();
 }
 
-console.log(`Leave requests test passed: ${checks} checks (rules, parent route, school route, notice, privacy between schools and parents, refusals, deletion with a student and a school).`);
+console.log(`Leave requests test passed: ${checks} checks (rules, school days and hours, holidays, parent route, school route, notice, privacy between schools and parents, refusals, deletion with a student and a school).`);

@@ -108,12 +108,36 @@ struct LeaveRequest: Codable, Equatable, Identifiable {
     let note: String?
 }
 
+/// One school's leave window as the server sees it right now: its hours (8:00 to 12:30 unless the school set others) and whether a request can
+/// be sent this minute. `why` is «weekend», «holiday», «before» or «after» when it cannot.
+struct LeaveSchoolWindow: Codable, Equatable {
+    let start: String
+    let end: String
+    let open: Bool
+    let why: String?
+    let holiday: String?
+    let holidayEn: String?
+    let opensDay: String?
+    let opensAt: String?
+}
+
+/// A day off other than Friday and Saturday (National Day, Eid, a school break), first and last day.
+struct LeaveHoliday: Codable, Equatable {
+    let name: String
+    let nameEn: String?
+    let start: String
+    let end: String
+}
+
 struct LeaveList: Codable, Equatable {
     let today: String?
-    /// The first day a request may be for right now: today until `sameDayUntilHour` (Riyadh), then tomorrow. Older servers do not say.
+    /// The first school day a request may be for (today when it is one). An older server does not say.
     let earliest: String?
-    let sameDayUntilHour: Int?
     let daysAhead: Int?
+    /// By school id: the hours and whether a request can be sent now. An older server does not say.
+    let schools: [String: LeaveSchoolWindow]?
+    /// The coming holidays (the date field cannot grey them out, so the form warns when one is picked).
+    let holidays: [LeaveHoliday]?
     let requests: [LeaveRequest]
 }
 

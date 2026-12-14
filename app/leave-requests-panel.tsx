@@ -1,13 +1,16 @@
 'use client';
 // Student Affairs: the leave requests parents send from the Parent Portal. Waiting ones come first; each is approved or declined here and
 // the parent gets a notification with the answer. lib/leave-requests.ts holds the rules, app/api/leave the route.
-import {useEffect, useState} from 'react';
-import {Check, DoorOpen, RefreshCw, X} from 'lucide-react';
+// The second card sets the school's hours for those requests (8:00 to 12:30 unless changed): parents can send a request only on a school day
+// and inside them (lib/school-calendar.ts, docs/LEAVE-REQUESTS.md).
+import {useEffect, useRef, useState} from 'react';
+import {Check, Clock, DoorOpen, RefreshCw, X} from 'lucide-react';
 import './ui/kx.css';
 import {Badge, Card, Empty, Notice, Tabs} from './ui/kx';
 import type {Tone} from './ui/kx';
 import {requestApi} from '../lib/client-api';
 import {STATUS_LABELS} from '../lib/leave-requests';
+import {DEFAULT_SCHOOL_HOURS, hoursProblem} from '../lib/school-calendar';
 
 type Language = 'ar' | 'en';
 type Request = {id: string; studentId: string; studentName: string; grade: string; classroom: string; phone: string; date: string; reason: string; status: string; createdAt: string; decidedAt: string; decidedBy: string; note: string};
@@ -32,6 +35,11 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
+  // The school's hours for parents' requests: what is saved, and what is typed.
+  const [saved, setSaved] = useState<{start: string; end: string}>(DEFAULT_SCHOOL_HOURS);
+  const [hours, setHours] = useState<{start: string; end: string}>(DEFAULT_SCHOOL_HOURS);
+  const [savingHours, setSavingHours] = useState(false);
+  const savedRef = useRef(DEFAULT_SCHOOL_HOURS);
 
   useEffect(() => {
     let live = true;
@@ -39,6 +47,13 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
       if (!live) return;
       setRequests(answer.requests);
       setCounts(answer.counts);
+      if (answer.hours?.start && answer.hours?.end) {
+        // Typed but unsaved hours are kept when the list reloads; hours nobody touched follow the server.
+        const before = savedRef.current;
+        savedRef.current = answer.hours;
+        setSaved(answer.hours);
+        setHours((typed) => (typed.start === before.start && typed.end === before.end ? answer.hours : typed));
+      }
       onCount?.(answer.counts.pending);
       setLoadError('');
     }).catch((e: unknown) => {
@@ -65,6 +80,22 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
       setBusy('');
     }
   }
+
+  async function saveHours() {
+    setSavingHours(true); setError(''); setNotice('');
+    try {
+      await requestApi('/api/leave', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op: 'hours', start: hours.start, end: hours.end})});
+      savedRef.current = hours;
+      setSaved(hours);
+      setNotice(t('حُفظت ساعات استقبال الطلبات.', 'The hours for requests are saved.'));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('تعذر حفظ الساعات', 'Could not save the hours'));
+    } finally {
+      setSavingHours(false);
+    }
+  }
+  const hoursProblemNow = hoursProblem(hours.start, hours.end);
+  const hoursChanged = hours.start !== saved.start || hours.end !== saved.end;
 
   const stamp = (iso: string) => (iso ? new Date(iso).toLocaleString(language === 'en' ? 'en-GB' : 'ar-SA', {timeZone: 'Asia/Riyadh', dateStyle: 'short', timeStyle: 'short'}) : '');
   const label = (status: string) => STATUS_LABELS[status as keyof typeof STATUS_LABELS]?.[language] ?? status;
@@ -100,6 +131,20 @@ export default function LeaveRequestsPanel({language = 'ar', readOnly = false, o
             : (r.note || '—')}</td>
         </tr>)}</tbody></table></div>
         : <Empty icon={<DoorOpen size={24}/>}>{loading ? t('جارٍ التحميل…', 'Loading…') : filter === 'pending' ? t('لا توجد طلبات بانتظار الرد', 'No requests are waiting for an answer') : t('لا توجد طلبات في هذا القسم', 'No requests here')}</Empty>}
+    </Card>
+
+    <Card tone="blue" icon={<Clock size={18}/>} title={t('ساعات استقبال طلبات الاستئذان', 'Hours for leave requests')}
+      description={t('يرسل ولي الأمر الطلب أثناء هذه الساعات فقط وفي أيام الدراسة (من الأحد إلى الخميس، دون الإجازات الرسمية). خارجها يُغلق النموذج.', 'A parent can send a request only inside these hours and on school days (Sunday to Thursday, not on official holidays). Outside them the form is closed.')}>
+      <div className="kx-form-grid">
+        <label className="kx-field">{t('بداية الدوام', 'School day starts')}
+          <input className="kx-input" type="time" dir="ltr" required value={hours.start} disabled={readOnly || savingHours} onChange={(e) => setHours({...hours, start: e.target.value})}/>
+        </label>
+        <label className="kx-field">{t('نهاية الدوام', 'School day ends')}
+          <input className="kx-input" type="time" dir="ltr" required value={hours.end} disabled={readOnly || savingHours} onChange={(e) => setHours({...hours, end: e.target.value})}/>
+        </label>
+      </div>
+      {hoursProblemNow && hoursChanged && <Notice tone="amber" icon={<Clock size={18}/>} role="status">{hoursProblemNow === 'order' ? t('يجب أن تكون نهاية الدوام بعد بدايته.', 'The end must be after the start.') : t('اكتب وقتًا صحيحًا للبداية والنهاية.', 'Enter a valid start and end time.')}</Notice>}
+      {!readOnly && <div className="kx-btn-row"><button type="button" className="kx-btn is-solid" data-tone="blue" disabled={savingHours || !hoursChanged || hoursProblemNow !== null} onClick={() => { void saveHours(); }}><Check size={18}/>{t('حفظ الساعات', 'Save the hours')}</button></div>}
     </Card>
   </div>;
 }

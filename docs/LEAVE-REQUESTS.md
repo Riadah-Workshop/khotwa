@@ -3,15 +3,20 @@
 A parent asks, from the Parent Portal, for **one child to leave school on a date** and says why. The **Student Affairs Agent** (or the
 system administrator, who sees the same screen) **approves or declines** it, and the parent receives a notification with the answer.
 
-Rules: `lib/leave-requests.ts` (pure, tested). Parent route: `app/api/parent/leave/route.ts`. School route: `app/api/leave/route.ts`.
+Rules: `lib/leave-requests.ts` and the school calendar `lib/school-calendar.ts` (pure, tested). Parent route: `app/api/parent/leave/route.ts`. School route: `app/api/leave/route.ts`.
 Screens: `app/parent/leave-request.tsx` (parent, one button on every child's card) and `app/leave-requests-panel.tsx` (Student Affairs,
 "طلبات الاستئذان" under *Communication*, with the number of waiting requests on the menu). Migration: `drizzle/0039_leave_requests.sql`.
-Tests: `scripts/test-leave-requests.mjs`.
+Holidays: `drizzle/0047_school_holidays.sql`, `app/api/admin/holidays/route.ts`, `app/admin/holidays-panel.tsx`.
+Tests: `scripts/test-leave-requests.mjs` (routes, on a fixed school-day clock), `scripts/test-school-calendar.mjs` (the rules).
 
 ## What the parent can do
 
-* Press **استئذان** on a child's card, choose **the date** (today up to 30 days ahead) and write **the reason** (3–500 characters).
-* **A request for today is taken until 12 noon, Riyadh time.** From 12:00 until midnight the earliest day is tomorrow (the date field starts there and the form says so); a request for tomorrow or any later day is taken at any hour, and at midnight today opens again. After noon the server answers «لا يمكن طلب استئذان لليوم بعد الساعة 12 ظهرًا. اختر يوم الغد أو ما بعده» (`problem: late`). The list the apps load carries `earliest` and `sameDayUntilHour` so they start the date field on the right day.
+* Press **استئذان** on a child's card, choose **the date** (today or a later **school day**, up to 30 days ahead) and write **the reason** (3–500 characters).
+* **A request can be sent only on a school day and only during the school's hours, 8:00 AM to 12:30 PM Riyadh time** (the school can set
+  other hours, below). Outside them the form is closed: it says why (before the school day starts, after it ends, the weekend, a holiday) and
+  when it opens next, and Send stays off; at 8:00 it opens by itself. The window is the first minute up to, **not including**, the last:
+  12:29 is taken, 12:30 is not. The server decides; the answer is «طلبات الاستئذان تُقبل أثناء الدوام المدرسي وفي أيام الدراسة فقط» (`closed`).
+* **A request can be for a school day only.** Friday, Saturday and the official holidays are refused («لا يمكن طلب استئذان ليوم عطلة…», `school_day`), and the date field starts on the first school day.
 * See her own requests with their answer and the school's note; **take back** a request nobody has answered yet.
 * Send at most **20 requests a day** (all children and schools together).
 * A child has **one open request per day**: a second one for the same day is refused while the first is waiting or approved. After a
@@ -20,6 +25,34 @@ Tests: `scripts/test-leave-requests.mjs`.
 A request is accepted only for a child who is **active in the school** and **whose record carries this parent's own phone number**, in
 a school the parent is **linked to through the platform's own records** (`parent_grants`). The school and the child are re-checked on the
 server; the browser's say-so is never enough.
+
+## School days, hours and holidays
+
+* **School days** are Sunday to Thursday. **Friday and Saturday** are the weekend (`WEEKEND_DAYS` in `lib/school-calendar.ts`).
+* **Holidays** are the other days off (National Day, the breaks, the Eids): a first and a last day, listed in the platform table
+  `khotwa_holidays`. The **system administrator** keeps them in **الإدارة ← الإجازات** (add, change, remove; at most 200 rows). The parent's
+  list carries the coming ones, so the apps can warn before a holiday is picked; the server checks again.
+* **Hours** are a setting of each school: `schoolHoursStart` and `schoolHoursEnd` in the school's own settings (default **08:00 – 12:30**),
+  edited by Student Affairs or the administrator inside the school with `POST /api/leave {op: 'hours', start, end}` (`HH:MM`, the end after the
+  start). A missing or unusable value falls back to the default instead of closing the form for good. They are separate from `schoolStartTime`,
+  the lateness cut-off used by the attendance screens.
+* The parent route answers `GET /api/parent/leave` with `now`, `earliest` (the first school day, today when it is one), and for each school
+  the parent is linked to its `start`, `end`, `open`, `why` (`weekend`, `holiday`, `before`, `after`), the holiday's name, and when it opens next.
+  The apps use the server's clock, not the phone's.
+* Order of refusals on a send: a date that is not a date, past, too far, or **not a school day**; then the reason; then the child; then the
+  **window** (`closed`).
+
+### The holiday list that comes with the system
+
+Migration `0047` loads the Ministry of Education's calendar for the 1448 AH school year (2026–2027) with `INSERT OR IGNORE`, so running it again
+changes nothing and an administrator's edits are kept: National Day **23–26 Sep 2026**; the autumn break **20–28 Nov 2026**; the mid-year break
+**8–16 Jan 2027** (classes resume Sunday 17 Jan); Founding Day **19–22 Feb 2027**; Eid al-Fitr **26 Feb – 13 Mar 2027**; Eid al-Adha **7–22 May 2027**;
+and the summer break **25 Jun – 21 Aug 2027** (the next year is expected to start on 22 Aug 2027; this end date is the least certain).
+
+Things to confirm and change in the screen if they differ: some published calendars list a **winter break of 20 Dec 2026 – 9 Jan 2027**
+instead of the mid-year break above (most sources, and the semester-1 exam dates, support 8–16 Jan, so that is what is loaded); the
+**regional** extra days off (for example in Qassim) and any day the Ministry adds during the year are **not** loaded; and the Makkah, Madinah,
+Jeddah and Taif regions started a week later than the rest. The administrator adds a holiday for them the same way.
 
 ## What Student Affairs can do
 
@@ -49,10 +82,14 @@ date and the school's note. It reaches the parent's inbox exactly like every oth
 
 * The request is for **a whole day**, not a time of day; the reason is free text. A time field can be added later without a migration
   change to the existing columns.
-* **30 days ahead**, **20 requests a day** and the **12 noon** same-day hour are fixed in `LEAVE_LIMITS` (`sameDayUntilHour`), the same for every school. The cutoff is for a parent's request only; Student Affairs answering a request is not limited by the hour. The hour is read from the server's clock in Riyadh (UTC+3, no daylight saving).
+* **30 days ahead** (calendar days) and **20 requests a day** are fixed in `LEAVE_LIMITS`, the same for every school. The school day and its hours
+  apply to a parent *sending* a request only; Student Affairs answering a request is not limited by them, and requests already sent stay as
+  they are if a holiday is added later. Time is read from the server's clock in Riyadh (UTC+3, no daylight saving).
+* The hours are one pair for the whole school (not per grade or per day); the weekend is always Friday and Saturday.
 * Approving a request **does not by itself mark attendance or log an exit**; it is the school's record that the parent asked and the
   school agreed. Marking the child's day stays with the existing attendance and exit screens.
-* The migration only **adds** a table; nothing existing is changed or removed.
+* The migrations only **add** tables (`khotwa_leave_requests`, `khotwa_holidays`); nothing existing is changed or removed.
+* Replaces the interim «12 noon» rule (a request for today taken until 12:00): the school day and its hours now decide.
 
 ## When the server says «طلب غير مسموح (reason)»
 

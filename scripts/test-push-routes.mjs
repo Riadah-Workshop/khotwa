@@ -1,5 +1,7 @@
 // Push notifications through the real gateway and routes, on a real database (app/api/parent/push, the hooks in app/api/inbox and app/api/leave).
 // The relay is replaced by a function that records what the website asks it to send; the rules and the Apple sender are in test-push.mjs.
+// The clock is moved to a Monday morning in Riyadh: a parent's leave request is taken only on a school day, inside school hours.
+import './support/fixed-clock.mjs';
 import assert from 'node:assert/strict';
 import {runner} from './support/checks.mjs';
 import {addDays} from '../lib/leave-requests.ts';

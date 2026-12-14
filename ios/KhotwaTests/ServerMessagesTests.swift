@@ -10,6 +10,14 @@ final class ServerMessagesTests: XCTestCase {
         XCTAssertEqual(APIError.refused("غير مصرح").message(lang), "This account is not allowed to do this.")
     }
 
+    func testTheSchoolDayAndSchoolHoursAnswersComeInEnglish() {
+        let lang = TestLanguage.make(.en, for: self)
+        let dayOff = APIError.rejected("لا يمكن طلب استئذان ليوم عطلة (الجمعة والسبت والإجازات الرسمية). اختر يوم دراسة", problem: "school_day")
+        XCTAssertEqual(dayOff.message(lang), "A leave request cannot be made for a day off (Friday, Saturday or an official holiday). Choose a school day.")
+        let closed = APIError.rejected("طلبات الاستئذان تُقبل أثناء الدوام المدرسي وفي أيام الدراسة فقط", problem: "closed")
+        XCTAssertEqual(closed.message(lang), "Leave requests are taken only during school hours and on school days.")
+    }
+
     func testTheReasonCodeAfterAnOriginRefusalIsKept() {
         let lang = TestLanguage.make(.en, for: self)
         let refused = APIError.refused("طلب غير مسموح (origin_not_allowed)")

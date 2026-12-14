@@ -53,6 +53,7 @@ POLICY['/api/admin/change-log'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/students'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/restore'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/fushati'] = ['admin', 'adminInSchool'];
+POLICY['/api/admin/holidays'] = ['admin', 'adminInSchool']; // the school holidays (the platform administrator only; checked in test-leave-requests.mjs)
 POLICY['/api/admin/diagnostics'] = ['admin', 'adminInSchool'];
 POLICY['/api/trip-cleanup'] = ['admin', 'adminInSchool'];
 POLICY['/api/account/profile'] = ['deputy', 'deputyDefault', 'manager', 'absenceOfficer']; // «حسابي»: the school's staff manage their own account (the manager too: it is his own account, not school records)

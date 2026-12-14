@@ -251,7 +251,7 @@ export const CHANGE_ROLE_LABEL: Record<string, [string, string]> = {
 /** What each route does, and the operations of the routes that take an `op`. A route or operation not listed here is shown by its name. */
 export const CHANGE_ROUTE_LABEL: Record<string, [string, string]> = {
   '/api/data': ['بيانات المدرسة', 'School data'], '/api/admin': ['إدارة النظام', 'System administration'], '/api/admin/students': ['تنظيف الطلاب', 'Student clean-up'],
-  '/api/admin/restore': ['استعادة نسخة', 'Backup restore'], '/api/admin/fushati': ['إدارة فسحتي', 'Cafeteria administration'], '/api/admin/diagnostics': ['التشخيص والإصدارات', 'Diagnostics and releases'],
+  '/api/admin/restore': ['استعادة نسخة', 'Backup restore'], '/api/admin/holidays': ['إجازات المدارس', 'School holidays'], '/api/admin/fushati': ['إدارة فسحتي', 'Cafeteria administration'], '/api/admin/diagnostics': ['التشخيص والإصدارات', 'Diagnostics and releases'],
   '/api/account/profile': ['حساب المستخدم', 'User account'], '/api/fushati': ['فسحتي (المقصف)', 'Fushati (cafeteria)'], '/api/fushati/presence': ['حضور فسحتي', 'Cafeteria presence'],
   '/api/fushati/inventory': ['مخزون المقصف', 'Cafeteria stock'], '/api/fushati/subscription': ['اشتراك المقصف', 'Cafeteria subscription'], '/api/fushati/receipts': ['إيصالات التحويل', 'Transfer receipts'], '/api/fushati/topup': ['الشحن الإلكتروني', 'Online top-up'],
   '/api/inbox': ['الإشعارات', 'Notifications'], '/api/parents': ['حسابات أولياء الأمور', 'Parent accounts'], '/api/parent/password': ['كلمة مرور ولي الأمر', 'Parent password'],
