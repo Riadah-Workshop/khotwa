@@ -10,6 +10,10 @@ enum ServerMessages {
         // The leave request (Istithan) rules.
         "اختر تاريخًا صحيحًا": "Choose a valid date.",
         "لا يمكن طلب استئذان لتاريخ مضى": "A leave request cannot be made for a date that has passed.",
+        "لا يمكن طلب استئذان ليوم عطلة (الجمعة والسبت والإجازات الرسمية). اختر يوم دراسة": "A leave request cannot be made for a day off (Friday, Saturday or an official holiday). Choose a school day.",
+        "اختر وقت خروج الابن (مثل 10:30)": "Choose the time your child leaves (for example 10:30).",
+        "وقت الاستئذان يجب أن يكون أثناء الدوام المدرسي": "The time of the leave must be during school hours.",
+        "وقت الاستئذان لليوم قد مضى. اختر وقتًا لاحقًا أو يومًا آخر": "That time has already passed today. Choose a later time or another day.",
         "يمكن طلب الاستئذان حتى 30 يومًا من اليوم": "Leave can be requested up to 30 days ahead.",
         "اكتب سبب الاستئذان (من 3 إلى 500 حرفًا)": "Write the reason for the leave (3 to 500 characters).",
         "اختر أحد أبنائك": "Choose one of your children.",
@@ -19,6 +23,8 @@ enum ServerMessages {
         "تم الرد على هذا الطلب مسبقًا": "This request has already been answered.",
         "الملاحظة أطول من 300 حرفًا": "The note is longer than 300 characters.",
         "اختر الموافقة أو الرفض": "Choose approve or decline.",
+        "اكتب وقت البداية ووقت النهاية بصيغة الساعة والدقيقة، مثل 08:00": "Write the start and end times as hours and minutes, like 08:00.",
+        "يجب أن يكون وقت نهاية الدوام بعد وقت بدايته": "The end of the school day must be after its start.",
         "تعذر حفظ طلب الاستئذان. حاول مرة أخرى.": "The leave request could not be saved. Try again.",
         "تعذر تحميل طلبات الاستئذان": "The leave requests could not be loaded.",
         // Answers every write can give.

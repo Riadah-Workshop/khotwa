@@ -26,6 +26,12 @@ enum DateText {
 
     static func today() -> String { day(Date()) }
 
+    /// A Riyadh day «2026-12-10» at a clock time «08:30» as a Date (the day's own minute, so a time picker for that day starts there).
+    static func date(day text: String, clock time: String) -> Date? {
+        guard text.count >= 10 else { return nil }
+        return formatter("yyyy-MM-dd HH:mm", Locale(identifier: "en_US_POSIX")).date(from: String(text.prefix(10)) + " " + time)
+    }
+
     /// A school day «2026-12-10» (the first ten characters of any ISO text) as a Date at noon, so time zones never move it.
     static func date(fromDay text: String) -> Date? {
         guard text.count >= 10 else { return nil }

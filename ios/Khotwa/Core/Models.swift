@@ -101,6 +101,8 @@ struct LeaveRequest: Codable, Equatable, Identifiable {
     let grade: String?
     let classroom: String?
     let date: String
+    /// The time the child leaves («10:30»); empty for a request made before the time existed.
+    let time: String?
     let reason: String
     let status: String
     let createdAt: String?
@@ -108,9 +110,29 @@ struct LeaveRequest: Codable, Equatable, Identifiable {
     let note: String?
 }
 
+/// One school's hours for a leave: the time a child leaves must be from `start` up to, not including, `end` (8:00 to 12:30 unless the school
+/// set others), and `earliest` is the first day a leave can still be asked for there (today when it is a school day with a minute left).
+struct LeaveSchoolHours: Codable, Equatable {
+    let start: String
+    let end: String
+    let earliest: String?
+}
+
+/// A day off other than Friday and Saturday (National Day, Eid, a school break), first and last day.
+struct LeaveHoliday: Codable, Equatable {
+    let name: String
+    let nameEn: String?
+    let start: String
+    let end: String
+}
+
 struct LeaveList: Codable, Equatable {
     let today: String?
     let daysAhead: Int?
+    /// By school id. An older server does not say.
+    let schools: [String: LeaveSchoolHours]?
+    /// The coming holidays (the date field cannot grey them out, so the form warns when one is picked).
+    let holidays: [LeaveHoliday]?
     let requests: [LeaveRequest]
 }
 
@@ -119,6 +141,7 @@ struct LeaveCreate: Encodable {
     let schoolId: String
     let studentId: String
     let date: String
+    let time: String
     let reason: String
 }
 
@@ -316,6 +339,7 @@ struct StaffLeave: Codable, Equatable, Identifiable {
     let classroom: String
     let phone: String?
     let date: String
+    let time: String?
     let reason: String
     let status: String
     let createdAt: String?

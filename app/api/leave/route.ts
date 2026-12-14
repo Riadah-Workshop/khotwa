@@ -3,6 +3,7 @@
 //   GET   ?count=1                       how many requests wait for an answer (the number on the menu)
 //   GET   ?status=pending|approved|declined|cancelled|all   the school's requests, waiting ones first
 //   POST  {op: 'decide', id, decision: 'approved'|'declined', note?}   answer a request; the parent is told
+//         {op: 'hours', start, end}                                  the school's hours for parents' requests («08:00», «12:30»)
 //
 // The Student Affairs Agent and the system administrator (inside a school) only. The school is the signed session's, never the request's, and a
 // request of another school is simply "not found".
@@ -13,6 +14,7 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {parentKey} from '../../../lib/notifications';
 import {LEAVE_LIMITS, LEAVE_PROBLEMS, cleanLeaveText, decisionNotice, isLeaveDecision, isLeaveStatus, staffLeaveView} from '../../../lib/leave-requests';
 import type {LeaveRow} from '../../../lib/leave-requests';
+import {HOURS_KEYS, hoursFromSettings, hoursProblem} from '../../../lib/school-calendar';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 import {leavePush, sendPush} from '../../../lib/push';
 
@@ -43,11 +45,14 @@ export async function GET(request: Request) {
     if (wanted !== 'all' && !isLeaveStatus(wanted)) return json({error: 'حالة غير صحيحة'}, 400);
     const rows = (await env.DB!.prepare(
       `SELECT * FROM khotwa_leave_requests WHERE school_id = ?1 AND (?2 = 'all' OR status = ?2)
-        ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, CASE WHEN status = 'pending' THEN leave_date END ASC, created_at DESC LIMIT ?3`,
+        ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, CASE WHEN status = 'pending' THEN leave_date END ASC, CASE WHEN status = 'pending' THEN leave_time END ASC, created_at DESC LIMIT ?3`,
     ).bind(access.schoolId, wanted, LEAVE_LIMITS.list).all<LeaveRow>()).results;
     // A child who is no longer an active student of the school drops out of the list.
     const active = await activeIds([...new Set(rows.map((row) => row.student_id))]);
+    // The hours a parent may send a request in (this school's own setting, else 8:00 to 12:30).
+    const hours = hoursFromSettings((await getTenantDb().prepare('SELECT id, value FROM settings WHERE id IN (?, ?)').bind(HOURS_KEYS.start, HOURS_KEYS.end).all<{id: string; value: string}>()).results);
     return json({
+      hours,
       counts: {pending: counts.pending ?? 0, approved: counts.approved ?? 0, declined: counts.declined ?? 0, cancelled: counts.cancelled ?? 0},
       requests: rows.filter((row) => active.has(row.student_id)).map(staffLeaveView),
     });
@@ -68,7 +73,15 @@ export async function POST(request: Request) {
     if (raw.length > 4000) return json({error: 'الطلب كبير'}, 413);
     let body: Record<string, unknown>;
     try { body = JSON.parse(raw); } catch { return json({error: 'طلب غير صحيح'}, 400); }
-    if (!body || typeof body !== 'object' || Array.isArray(body) || body.op !== 'decide') return json({error: 'طلب غير صحيح'}, 400);
+    if (!body || typeof body !== 'object' || Array.isArray(body) || (body.op !== 'decide' && body.op !== 'hours')) return json({error: 'طلب غير صحيح'}, 400);
+    if (body.op === 'hours') {
+      const problem = hoursProblem(body.start, body.end);
+      if (problem) return refuse(problem === 'order' ? 'hours_order' : 'hours_format');
+      const db = getTenantDb();
+      const save = (id: string, value: string) => db.prepare('INSERT INTO settings(id, value) VALUES(?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value').bind(id, value);
+      await db.batch([save(HOURS_KEYS.start, body.start as string), save(HOURS_KEYS.end, body.end as string)]);
+      return json({ok: true, hours: {start: body.start, end: body.end}});
+    }
     if (typeof body.id !== 'string' || !body.id || body.id.length > 80) return refuse('not_found', 404);
     if (!isLeaveDecision(body.decision)) return refuse('decision');
     const note = cleanLeaveText(body.note, LEAVE_LIMITS.note.max + 1);
@@ -87,7 +100,7 @@ export async function POST(request: Request) {
     let notified = true;
     try {
       const school = await env.DB!.prepare('SELECT name FROM khotwa_schools WHERE id = ?').bind(access.schoolId).first<{name: string}>();
-      const notice = decisionNotice({decision: body.decision, studentName: row.student_name, date: row.leave_date, note});
+      const notice = decisionNotice({decision: body.decision, studentName: row.student_name, date: row.leave_date, time: row.leave_time, note});
       const notificationId = crypto.randomUUID();
       await env.DB!.batch([
         env.DB!.prepare(

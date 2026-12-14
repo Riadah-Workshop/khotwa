@@ -311,7 +311,7 @@ struct LeaveSection: View {
     private func row(_ request: LeaveRequest) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(DateText.long(request.date, lang.language), systemImage: "calendar").font(.subheadline.weight(.semibold))
+                Label(DateText.long(request.date, lang.language) + (request.time.map { $0.isEmpty ? "" : " · " + $0 } ?? ""), systemImage: "calendar").font(.subheadline.weight(.semibold))
                 Spacer()
                 Pill(text: LeaveStyle.label(request.status, lang), tone: LeaveStyle.tone(request.status), icon: LeaveStyle.icon(request.status))
             }

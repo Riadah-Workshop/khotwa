@@ -51,20 +51,36 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(child.cases[0].arrivalTime, "07:20")
     }
 
+    func testLeaveListFromAnOlderServerStillDecodes() throws {
+        let list = try decode(LeaveList.self, #"{"today":"2026-12-10","daysAhead":30,"requests":[]}"#)
+        XCTAssertNil(list.schools)
+        XCTAssertNil(list.holidays)
+        XCTAssertEqual(list.today, "2026-12-10")
+    }
+
     func testLeaveList() throws {
         let list = try decode(LeaveList.self, Fixtures.leaves)
         XCTAssertEqual(list.daysAhead, 30)
+        // The school's hours for a leave and the first day one can still be asked for: it is evening, so today is out and Sunday is next.
+        let hours = try XCTUnwrap(list.schools?["a3f9c19bb2ef"])
+        XCTAssertEqual(hours.start, "08:00")
+        XCTAssertEqual(hours.end, "12:30")
+        XCTAssertEqual(hours.earliest, "2026-12-13")
+        XCTAssertEqual(list.requests[0].time, "10:30")
+        XCTAssertNil(list.requests[1].time, "a request made before the time existed has none")
+        XCTAssertEqual(list.holidays?.first?.nameEn, "Mid-year break")
         XCTAssertEqual(list.requests.map { $0.status }, ["pending", "approved"])
         XCTAssertEqual(list.requests[1].note, "تمت الموافقة")
     }
 
     func testLeaveBodiesMatchWhatTheServerReads() throws {
-        let create = try JSONEncoder().encode(LeaveCreate(schoolId: "sch", studentId: "s1", date: "2026-12-14", reason: "موعد"))
+        let create = try JSONEncoder().encode(LeaveCreate(schoolId: "sch", studentId: "s1", date: "2026-12-14", time: "10:30", reason: "موعد"))
         let object = try JSONSerialization.jsonObject(with: create) as? [String: Any]
         XCTAssertEqual(object?["op"] as? String, "create")
         XCTAssertEqual(object?["schoolId"] as? String, "sch")
         XCTAssertEqual(object?["studentId"] as? String, "s1")
         XCTAssertEqual(object?["date"] as? String, "2026-12-14")
+        XCTAssertEqual(object?["time"] as? String, "10:30")
         XCTAssertEqual(object?["reason"] as? String, "موعد")
 
         let cancel = try JSONEncoder().encode(LeaveCancel(id: "r1"))

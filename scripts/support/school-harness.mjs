@@ -198,6 +198,19 @@ export async function createHarness({officers = false} = {}) {
   for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.admin[school.key] = (await gateway.adminSwitchCookie(SESSION_SECRET, ADMIN_EMAIL, school.id)).split(';')[0];
   for (const [who, phone] of Object.entries(phones)) sessions.parent[who] = await login('/parent-login', {phone, password: PASSWORD});
 
+  /**
+   * Signs the school accounts in again at the clock's present moment, replacing the cookies in `sessions`. A session lives 12 hours, so a test
+   * that moves the clock days ahead (scripts/support/fixed-clock.mjs) calls this after each move. The cafeteria accounts are left as they are.
+   */
+  async function renewSessions() {
+    for (const school of SCHOOLS) sessions.deputy[school.key] = await login('/login', {email: `deputy-${school.key}@example.com`, password: PASSWORD});
+    for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.manager[school.key] = await login('/manager-login', {email: `manager-${school.key}@example.com`, password: PASSWORD});
+    if (officers) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.officer[school.key] = await login('/login', {email: `officer-${school.key}@example.com`, password: PASSWORD});
+    sessions.admin.default = await login('/admin-login', {email: ADMIN_EMAIL, password: PASSWORD});
+    for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.admin[school.key] = (await gateway.adminSwitchCookie(SESSION_SECRET, ADMIN_EMAIL, school.id)).split(';')[0];
+    for (const [who, phone] of Object.entries(phones)) sessions.parent[who] = await login('/parent-login', {phone, password: PASSWORD});
+  }
+
   // Cafeteria (Fushati) accounts: an administrator and an agent identified by mobile number.
   const addFushati = (id, email, role, identifier) => DB.prepare('INSERT INTO fushati_users(id,email,full_name,role,password_hash,active,must_change_password,session_version,created_at,login_identifier,activated_at) VALUES(?,?,?,?,?,1,0,1,?,?,?)').bind(id, email, `Account ${id}`, role, passwordHash, now, identifier, now).run();
   // UUID ids: the cafeteria route only accepts those when a request names a user.
@@ -241,7 +254,7 @@ export async function createHarness({officers = false} = {}) {
   }
 
   return {
-    DB, env, tenancy, schools: SCHOOLS, schoolByKey, sessions, seeded, sharedChildren, phones, serve, gate, tables, fushatiIds, addFushati, login, gateway, form,
+    DB, env, tenancy, schools: SCHOOLS, schoolByKey, sessions, seeded, sharedChildren, phones, serve, gate, tables, fushatiIds, addFushati, login, renewSessions, gateway, form,
     async close() { await mf.dispose(); },
   };
 }
