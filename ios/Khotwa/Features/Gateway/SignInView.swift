@@ -157,6 +157,13 @@ struct SignInView: View {
             }
             .padding(.top, 6)
 
+            HStack(spacing: 16) {
+                Link(lang.t("سياسة الخصوصية", "Privacy policy"), destination: AppConfig.privacyURL(english: !lang.language.isArabic))
+                Link(lang.t("شروط الاستخدام", "Terms of use"), destination: AppConfig.termsURL(english: !lang.language.isArabic))
+            }
+            .font(.caption.weight(.semibold))
+            .frame(maxWidth: .infinity)
+
             Text("v" + AppConfig.version).font(.caption2).foregroundColor(.secondary).frame(maxWidth: .infinity)
         }
         .padding(22)

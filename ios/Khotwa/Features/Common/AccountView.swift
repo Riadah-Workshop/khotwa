@@ -67,6 +67,12 @@ struct AccountView: View {
                 Link(destination: AppConfig.baseURL) {
                     Label(lang.t("فتح موقع خطوة", "Open the Khotwa website"), systemImage: "safari")
                 }
+                Link(destination: AppConfig.privacyURL(english: !lang.language.isArabic)) {
+                    Label(lang.t("سياسة الخصوصية", "Privacy policy"), systemImage: "hand.raised")
+                }
+                Link(destination: AppConfig.termsURL(english: !lang.language.isArabic)) {
+                    Label(lang.t("شروط الاستخدام", "Terms of use"), systemImage: "doc.text")
+                }
             }
 
             // The account's own data and its deletion (App Store guideline 5.1.1(v)): the website's pages, opened in Safari, where the

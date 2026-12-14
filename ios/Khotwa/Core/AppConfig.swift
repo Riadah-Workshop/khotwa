@@ -11,6 +11,14 @@ enum AppConfig {
     static var origin: String { "https://" + host }
     static var baseURL: URL { URL(string: origin)! }
 
+    /// The website's public privacy policy and terms of use (they open without signing in), in the app's language.
+    static func privacyURL(english: Bool) -> URL { legalPage("privacy", english: english) }
+    static func termsURL(english: Bool) -> URL { legalPage("terms", english: english) }
+
+    private static func legalPage(_ name: String, english: Bool) -> URL {
+        URL(string: origin + "/" + name + (english ? "?lang=en" : "")) ?? baseURL
+    }
+
     /// «1.0.0»: the server reads it from the X-Khotwa-App header and the user agent (digits and dots only).
     static var version: String {
         let value = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String

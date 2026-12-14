@@ -1,6 +1,6 @@
 import {jsPDF} from 'jspdf';
 import type {FileCardStudent} from './student-file-cards';
-type Assets={font:string;schoolLogo?:string;ministryLogo?:string};
+type Assets={font:string;schoolLogo?:string};
 export function createFileCardsPdf(pages:FileCardStudent[][],school:string,assets:Assets){
  if(!pages.length)throw new Error('حدّد الطلاب أولًا');
  const doc=new jsPDF({unit:'mm',format:'a4'});
@@ -23,6 +23,6 @@ async function base64(url:string,signal:AbortSignal){
  const bytes=new Uint8Array(await r.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(binary);
 }
 export async function fileCardsPdfBlob(pages:FileCardStudent[][],school:string,signal:AbortSignal){
- const [font,schoolLogo,ministryLogo]=await Promise.all([base64('/fonts/arabic.ttf',signal),base64('/haramain-logo.png',signal).catch(()=>undefined),base64('/moe-logo.png',signal).catch(()=>undefined)]);
- return createFileCardsPdf(pages,school,{font,schoolLogo:schoolLogo?'data:image/png;base64,'+schoolLogo:undefined,ministryLogo:ministryLogo?'data:image/png;base64,'+ministryLogo:undefined}).output('blob');
+ const [font,schoolLogo]=await Promise.all([base64('/fonts/arabic.ttf',signal),base64('/haramain-logo.png',signal).catch(()=>undefined)]);
+ return createFileCardsPdf(pages,school,{font,schoolLogo:schoolLogo?'data:image/png;base64,'+schoolLogo:undefined}).output('blob');
 }

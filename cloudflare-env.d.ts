@@ -7,6 +7,8 @@ declare namespace Cloudflare {
     KHOTWA_SESSION_SECRET?: string;
     KHOTWA_PUBLIC_ORIGINS?: string;
     KHOTWA_APP_URL?: string;
+    /** Comma-separated sign-in addresses whose display name shows as the school registrar (lib/registrar-name.ts). Unset = none. */
+    KHOTWA_REGISTRAR_ALIAS_EMAILS?: string;
     /** Moyasar secret key (sk_test_… / sk_live_…) for online wallet top-ups. Absent = the online option is off (docs/ONLINE-TOPUP.md). */
     MOYASAR_SECRET_KEY?: string;
     RESEND_API_KEY?: string;

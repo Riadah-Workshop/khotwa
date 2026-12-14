@@ -17,9 +17,7 @@
  .app-shell .workspace .topbar .school-identity b{font-size:calc(15px * var(--workspace-font-scale,1));line-height:1.5;color:var(--shell-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .app-shell .workspace .topbar .school-identity small{display:none}
  .app-shell .workspace .topbar .school-emblem{width:42px;height:42px;flex:none}
- .app-shell .workspace .topbar .ministry-emblem{width:82px;max-height:40px;object-fit:contain;flex:none}
  .app-shell .workspace .topbar .school-identity .national-marks{flex:0 0 auto;padding:0;border:0;gap:12px;margin-inline-start:4px}
- .app-shell .workspace .topbar .school-identity .national-marks .kingdom-emblem{width:24px;height:27px}
  .app-shell .workspace .topbar .school-identity .national-marks .vision-emblem{width:54px;height:36px}
  .app-shell .workspace .topbar>.school-clock{grid-area:clock}
  .app-shell .workspace .topbar>.top-actions{grid-area:tools}
@@ -122,7 +120,7 @@
   .app-shell .school-clock .school-clock-gregorian{display:none}
  }
  @media(max-width:1300px){
-  .app-shell .workspace .topbar .ministry-emblem,.app-shell .workspace .topbar .school-identity .national-marks{display:none}
+  .app-shell .workspace .topbar .school-identity .national-marks{display:none}
  }
  @media(max-width:1150px){
   .app-shell .sidebar{width:208px}
@@ -139,7 +137,7 @@
   .app-shell .workspace{margin:0}
   .app-shell .workspace .topbar{position:static;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id tools" "clock clock";min-height:0;padding:10px 14px 8px;gap:6px 10px}
   .app-shell .workspace .topbar .school-emblem{width:36px;height:36px}
-  .app-shell .workspace .topbar .ministry-emblem,.app-shell .workspace .topbar .school-identity .national-marks{display:none}
+  .app-shell .workspace .topbar .school-identity .national-marks{display:none}
   .app-shell .workspace .topbar .school-identity b{font-size:calc(14px * var(--workspace-font-scale,1))}
   .app-shell .top-actions>*{display:none}
   .app-shell .top-actions>.um-trigger{display:inline-flex}

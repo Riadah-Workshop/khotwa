@@ -38,9 +38,10 @@ try {
   assert.match(main, /action="\/login"/);
   assert.equal((main.match(/<form\b/g) || []).length, 1, 'one form');
   assert.equal((main.match(/<input\b(?![^>]*type="hidden")/g) || []).length, 2, 'two boxes a person fills: the username or mobile, and the password');
-  // Two links only: the language switch and «forgot your password». Neither names a role or leads to another sign-in page.
+  // The language switch, «forgot your password» and the two public pages (privacy policy, terms of use). None names a role or leads to
+  // another sign-in page.
   const hrefs = [...main.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
-  assert.deepEqual(hrefs.sort(), ['/forgot-password', '/login?lang=en'], 'no link to any other sign-in page; only the language switch and the forgot-password page');
+  assert.deepEqual(hrefs.sort(), ['/forgot-password', '/login?lang=en', '/privacy', '/terms'], 'no link to any other sign-in page; only the language switch, the forgot-password page and the privacy policy and terms');
   assert.doesNotMatch(main.replace(/<style>[\s\S]*?<\/style>/, ''), ROLE_WORDS, 'no role is named');
   for (const old of ['/admin-login', '/manager-login', '/parent-login', '/fushati-admin-login', '/fushati-agent-login', '/signin-with-chatgpt']) {
     assert.equal(await pageOf(old), main, `${old} shows the very same page`);

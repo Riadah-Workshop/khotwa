@@ -88,19 +88,16 @@
 .school-identity.with-national{flex-wrap:wrap}
 .school-identity .national-marks{display:flex;flex:0 0 100%;justify-content:center;align-items:center;gap:22px;padding-top:7px;border-top:1px solid #dce8df}
 .school-identity .national-marks img{display:block;object-fit:contain;max-width:100%;border:0;border-radius:0;box-shadow:none;background:transparent;flex:0 0 auto}
-.school-identity .national-marks .kingdom-emblem{width:36px;height:40px}
 .school-identity .national-marks .vision-emblem{width:78px;height:52px}
 @media screen{
  .topbar:has(.school-identity.with-national){height:auto;min-height:120px;padding-block:12px}
  .school-identity.compact.with-national{row-gap:8px}
  .school-identity.compact .national-marks{gap:18px;padding-top:6px}
- .school-identity.compact .national-marks .kingdom-emblem{width:30px;height:33px}
  .school-identity.compact .national-marks .vision-emblem{width:65px;height:43px}
  @media(max-width:650px){.topbar:has(.school-identity.with-national){gap:8px}.topbar .school-identity.with-national{flex:1;min-width:0}.school-identity.compact .national-marks{gap:16px}.school-identity.compact .national-marks .vision-emblem{width:60px;height:40px}}
 }
 @media print{
  .school-identity.with-national{flex-wrap:wrap;row-gap:1mm}
  .school-identity .national-marks{padding-top:1mm;gap:6mm;break-inside:avoid}
- .school-identity .national-marks .kingdom-emblem{width:5mm;height:5.5mm}
  .school-identity .national-marks .vision-emblem{width:10mm;height:6.7mm}
 }
