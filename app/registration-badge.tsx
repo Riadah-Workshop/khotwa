@@ -1,6 +1,6 @@
 "use client";
 import {useRef} from 'react';
-import {BadgeCheck,ArrowUpLeft,FileText,Download,X} from 'lucide-react';
+import {BadgeCheck,ArrowUpLeft,X} from 'lucide-react';
 import {useLocale} from './locale';
 import {PROGRAM_OWNER} from '../lib/brand';
 import {REGISTRATION} from '../lib/registration';
@@ -36,8 +36,6 @@ export default function RegistrationBadge(){
       <div><dt>{text('تاريخ التسجيل الميلادي','Gregorian registration date')}</dt><dd><bdi>{REGISTRATION.date}</bdi></dd></div>
       <div className="ip-facts-wide"><dt>{text('نوع المصنّف','Work category')}</dt><dd>{text(REGISTRATION.type,'Computer software and applications')}</dd></div>
      </dl>
-     <details className="ip-certificate"><summary><FileText size={19}/>{text('عرض الشهادة','View certificate')}</summary><a href="/khotwa-registration.pdf" target="_blank" rel="noopener noreferrer" aria-label={text('فتح الشهادة الأصلية','Open original certificate')}><img src="/khotwa-registration.png" width={1001} height={1500} loading="lazy" alt={text('صورة شهادة تسجيل مصنف خطوة الأصلية','Original Khotwa work-registration certificate')}/></a></details>
-     <a className="ip-download" href="/khotwa-registration.pdf" target="_blank" rel="noopener noreferrer" download="Khotwa-registration.pdf"><Download size={18}/>{text('تنزيل الشهادة الأصلية PDF','Download original certificate PDF')}</a>
      <p className="ip-rights">{text('تطوير فريق نظام خطوة لإدارة المدارس','Developed by the Khotwa School Management System Team')}</p>
     </div>
    </div>
