@@ -67,7 +67,7 @@ private fun hasCameraPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 /**
- * The camera, reading one QR code (or, with `products`, a product barcode: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39) and handing its
+ * The camera, reading one QR code (with `studentCard`, the card's Code 128; with `products`, a product barcode: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39) and handing its
  * text over once (CodeScannerView.swift). CameraX shows the picture; ML Kit's on-phone model reads the codes. The camera permission is asked
  * the first time; a refusal is reported as [ScannerProblem.DENIED], a phone without a usable camera as [ScannerProblem.UNAVAILABLE].
  */
@@ -77,6 +77,7 @@ fun CodeScannerView(
     onProblem: (ScannerProblem) -> Unit,
     modifier: Modifier = Modifier,
     products: Boolean = false,
+    studentCard: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -107,10 +108,13 @@ fun CodeScannerView(
     }
 
     if (granted) {
-        DisposableEffect(lifecycleOwner, products) {
+        DisposableEffect(lifecycleOwner, products, studentCard) {
             val mainExecutor = ContextCompat.getMainExecutor(context)
             val analysisExecutor = Executors.newSingleThreadExecutor()
-            val formats = if (products) {
+            val formats = if (studentCard) {
+                // The student's card carries a Code 128 barcode (ScanScreen.swift scans `.code128` only).
+                BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_CODE_128).build()
+            } else if (products) {
                 BarcodeScannerOptions.Builder().setBarcodeFormats(
                     Barcode.FORMAT_EAN_13,
                     Barcode.FORMAT_EAN_8,

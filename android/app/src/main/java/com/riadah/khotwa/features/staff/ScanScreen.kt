@@ -196,7 +196,7 @@ private fun StudentCardScanner(title: String, onCode: (String) -> Unit) {
                 },
                 onProblem = { problem = it },
                 modifier = Modifier.fillMaxSize(),
-                products = false,
+                studentCard = true,
             )
             Box(
                 Modifier
