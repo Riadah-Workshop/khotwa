@@ -2,40 +2,49 @@ import {env} from 'cloudflare:workers';
 import {z} from 'zod';
 import {getChatGPTUser,getKhotwaAccess} from '../../../chatgpt-auth';
 import {verifyPassword,hashPassword} from '../../../../lib/account-security';
-import {requestAgentEmailChange} from '../../../../lib/account-profile';
+import {maskEmail,requestAgentEmailChange} from '../../../../lib/account-profile';
+import {tableName} from '../../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../../lib/request-origin';
 import {checkPassword,firstPasswordProblem} from '../../../../lib/password-policy';
 import {passwordChangedMail,sendAccountMail,spendAllowance} from '../../../../lib/password-reset';
 import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic='force-dynamic';
-async function agent(){const access=await getKhotwaAccess(),user=await getChatGPTUser();return access?.role==='deputy'&&user?user:null;}
-/** «a•••@school.sa»: enough to recognise the address, not enough to copy it. */
-const maskEmail=(email:string)=>{const [name,domain]=email.split('@');return name&&domain?name.slice(0,1)+'•••@'+domain:'•••';};
+/**
+ * «حسابي» for the school's staff: the Student Affairs agent, the school manager and the absence officer. Each one edits only the
+ * account it is signed in to (its own name, password and e-mail, and its own sessions), never school records, so the read-only
+ * manager may use it too. The gateway lets only these three roles reach /api/account/ (lib/standalone-auth.ts).
+ */
+const STAFF={deputy:'وكيل شؤون الطلاب',manager:'مدير المدرسة',absence_officer:'مسؤول الغياب'} as const;
+type Staff=keyof typeof STAFF;
+async function agent(){const access=await getKhotwaAccess(),user=await getChatGPTUser();return access&&Object.hasOwn(STAFF,access.role)&&user?{...user,role:access.role as Staff}:null;}
+/** A name as people write it: letters, spaces and the usual marks, no control characters, 3 to 150 characters. */
+const NAME=z.string().trim().min(3).max(150).refine((v)=>!/[\u0000-\u001f\u007f<>]/.test(v));
 // The change forms ask for the current password, so they are counted: ten tries in a quarter of an hour per account.
 const ATTEMPTS=10,ATTEMPT_WINDOW_MS=15*60_000;
 export async function GET(){
- const user=await agent();if(!user)return json({error:'وكيل شؤون الطلاب فقط'},403);
+ const user=await agent();if(!user)return json({error:'حسابات منسوبي المدرسة فقط'},403);
  const db=env.DB!;
  const row=await db.prepare('SELECT a.email,a.full_name,a.first_login_at,a.password_set_at,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=? AND a.active=1 AND a.activated_at IS NOT NULL').bind(user.userId).first<{email:string;full_name:string;first_login_at:string|null;password_set_at:string|null;school_name:string}>();
  if(!row)return json({error:'الحساب غير متاح'},403);
  // The last sign-ins (time and website/app only: the stamps hold no address and no position), so the person can spot one that is not theirs.
  let recent:{at:string;channel:string}[]=[];
- try{recent=(await db.prepare("SELECT signed_in_at AS at,channel FROM khotwa_login_stamps WHERE role='deputy' AND account_key=? ORDER BY signed_in_at DESC LIMIT 6").bind(user.userId).all<{at:string;channel:string}>()).results;}catch{recent=[];}
+ try{recent=(await db.prepare("SELECT signed_in_at AS at,channel FROM khotwa_login_stamps WHERE role=? AND account_key=? ORDER BY signed_in_at DESC LIMIT 6").bind(user.role,user.userId).all<{at:string;channel:string}>()).results;}catch{recent=[];}
  let pendingEmail='';
  try{const p=await db.prepare('SELECT new_email FROM khotwa_account_email_changes WHERE account_id=? AND expires_at>?').bind(user.userId,Date.now()).first<{new_email:string}>();pendingEmail=p?maskEmail(p.new_email):'';}catch{pendingEmail='';}
- return json({email:row.email,fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:'وكيل شؤون الطلاب',passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
+ return json({email:row.email,fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:STAFF[user.role],role:user.role,passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
 }
 export async function POST(req:Request){
- const user=await agent();if(!user)return json({error:'وكيل شؤون الطلاب فقط'},403);
+ const user=await agent();if(!user)return json({error:'حسابات منسوبي المدرسة فقط'},403);
  if(!trustedBrowserOrigin(req,env.KHOTWA_PUBLIC_ORIGINS,true)||!req.headers.get('content-type')?.includes('application/json'))return json({error:'طلب غير مسموح'},403);
  try{
   const raw=await req.text();if(raw.length>3000)return json({error:'الطلب كبير'},413);
   const body=z.discriminatedUnion('op',[
    z.object({op:z.literal('password'),currentPassword:z.string().max(1024),newPassword:z.string().max(1024),confirmPassword:z.string().max(1024).optional()}),
    z.object({op:z.literal('email'),currentPassword:z.string().max(1024),newEmail:z.string().trim().toLowerCase().email().max(200)}),
-   z.object({op:z.literal('signout-all')})
+   z.object({op:z.literal('signout-all')}),
+   z.object({op:z.literal('name'),fullName:NAME})
   ]).parse(JSON.parse(raw));
-  const db=env.DB!,row=await db.prepare('SELECT a.id,a.email,a.full_name,a.password_hash,a.first_login_at,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=? AND a.active=1 AND a.activated_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM khotwa_manager_accounts WHERE account_id=?)').bind(user.userId,user.userId).first<{id:string;email:string;full_name:string;password_hash:string;first_login_at:string|null;school_name:string}>();
+  const db=env.DB!,row=await db.prepare('SELECT a.id,a.email,a.full_name,a.password_hash,a.first_login_at,a.school_id,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=? AND a.active=1 AND a.activated_at IS NOT NULL').bind(user.userId).first<{id:string;email:string;full_name:string;password_hash:string;first_login_at:string|null;school_id:string;school_name:string}>();
   if(!row)return json({error:'الحساب غير متاح'},403);
   // Ending every session needs no password: it can only make the account safer. This session ends too, so the person signs in again.
   if(body.op==='signout-all'){
@@ -43,6 +52,19 @@ export async function POST(req:Request){
    return json({ok:true,relogin:true});
   }
   if(!row.first_login_at)return json({error:'يمكن تعديل الحساب بعد أول تسجيل دخول فقط'},403);
+  // The name needs no password (like Google and Microsoft accounts): it is shown to the school, and the system administrator can still
+  // correct it. The agent's and the manager's names are also the school's signature names (Student Affairs, principal) on printed papers,
+  // so those follow the account, as they do when the administrator edits it; an absence officer's name is not a signature name.
+  if(body.op==='name'){
+   if(body.fullName===row.full_name)return json({ok:true});
+   await db.prepare('UPDATE khotwa_accounts SET full_name=? WHERE id=?').bind(body.fullName,user.userId).run();
+   if(user.role!=='absence_officer'){
+    const key=user.role==='manager'?'principal':'deputy';
+    try{await db.prepare(`UPDATE "${tableName(row.school_id,'settings')}" SET value=? WHERE id=? AND value=?`).bind(body.fullName,key,row.full_name).run();}
+    catch(error){console.error('khotwa_signature_name_not_updated',{name:error instanceof Error?error.name:'unknown'});}
+   }
+   return json({ok:true,fullName:body.fullName});
+  }
   if(!await spendAllowance(db,'acct:'+user.userId,ATTEMPTS,Date.now(),ATTEMPT_WINDOW_MS))return json({error:'محاولات كثيرة. انتظر ربع ساعة ثم حاول مرة أخرى.'},429);
   if(!await verifyPassword(body.currentPassword,row.password_hash))return json({error:'كلمة المرور الحالية غير صحيحة'},403);
   if(body.op==='password'){

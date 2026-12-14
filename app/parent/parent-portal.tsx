@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, Download, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
@@ -106,6 +106,8 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
           {label: language === 'en' ? 'العربية' : 'English', icon: <Languages size={18}/>, onSelect: toggleLanguage},
           {label: t('تحديث', 'Refresh'), icon: <RefreshCw size={18}/>, disabled: loading, onSelect: () => { void load(); }},
           {label: t('كلمة المرور', 'Password'), icon: <LockKeyhole size={18}/>, onSelect: () => setPasswordPanel(x => !x)},
+          // The account's own data as a JSON file (lib/account-data.ts).
+          {label: t('تنزيل بياناتي', 'Download my data'), icon: <Download size={18}/>, href: '/account/data'},
           {label: tourHelpLabel(language), icon: <CircleHelp size={18}/>, onSelect: tour.start, separatorBefore: true},
           {label: t('سياسة الخصوصية', 'Privacy policy'), icon: <ShieldCheck size={18}/>, href: language === 'en' ? '/privacy?lang=en' : '/privacy'},
           {label: t('شروط الاستخدام', 'Terms of use'), icon: <ClipboardList size={18}/>, href: language === 'en' ? '/terms?lang=en' : '/terms'},

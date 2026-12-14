@@ -38,6 +38,7 @@ const TABLE_NAME_FOR_SCHOOL = {
   'app/api/fushati/route.ts': "school id comes from the cafeteria row the signed-in user is assigned to, or from the parent's own links",
   'lib/fushati/core.ts': 'school id comes from a cafeteria row or from the parent\'s own verified links',
   'lib/parent-identities.ts': "schools come from the parent's own memberships",
+  'app/api/account/profile/route.ts': "the school id is read from the signed-in account's own row (khotwa_accounts.school_id), never from the request; it only renames that account's own signature name (Student Affairs or principal) when the person changes their name",
 };
 // Routes whose request body or URL may carry a school id.
 const SCHOOL_ID_FROM_REQUEST = {

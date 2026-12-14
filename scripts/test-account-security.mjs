@@ -267,7 +267,7 @@ try {
   ok(Array.isArray(me.body.recentSignIns) && me.body.recentSignIns.length >= 1 && me.body.recentSignIns[0].channel === 'web', 'the latest sign-ins are listed (time and website/app only)');
   ok(!JSON.stringify(me.body).includes('password_hash') && !JSON.stringify(me.body).includes('pbkdf2'), 'no hash leaves the server');
   eq(me.body.pendingEmail, '', 'no pending e-mail change');
-  eq((await serve(harness.sessions.manager.b, 'GET')).status, 403, 'the school manager does not use this page');
+  eq((await serve(harness.sessions.manager.b, 'GET')).status, 200, 'the school manager reads their own account too («حسابي» serves every school staff role)');
   eq((await serve(harness.sessions.parent.b, 'GET')).status, 403, 'a parent does not use this page');
   eq((await serve('', 'GET')).status, 401, 'nobody signed out reaches it');
 
@@ -296,7 +296,7 @@ try {
   const ended = await jsonOf(await serve(fresh, 'POST', {op: 'signout-all'}));
   ok(ended.status === 200 && ended.body.relogin === true, 'ending every session needs no password');
   eq((await harness.gate(fresh, '/api/data')).allowed, false, 'and ends the session that asked');
-  eq((await jsonOf(await serve(harness.sessions.manager.b, 'POST', {op: 'signout-all'}))).status, 403, 'a manager cannot use it');
+  eq((await jsonOf(await serve(harness.sessions.parent.b, 'POST', {op: 'signout-all'}))).status, 403, 'a parent cannot use it');
 
   // wrong-password guessing on the change forms is limited
   let last = 0;

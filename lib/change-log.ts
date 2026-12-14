@@ -277,6 +277,7 @@ export const CHANGE_OP_LABEL: Record<string, [string, string]> = {
   '/api/admin:delete-parent': ['حذف حساب ولي أمر', 'Delete a parent account'], '/api/admin:delete-record': ['حذف سجل', 'Delete a record'], '/api/admin:resend-account': ['إعادة إرسال دعوة', 'Resend an invitation'],
   '/api/admin:resend-deputy': ['إعادة إرسال دعوة', 'Resend an invitation'], '/api/admin:reset-deputy': ['إعادة تعيين كلمة مرور', 'Reset a password'], '/api/admin:switch-school': ['الدخول إلى مدرسة بصلاحية المدير', 'Open a school as administrator'],
   '/api/admin:update-admin-security': ['تغيير بريد أو كلمة مرور مدير النظام', 'Change administrator e-mail or password'],
+  '/api/account/profile:name': ['تعديل الاسم', 'Change name'],
   '/api/account/profile:password': ['تغيير كلمة المرور', 'Change password'], '/api/account/profile:email': ['تغيير البريد الإلكتروني', 'Change e-mail'], '/api/account/profile:signout-all': ['إنهاء كل الجلسات', 'Sign out everywhere'],
   '/api/fushati:change-password': ['تغيير كلمة المرور', 'Change password'], '/api/fushati:purchase': ['عملية بيع', 'A sale'], '/api/fushati:stock-adjust': ['تعديل مخزون', 'Stock adjustment'],
   '/api/fushati:create-cafeteria': ['إنشاء مقصف', 'Create a cafeteria'], '/api/fushati:edit-cafeteria': ['تعديل مقصف', 'Edit a cafeteria'], '/api/fushati:delete-cafeteria': ['حذف مقصف', 'Delete a cafeteria'],

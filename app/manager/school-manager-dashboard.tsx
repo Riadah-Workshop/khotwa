@@ -1,6 +1,6 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
-import {Bell, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, X} from 'lucide-react';
+import {Bell, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, UserRound, X} from 'lucide-react';
 import '../ui/kx.css';
 import './manager.css';
 import {Badge, Card, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
@@ -117,6 +117,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
         <button type="button" className="kx-btn" onClick={() => changeLanguage(en ? 'ar' : 'en')} aria-label={en ? 'العربية' : 'English'}><Languages size={18}/><span className="kx-btn-text">{en ? 'العربية' : 'English'}</span></button>
         <TourHelpButton language={lang} onClick={tour.start}/>
         <button type="button" className="kx-btn" onClick={() => setInboxOpen(x => !x)} aria-label={t('الإشعارات', 'Notifications')} aria-expanded={inboxOpen}><Bell size={18}/><span className="kx-btn-text">{t('الإشعارات', 'Notifications')}</span>{unread > 0 && <span className="ibx-count" role="status" aria-label={t(`${unread} غير مقروء`, `${unread} unread`)}>{unread}</span>}</button>
+        <a className="kx-btn" href="/account" aria-label={t('حسابي', 'My account')}><UserRound size={18}/><span className="kx-btn-text">{t('حسابي', 'My account')}</span></a>
         <a className="kx-btn" href="/logout" aria-label={t('تسجيل الخروج', 'Sign out')}><LogOut size={18}/><span className="kx-btn-text">{t('تسجيل الخروج', 'Sign out')}</span></a>
       </div>
     </header>

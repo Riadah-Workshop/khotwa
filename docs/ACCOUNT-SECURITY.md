@@ -59,14 +59,16 @@ authenticators) and **OWASP ASVS 4.0 V2 / V3** (authentication, sessions) and th
 * Apply migration `0041_password_resets.sql` (two small tables). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` if they are missing.
 
 ## Who can use what
-| Role | Sign in | Forgot password | Account page |
-|---|---|---|---|
-| Student Affairs agent | e-mail + password | yes | yes (**حسابي**) |
-| School manager | e-mail + password | yes | the manager's own page (unchanged) |
-| Absence officer | e-mail + password | yes | unchanged |
-| System administrator | e-mail + password held in the server settings | **no** (change `KHOTWA_ADMIN_PASSWORD_HASH` on the server) | — |
-| Parent | mobile + password | no (the school administrator re-issues access) | change password only |
-| Cafeteria administrator / agent | own sign-in | no (invitation re-issue) | — |
+| Role | Sign in | Forgot password | Account page | Download my data |
+|---|---|---|---|---|
+| Student Affairs agent | e-mail + password | yes | yes (**حسابي**) | yes |
+| School manager | e-mail + password | yes | yes (**حسابي**, from the manager's top bar) | yes |
+| Absence officer | e-mail + password | yes | yes (**حسابي**, from the officer's top bar) | yes |
+| System administrator | e-mail + password held in the server settings | **no** (change `KHOTWA_ADMIN_PASSWORD_HASH` on the server) | — | no (managed in the server settings) |
+| Parent | mobile + password | no (the school administrator re-issues access) | change password (portal menu) | yes (portal menu) |
+| Cafeteria administrator / agent | own sign-in | no (invitation re-issue) | change password (Security tab) | yes (Security tab) |
+
+No role can delete its own account (see «Your data; no self-service deletion» below).
 
 ## Sessions and notices (`lib/signin-alerts.ts`, `lib/standalone-auth.ts`, `lib/account-profile.ts`)
 Measured against what Google Classroom, ClassDojo, Seesaw and PowerSchool do: they keep a phone signed in, offer «stay signed in» on the web,
@@ -84,7 +86,30 @@ mail the owner about a new sign-in and about an e-mail change, and say plainly w
 
 Test: `scripts/test-account-sessions.mjs` (real SQLite database with every migration, the real gateway, no network).
 
+## Your data; no self-service deletion (`lib/account-data.ts`)
+Khotwa is used for audit: what each account recorded for the school (cases, attendance, sales, the change log) has to stay attributable to it.
+So **nobody can delete their own account**, in the app or on the web. Accounts are created, switched off and, where the records allow it,
+deleted by the school administration with the tools that already exist (administrator console › **Users** › an account's **Actions**:
+«إيقاف» *Disable* / «حذف» *Delete*; **Records** › «حذف حساب ولي أمر» *Delete a parent account*; the cafeteria administration's user list,
+where a user with financial history can only be switched off). A request to erase personal data goes to the school or the system
+administrator by e-mail, as the privacy policy says (`lib/legal-pages.ts`, section 8 «Your rights and how to ask»), and is handled there.
+
+| # | Gap | Change |
+|---|---|---|
+| 16 | No copy of one's own data | **`/account/data`**: a JSON file with the account (name, e-mail or mobile, schools, dates), its sign-ins, a pending e-mail change, a parent's notification devices (no token), and the changes it made (time and action). Never a password hash (it is not even read). The school's records about students are the school's to give and are not in it. Every role except the system administrator; a visitor who is not signed in is sent to sign in and brought back. |
+| 17 | The school manager and the absence officer had no account page, and nobody could correct their own name | **حسابي** now serves all three school staff roles (gateway and route), with **name editing** (3–150 characters; the school's Student Affairs / principal signature name follows, an absence officer's does not). The manager stays read-only everywhere else. The manager can confirm a new e-mail too. |
+| 18 | The apps had no link to any of this | The iPhone app's **حسابي** opens «الاسم والبريد وكلمة المرور» (school staff) and «تنزيل بياناتي» on the website in the app's language; the parent portal menu, the cafeteria Security tab and the manager's and officer's top bars link to them. |
+
+Test: `scripts/test-account-data.mjs` (real SQLite database with every migration, the real gateway, no network). It also checks that there is
+no `/account/delete`, no deletion-request table, API or panel, and no «حذف الحساب» link on any own-account screen.
+
+**Owner note.** Google Play and the App Store ask apps with accounts about account deletion. Khotwa's accounts are made and managed by the
+school, so the answer to give is that accounts are created and removed by the school administration, with the privacy policy's contact for
+erasure requests (it still has a «[TO FILL]» for that contact).
+
 ## Known limits (said plainly)
 * Timing: when an address is registered the server also sends a mail, so a very careful observer could measure a slightly longer reply. The page and status never differ.
 * The sign-in lock is per sign-in name, as before, so someone can lock a known name for 15 minutes; the reset flow lifts it.
 * Multi-factor sign-in is not part of this change.
+* There is no self-service account deletion: the records are kept for audit, and erasure requests are handled by the school or the system administrator.
+* «تذكرني» on the web keeps a cookie for 30 days; a browser-wide sign-out on a shared computer still needs «تسجيل الخروج».
