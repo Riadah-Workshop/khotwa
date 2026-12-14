@@ -80,6 +80,7 @@ mail the owner about a new sign-in and about an e-mail change, and say plainly w
 | 12 | An e-mail change told only the new address | The **old address** is told when a change is asked for (new address masked, nothing changes until it is confirmed) and again when it is done. |
 | 13 | Parent and cafeteria password changes checked only length and alphabet, and wrong current passwords were not counted | Both now use the shared rule (`checkPassword`), refuse the current password as the new one, and count wrong current passwords (10 per 15 minutes, as on «حسابي»). |
 | 14 | The iPhone app's «forgot password» opened the sign-in page | It opens `/forgot-password`. |
+| 15 | The cafeteria password forms did not tell password managers what each box holds, so the browser or iCloud Keychain could not save or fill them | `autocomplete="current-password"` / `"new-password"` and a name on every box; a test checks every password box on the screens. |
 
 Test: `scripts/test-account-sessions.mjs` (real SQLite database with every migration, the real gateway, no network).
 

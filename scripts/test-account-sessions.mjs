@@ -205,6 +205,12 @@ try {
     ok(source.includes('اختر كلمة مرور جديدة مختلفة'), `the ${name} change refuses the same password again`);
     ok(source.indexOf('spendAllowance(') < source.indexOf("'كلمة المرور الحالية غير صحيحة'"), `the ${name} allowance is spent before the current password is checked`);
   }
+  // Password managers (browser, iCloud Keychain, Google) save and fill only boxes that say what they hold.
+  const screens = [];
+  const walk = (dir) => { for (const entry of fs.readdirSync(dir, {withFileTypes: true})) { const file = dir + '/' + entry.name; if (entry.isDirectory()) walk(file); else if (file.endsWith('.tsx')) screens.push(file); } };
+  walk('app');
+  const unnamed = screens.flatMap((file) => (fs.readFileSync(file, 'utf8').match(/<input[^>]*type="password"[^>]*>/g) || []).filter((tag) => !/autoComplete="(current|new)-password"/.test(tag)).map(() => file));
+  eq(unnamed.join(', '), '', 'every password box on the screens says whether it is the current or a new password');
   ok(fs.readFileSync('ios/Khotwa/Features/Gateway/SignInView.swift', 'utf8').includes('appendingPathComponent("forgot-password")'), 'the iPhone app\'s «forgot password» opens the reset page, not the sign-in page');
 } finally {
   globalThis.fetch = realFetch;
