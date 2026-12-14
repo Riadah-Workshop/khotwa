@@ -40,6 +40,26 @@ These need accounts and keys only the owner can create, so they are not done her
 * **Push notifications** (administrator sees arrival the moment it happens even with the app closed): needs a Firebase project (Android) and an Apple push key (iOS). Until then the administrator receives the arrival and leaving alerts inside the app and website, and by e-mail where the cafeteria enabled it.
 * **App icon and splash screen**: the generated project starts with Capacitor's default icon. Put a 1024 x 1024 `mobile/resources/icon.png` and a 2732 x 2732 `mobile/resources/splash.png` and run `npx @capacitor/assets generate`.
 
+## Store distribution: registered schools only
+
+Khutwa is a private app. It has **no public sign-up**: every account is created by the school or by the system operator, only for the school's staff,
+the parents the school registers and cafeteria staff (the terms, section 3, and the privacy policy, section 1, say so). Someone who downloads the app
+without an account can do nothing with it, so it should not be offered to the general public. The ways to publish it to registered schools only:
+
+* **Apple, Unlisted App Distribution**: the app is reviewed like any App Store app but is not listed or searchable; only people with its direct link can
+  install it. Ask for it with Apple's unlisted-distribution request form once the app is in App Store Connect. Best fit for parents, who use their own phones.
+* **Apple, Custom Apps through Apple Business Manager** (or Apple School Manager): the app is offered privately to named organisations (each school,
+  or the operator's own organisation) and installed through their device management or redemption codes. Fits staff on school-owned devices.
+* **Google Play, private app through Managed Google Play**: published privately to the organisations (school or operator) that run a managed Google Play
+  account; it never appears in the public Play Store. A parent's own phone can install it only through a work profile from that organisation, so
+  check whether that suits parents before choosing it for them.
+
+**App Review notes.** Both stores review the app before release and need to sign in. Give the reviewers a demo school (not a real one) with one demo
+account per role that the review covers, for example a Student Affairs agent, a parent with two linked children and a cafeteria agent, all on
+passwords the reviewers can use (a parent on a temporary password is sent to the password change first, so give the parent a password that was
+already changed). Say in the notes that Khutwa has no public sign-up because accounts are created by schools for their own staff and families, and that
+the review accounts belong to a demo school with invented data. Switch the demo accounts off after the review.
+
 ## Known limits (read before relying on it)
 
 * **Not yet run on a phone.** What is proven: the Android app compiles on GitHub, and the *built* manifest holds every permission and the background-location service; the iOS app compiles for the simulator; the website's side is tested without a phone (`scripts/test-mobile-patch.mjs`). Not yet proven: how the scanner, the standing notification and background arrival behave on real phones, especially on makers that stop background apps aggressively, and the release-tag path (it attaches a file to a GitHub release, which was not exercised). Try at least one Android and one iPhone before relying on it. Diagnostics will show a phone where the location permission is off.
