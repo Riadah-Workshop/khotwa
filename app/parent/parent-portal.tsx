@@ -107,6 +107,8 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
           {label: t('تحديث', 'Refresh'), icon: <RefreshCw size={18}/>, disabled: loading, onSelect: () => { void load(); }},
           {label: t('كلمة المرور', 'Password'), icon: <LockKeyhole size={18}/>, onSelect: () => setPasswordPanel(x => !x)},
           {label: tourHelpLabel(language), icon: <CircleHelp size={18}/>, onSelect: tour.start, separatorBefore: true},
+          {label: t('سياسة الخصوصية', 'Privacy policy'), icon: <ShieldCheck size={18}/>, href: language === 'en' ? '/privacy?lang=en' : '/privacy'},
+          {label: t('شروط الاستخدام', 'Terms of use'), icon: <ClipboardList size={18}/>, href: language === 'en' ? '/terms?lang=en' : '/terms'},
           {label: t('خروج', 'Sign out'), icon: <LogOut size={18}/>, tone: 'red', href: '/logout', separatorBefore: true},
         ]}/>
       </div>

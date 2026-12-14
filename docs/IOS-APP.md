@@ -155,7 +155,7 @@ To raise the version people see, change `MARKETING_VERSION` in `ios/project.yml`
 **About the key.** It is stored as a GitHub secret, written to a temporary file only inside that run, removed at its end (even on failure), never printed and never saved as an
 artifact; no other workflow can read it, and a pull request cannot start this one. To cut access, revoke the key in App Store Connect (Users and Access > Integrations).
 
-**App Store review (later, not needed for TestFlight)** also needs a privacy-policy address, the data-use answers (name, e-mail, mobile number and the school's records,
+**App Store review (later, not needed for TestFlight)** also needs a privacy-policy address (`https://khotwa-ksa.com/privacy`, with the terms at `/terms`; both are public pages written in `lib/legal-pages.ts` and linked from the sign-in screen and «My account»), the data-use answers (name, e-mail, mobile number and the school's records,
 linked to the person, no tracking; they match `ios/Khotwa/PrivacyInfo.xcprivacy`), iPad screenshots (the app also runs on iPad) and a demo account per role. This app has its own screens,
 which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a framed website.
 
