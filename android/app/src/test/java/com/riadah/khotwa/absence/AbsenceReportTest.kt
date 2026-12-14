@@ -154,7 +154,7 @@ class AbsenceReportTest {
         val xlsx = Xlsx.make(sheet = "Students", rows = rows, widths = emptyList(), rightToLeft = false)
         val fromXlsx = found(NoorReport.read(xlsx, ext = "xlsx"), "the xlsx was not read")
         assertEquals(1, fromXlsx.rows)
-        val csv = "﻿رقم الطالب,اسم الطالب,رقم الصف,الفصل\r\n2000000001,\"نورة سعد\",0130,1\r\n"
+        val csv = "\uFEFFرقم الطالب,اسم الطالب,رقم الصف,الفصل\r\n2000000001,\"نورة سعد\",0130,1\r\n"
         val fromCsv = found(NoorReport.read(csv.toByteArray(Charsets.UTF_8), ext = "csv"), "the csv was not read")
         assertEquals(fromXlsx.map, fromCsv.map)
         assertEquals(NoorReport.FileResult.Unreadable, NoorReport.read("not a file".toByteArray(Charsets.UTF_8), ext = "xlsx"))

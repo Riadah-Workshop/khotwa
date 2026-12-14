@@ -297,7 +297,7 @@ object NoorReport {
         var row = mutableListOf<String>()
         val cell = StringBuilder()
         var quoted = false
-        val chars = if (text.startsWith("﻿")) text.substring(1) else text
+        val chars = if (text.startsWith("\uFEFF")) text.substring(1) else text
         // The first line as Swift reads it: «\r\n» is one character there, so only a bare «\n» ends it.
         val firstLine = StringBuilder()
         run {
