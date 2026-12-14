@@ -17,7 +17,11 @@ struct RootView: View {
             case .choosing(let accounts):
                 ChooseAccountView(accounts: accounts)
             case .signedIn(let account):
+                // A new language is a new layout direction. The lists inside the tabs are UIKit views that keep the old direction when it
+                // changes under them (the text came out mirrored), so the home is built again from scratch when the language changes.
+                // The session lives above this view, so nobody is signed out; the home opens on its first tab.
                 RoleRouter(account: account)
+                    .id(lang.language)
             case .unsupported(let role):
                 UnsupportedView(role: role)
             }
