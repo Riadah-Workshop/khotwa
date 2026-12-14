@@ -59,3 +59,9 @@ The parent route refuses a write that fails the website's origin check or does n
 (`origin_not_allowed`: the address the request came from is not in `KHOTWA_PUBLIC_ORIGINS`; `no_origin`: no Origin header; `cross_site`: the
 request was marked cross-site; `bad_origin`; `content_type`), and the server log has a `khotwa_leave_refused` line with the same word. The rule is
 the same as before (`lib/request-origin.ts`, `originRefusal`); only the explanation is new.
+
+The iOS app's writes reach the server **without** the `Origin` header the app sets (the same write from a browser carries it), which showed as
+`no_origin` on every route that insists on an Origin (leave, push registration, the cafeteria, the inbox, ...). The origin check therefore also
+accepts a write with no Origin when it names itself the app in `X-Khotwa-App` (`ios/1.0.0`, `android/...`, read by `nativeAppClient`, the same
+reading sign-in uses). A browser cannot forge that: it always sends an Origin on a cross-site write, and cannot add this header cross-site without a
+preflight this server never answers. An Origin that is sent is still judged, and a cross-site request is still refused, app header or not.
