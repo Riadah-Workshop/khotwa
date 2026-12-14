@@ -2,7 +2,6 @@ import {UI_EN} from './ui-translations';
 import {WORKSPACE_GROUPS} from './navigation';
 export const SERVICE_CATALOG=[
  {id:'student-movements',label:'القبول والنقل',keywords:'قبول الطلاب الجدد نقل من إلى المدرسة admissions incoming outgoing transfer'},
- {id:'compatibility',label:'توافق الأجهزة',keywords:'iPhone Safari iOS Apple اختبار توافق مخاطر طباعة'},
  {id:'platform-papers',label:'أوراق عدم التفاعل',keywords:'منصة أوراق توقيع موقعة أعيدت لم تعد متابعة'},
  {id:'incidents',label:'الوقائع والإسعافات',keywords:'سقوط إصابة حادث إسعاف هلال أحمر مستشفى محضر واقعة incident injury first aid'},
  {id:'activities',label:'الرحلات والأنشطة',keywords:'الأنشطة وتقارير الإنجاز موافقات أولياء الأمور موافقات رحلة نشاط ولي أمر طباعة موافق غير موافق whatsapp trip consent permission print مشروع مشاركة تنفيذ إنجاز تقرير شواهد صور activities projects trips achievement report'},

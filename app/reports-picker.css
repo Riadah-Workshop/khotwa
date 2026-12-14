@@ -1,0 +1,24 @@
+/*
+ * The report centre's chooser (app/reports-picker.tsx): groups with a small label and short chips, so seven reports
+ * read as three ideas. Screen only (the section is no-print). Colours are the same greens and greys the visitors
+ * screen uses; contrast of the chip pairs is checked by scripts/test-reports-picker.mjs.
+ */
+@media screen{
+ .reports-picker{display:grid;gap:14px}
+ .reports-picker-head h2{margin:0}
+ .reports-picker-head p{margin:4px 0 0}
+ .reports-picker-group{display:grid;grid-template-columns:132px minmax(0,1fr);gap:10px 14px;align-items:center;padding-top:12px;border-top:1px solid #e6ece9}
+ .reports-picker-label{font-size:13px;font-weight:800;color:#394655}
+ .reports-picker-chips{display:flex;flex-wrap:wrap;gap:8px}
+ .reports-picker-chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid #bfe3d1;background:#e5f4ec;color:#0c5a43;font:inherit;font-weight:700;cursor:pointer}
+ .reports-picker-chip:hover{background:#d6eee1}
+ .reports-picker-chip[aria-pressed=true]{background:#13775a;border-color:#13775a;color:#fff}
+ .reports-picker-chip.is-action{background:#fff;border-style:dashed;border-color:#9bbcae;color:#0c5a43}
+ .reports-picker-chip:focus-visible{outline:3px solid #1d6fd6;outline-offset:2px}
+ .reports-picker-note{margin:0;padding:10px 14px;border-radius:12px;background:#f4f8f6;color:#394655;font-size:14px}
+ @media(max-width:650px){
+  .reports-picker-group{grid-template-columns:minmax(0,1fr)}
+  .reports-picker-chip{padding:8px 13px;font-size:14px}
+ }
+}
+@media(forced-colors:active){.reports-picker-chip[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}}

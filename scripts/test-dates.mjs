@@ -80,7 +80,7 @@ checks += 2;
 // ---- the screens use the shared file and no longer carry the copies ------------------------------------------------
 const copyOfRiyadhDay = /new Intl\.DateTimeFormat\(\s*'en-CA'/;
 const copyOfStamp = /timeZone:\s*'Asia\/Riyadh',\s*dateStyle:\s*'(?:medium|short)',\s*timeStyle:\s*'short'\}\)\.format\(new Date\(/;
-for (const file of ['attendance-panel', 'barcode-tools', 'honor-panel', 'repeated-cases-panel', 'student-medals', 'student-transfer', 'compatibility-panel', 'platform-papers',
+for (const file of ['attendance-panel', 'barcode-tools', 'honor-panel', 'repeated-cases-panel', 'student-medals', 'student-transfer', 'platform-papers',
   'paper-round', 'trip-consents', 'visitors-panel', 'batch-late', 'dashboard', 'messages-panel', 'message-print-preview', 'harvest-panel', 'work-desk', 'period-report-panel']) {
   const source = fs.readFileSync(`app/${file}.tsx`, 'utf8');
   assert.ok(/from '\.\.\/lib\/dates'/.test(source), `app/${file}.tsx imports lib/dates`);
