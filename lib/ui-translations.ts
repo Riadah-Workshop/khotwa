@@ -2013,6 +2013,7 @@ Object.assign(UI_EN,{
  'طلبات الاستئذان':'Leave requests',
  'إبلاغات الغياب':'Absence notices',
  'ملاحظات الأسر':'Family notes',
+ 'الشكاوى':'Complaints',
  'أبلغ ولي الأمر':'Parent informed the school',
  'أوراق عدم التفاعل':'Platform papers',
  'الشواهد':'Evidence',
