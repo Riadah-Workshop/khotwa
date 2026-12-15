@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','absence-notices','activity-offers','child-info','absence-officers','attendance-report'];
+const files=['data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','absence-notices','activity-offers','child-info','complaints','absence-officers','attendance-report'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){
@@ -70,6 +70,7 @@ const OWN_PROTECTION={
  'parent/password/route.ts':'parent changes the own password only',
  'parent/leave/route.ts':'a parent asks for her own children and takes back her own requests only; the gateway keeps every other role out of /api/parent/',
  'parent/absence/route.ts':'a parent reports her own children absent and changes or cancels her own notices only; the gateway keeps every other role out of /api/parent/',
+ 'parent/complaints/route.ts':'a parent opens, answers, reads and closes his own children\'s complaints only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
  'parent/child-info/route.ts':'a parent adds, changes and deletes his own children\'s emergency contacts and notes only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
  'parent/activities/route.ts':'a parent answers for her own children only (the child must be on her own grant); the gateway keeps every other role out of /api/parent/',
  'parent/absence/file/route.ts':'a parent attaches a file to her own notice only; the gateway keeps every other role out of /api/parent/',

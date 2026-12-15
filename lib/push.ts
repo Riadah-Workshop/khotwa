@@ -61,6 +61,10 @@ export function leavePush(notificationId?: string): PushMessage {
 export function activityPush(notificationId?: string): PushMessage {
   return {title: 'رحلة أو نشاط', body: `لديك نشاط بانتظار موافقتك. ${OPEN}`, kind: 'notice', notificationId};
 }
+/** The school replied on a complaint, or changed its state. It names no child and says nothing about what happened; the kind stays «notice» so the app opens the inbox. */
+export function complaintPush(notificationId?: string): PushMessage {
+  return {title: 'الشكاوى', body: `لديك تحديث على شكوى. ${OPEN}`, kind: 'notice', notificationId};
+}
 export function announcementPush(notificationId?: string): PushMessage {
   return {title: 'إعلان جديد', body: `لديك إعلان جديد من خطوة. ${OPEN}`, kind: 'announcement', notificationId};
 }
