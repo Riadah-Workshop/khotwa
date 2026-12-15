@@ -33,3 +33,28 @@ export async function activeStudentIds(ids: readonly string[]): Promise<Set<stri
   }
   return found;
 }
+
+/** Who the school's own list names as the one who recorded an answer that came through the app. */
+export const APP_ANSWER_ACTOR = 'ولي الأمر (التطبيق)';
+
+/**
+ * A parent's answer to an activity offer, written to the school's own list (school_trip_students) as an answer received through the app, so the
+ * paper form and the app end in the same place. False when the trip is no longer open for answers or the child is not on it.
+ */
+export async function writeTripAnswer(schoolId: string, phone: string, tripId: string, studentId: string, response: 'approved' | 'declined', notes: string, stamp: string): Promise<boolean> {
+  return runWithSchool({schoolId, role: 'parent', identity: phone}, async () => {
+    const done = await getTenantDb().prepare(
+      `UPDATE school_trip_students SET response = ?, source = 'app', notes = ?, recorded_at = ?, actor = ?, revision = revision + 1
+        WHERE trip_id = ? AND student_id = ? AND EXISTS (SELECT 1 FROM school_trips WHERE id = ? AND status = 'open' AND execution_status = 'planning')`,
+    ).bind(response, notes, stamp, APP_ANSWER_ACTOR, tripId, studentId, tripId).run();
+    return Boolean(done.meta.changes);
+  });
+}
+
+/** A staff route, inside the school's session: take back every answer that came through the app for a trip (an offer that was cancelled). */
+export async function clearTripAppAnswers(tripId: string, stamp: string, actor: string): Promise<void> {
+  await getTenantDb().prepare(
+    `UPDATE school_trip_students SET response = 'pending', source = '', notes = '', recorded_at = ?, actor = ?, revision = revision + 1
+      WHERE trip_id = ? AND source = 'app' AND EXISTS (SELECT 1 FROM school_trips WHERE id = ? AND execution_status = 'planning')`,
+  ).bind(stamp, actor, tripId, tripId).run();
+}

@@ -57,6 +57,10 @@ export function noticePush(notificationId?: string): PushMessage {
 export function leavePush(notificationId?: string): PushMessage {
   return {title: 'طلب الاستئذان', body: `تم الرد على طلب الاستئذان. ${OPEN}`, kind: 'leave', notificationId};
 }
+/** A trip or activity waits for the parent's answer. It names no child and no place; the kind stays «notice» so the app opens the inbox. */
+export function activityPush(notificationId?: string): PushMessage {
+  return {title: 'رحلة أو نشاط', body: `لديك نشاط بانتظار موافقتك. ${OPEN}`, kind: 'notice', notificationId};
+}
 export function announcementPush(notificationId?: string): PushMessage {
   return {title: 'إعلان جديد', body: `لديك إعلان جديد من خطوة. ${OPEN}`, kind: 'announcement', notificationId};
 }

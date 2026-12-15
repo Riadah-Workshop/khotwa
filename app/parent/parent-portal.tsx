@@ -1,12 +1,13 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Bell, Building2, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, Download, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Bell, Building2, BusFront, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ClipboardList, Clock, DoorOpen, GraduationCap, LayoutGrid, Languages, Download, LockKeyhole, LogOut, RefreshCw, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
 import LeaveRequest from './leave-request';
 import AbsenceNotice from './absence-notice';
+import Activities, {useWaitingActivities} from './activities';
 import {TopupReturn, WALLET_CHANGED} from './online-topup';
 import type {CafeteriaView} from './fushati-parent';
 import {Badge, Card, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
@@ -20,7 +21,7 @@ type Attendance = {id: string; date: string; status: string};
 type StudentCase = {id: string; type: string; date: string; followStatus: string; arrivalTime: string; exitTime: string};
 type Student = {key: string; schoolId: string; schoolName: string; id: string; name: string; grade: string; classroom: string; attendance: Attendance[]; cases: StudentCase[]; attendanceCounts: Record<string, number>; caseCounts: Record<string, number>};
 type Result = {students: Student[]; schoolCount: number; updatedAt: string};
-type Section = 'overview' | 'attendance' | 'cases' | 'leave' | 'absence' | 'cafeteria';
+type Section = 'overview' | 'attendance' | 'cases' | 'leave' | 'absence' | 'activities' | 'cafeteria';
 
 const ATTENDANCE_TONE: Record<string, Tone> = {present: 'green', late: 'amber', absent: 'red', unmarked: 'slate'};
 const AVATAR_TONES: Tone[] = ['green', 'teal', 'blue', 'violet', 'amber'];
@@ -38,6 +39,9 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
   const [newPassword, setNewPassword] = useState('');
   const [notice, setNotice] = useState('');
   const [section, setSection] = useState<Section>('overview');
+  // Bumped when an answer is saved, so the number on the «trips & activities» tab follows it.
+  const [activitiesVersion, setActivitiesVersion] = useState(0);
+  const waitingActivities = useWaitingActivities(`${section === 'activities'}:${activitiesVersion}`);
   const [cafeteriaView, setCafeteriaView] = useState<CafeteriaView>('topup');
   const tour = useTour('parent', tourKey, !loading && !!result?.students.length);
 
@@ -85,7 +89,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
   // The tour opens the tab that holds the thing it is explaining.
   const openSection = useCallback((value: string) => {
     const [main, sub] = value.split(':');
-    if (main === 'overview' || main === 'attendance' || main === 'cases' || main === 'leave' || main === 'absence' || main === 'cafeteria') setSection(main);
+    if (main === 'overview' || main === 'attendance' || main === 'cases' || main === 'leave' || main === 'absence' || main === 'activities' || main === 'cafeteria') setSection(main);
     if (sub && (CAFETERIA_VIEWS as string[]).includes(sub)) setCafeteriaView(sub as CafeteriaView);
   }, []);
 
@@ -174,6 +178,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
                 {id: 'cases', label: t('الحالات والمتابعة', 'Cases & follow-ups'), icon: <ClipboardList size={18}/>, tone: 'blue', badge: openCases},
                 {id: 'leave', label: t('الاستئذان', 'Leave request'), icon: <DoorOpen size={18}/>, tone: 'amber'},
                 {id: 'absence', label: t('إبلاغ غياب', 'Absence notice'), icon: <CalendarX2 size={18}/>, tone: 'red'},
+                {id: 'activities', label: t('الرحلات والأنشطة', 'Trips & activities'), icon: <BusFront size={18}/>, tone: 'teal', badge: waitingActivities[`${child.schoolId}:${child.id}`] || 0},
                 {id: 'cafeteria', label: t('المقصف (فسحتي)', 'Cafeteria (Fushati)'), icon: <ShoppingBasket size={18}/>, tone: 'amber'},
               ]}/>
 
@@ -225,6 +230,10 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
 
               <TabPanel idPrefix="portal" id="absence" active={section === 'absence'}>
                 {section === 'absence' && <AbsenceNotice key={child.key} child={child} language={language}/>}
+              </TabPanel>
+
+              <TabPanel idPrefix="portal" id="activities" active={section === 'activities'}>
+                {section === 'activities' && <Activities key={child.key} child={child} language={language} onChanged={() => setActivitiesVersion((n) => n + 1)}/>}
               </TabPanel>
 
               <TabPanel idPrefix="portal" id="cafeteria" active={section === 'cafeteria'}>
