@@ -177,6 +177,9 @@ struct ManagerOverview: Codable, Equatable {
     let attendance: [NamedValue]
     let categories: [NamedValue]
     let trend: [MonthValue]
+    /// Each of the last months against the month before it, and what Student Affairs did (an older server sends neither).
+    let monthly: [ManagerMonth]?
+    let studentAffairs: ManagerWork?
 }
 
 // MARK: Absence officer

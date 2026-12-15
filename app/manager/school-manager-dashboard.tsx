@@ -8,11 +8,13 @@ import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
 import InboxPanel from '../inbox/inbox-panel';
 import {useInboxCount} from '../inbox/use-inbox-count';
 import {attendanceName, attendanceTone, buildReportCsv, formatMoney, monthLabel, rankedBars, reportFileName, sumValues, trendColumns} from './manager-logic';
+import {insightsCsvRows} from '../../lib/manager-insights';
+import {AgentWork, MonthlyCompare} from './manager-insights-view';
 import type {ManagerReport, Slice} from './manager-logic';
 import {downloadText} from '../../lib/download';
 import {addDays, riyadhToday} from '../../lib/dates';
 
-type Section = 'overview' | 'trends' | 'cafeteria';
+type Section = 'overview' | 'work' | 'trends' | 'cafeteria';
 type CafeteriaSummary = {name: string; purchases: number; sales_minor: number};
 type LoadState = {key: string; data: ManagerReport | null; error: string};
 
@@ -95,12 +97,12 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
   }, [printAll]);
 
   const openSection = useCallback((value: string) => {
-    if (value === 'overview' || value === 'trends' || value === 'cafeteria') setSection(value);
+    if (value === 'overview' || value === 'work' || value === 'trends' || value === 'cafeteria') setSection(value);
   }, []);
 
   function downloadCsv() {
     if (!data) return;
-    downloadText(reportFileName(data), buildReportCsv(data, en), 'text/csv;charset=utf-8');
+    downloadText(reportFileName(data), buildReportCsv(data, en, insightsCsvRows(data.monthly ?? [], data.studentAffairs?.tasks ?? [], en)), 'text/csv;charset=utf-8');
   }
 
   const attendanceTotal = data ? sumValues(data.attendance) : 0;
@@ -108,6 +110,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
   const presentCount = data ? data.attendance.filter(x => x.name === 'present' || x.name === 'late').reduce((n, x) => n + x.value, 0) : 0;
   const columns = data ? trendColumns(data.trend, {from: data.from, to: data.to}) : [];
   const trendEmpty = columns.every(column => column.value === 0);
+  const hasMonthly = !!data && !!data.monthly && data.monthly.length > 0;
   const showing = (id: Section) => section === id || printAll;
 
   return <div className="kx-scope" data-accent="blue" dir={en ? 'ltr' : 'rtl'} lang={lang}>
@@ -155,7 +158,8 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
       {data && <>
         <Tabs idPrefix="mgr" label={t('أقسام التقرير', 'Report sections')} value={section} onChange={id => setSection(id as Section)} rtl={!en} tourId="mgr-sections" items={[
           {id: 'overview', label: t('نظرة عامة', 'Overview'), icon: <LayoutGrid size={18}/>, tone: 'blue'},
-          {id: 'trends', label: t('الطلاب والاتجاه', 'Students & trend'), icon: <GraduationCap size={18}/>, tone: 'teal'},
+          {id: 'work', label: t('عمل وكيل الشؤون', 'Student Affairs work'), icon: <ClipboardList size={18}/>, tone: 'teal'},
+          {id: 'trends', label: t('الطلاب والاتجاه', 'Students & trend'), icon: <GraduationCap size={18}/>, tone: 'violet'},
           {id: 'cafeteria', label: t('مقصف فسحتي', 'Fushati cafeteria'), icon: <ShoppingBasket size={18}/>, tone: 'amber'},
         ]}/>
 
@@ -183,23 +187,29 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
           </div>
         </TabPanel>
 
+        <TabPanel idPrefix="mgr" id="work" active={showing('work')}>
+          <AgentWork tasks={data.studentAffairs?.tasks ?? []} from={data.from} to={data.to} previous={data.studentAffairs?.previous ?? {from: data.from, to: data.to}} en={en}/>
+        </TabPanel>
+
         <TabPanel idPrefix="mgr" id="trends" active={showing('trends')}>
+          {hasMonthly && <MonthlyCompare months={data.monthly ?? []} en={en}/>}
           <div className="kx-grid cols-2 mgr-top">
             <Card tone="teal" icon={<GraduationCap size={18}/>} title={t('توزيع الطلاب على الصفوف', 'Students by grade')} description={t('عدد الطلاب النشطين في كل صف.', 'Active students in each grade.')} tourId="mgr-grades">
               {data.grades.length === 0
                 ? <Empty icon={<GraduationCap size={24}/>}>{t('لا يوجد طلاب نشطون.', 'There are no active students.')}</Empty>
                 : <RankedBars items={data.grades} en={en}/>}
             </Card>
-            <Card tone="violet" icon={<TrendingUp size={18}/>} title={t('اتجاه الحالات شهريًا', 'Monthly case trend')} description={t('عدد الحالات المسجلة في كل شهر من الفترة.', 'Cases recorded in each month of the period.')} tourId="mgr-trend">
-              {trendEmpty && <Empty icon={<TrendingUp size={24}/>}>{t('لا توجد حالات ضمن هذه الفترة.', 'No cases in this period.')}</Empty>}
-              {!trendEmpty && columns.length === 1 && <Stat icon={<TrendingUp size={22}/>} tone="violet" label={t(`الحالات في ${monthLabel(columns[0].month, false)}`, `Cases in ${monthLabel(columns[0].month, true)}`)} value={columns[0].value} hint={t('اختر فترة أطول لرؤية الاتجاه', 'Pick a longer period to see the trend')}/>}
-              {!trendEmpty && columns.length > 1 && <ul className="mgr-columns" aria-label={t('الحالات شهريًا', 'Cases per month')}>
-                {columns.map(column => <li key={column.month}>
-                  <span className="mgr-col-plot"><span className="mgr-col-bar" style={{blockSize: `${column.height}%`}}><b>{column.value}</b></span></span>
-                  <span className="mgr-col-label">{monthLabel(column.month, en)}</span>
-                </li>)}
-              </ul>}
-            </Card>
+            {!hasMonthly && (
+              <Card tone="violet" icon={<TrendingUp size={18}/>} title={t('اتجاه الحالات شهريًا', 'Monthly case trend')} description={t('عدد الحالات المسجلة في كل شهر من الفترة.', 'Cases recorded in each month of the period.')} tourId="mgr-trend">
+                {trendEmpty && <Empty icon={<TrendingUp size={24}/>}>{t('لا توجد حالات ضمن هذه الفترة.', 'No cases in this period.')}</Empty>}
+                {!trendEmpty && columns.length === 1 && <Stat icon={<TrendingUp size={22}/>} tone="violet" label={t(`الحالات في ${monthLabel(columns[0].month, false)}`, `Cases in ${monthLabel(columns[0].month, true)}`)} value={columns[0].value} hint={t('اختر فترة أطول لرؤية الاتجاه', 'Pick a longer period to see the trend')}/>}
+                {!trendEmpty && columns.length > 1 && <ul className="mgr-columns" aria-label={t('الحالات شهريًا', 'Cases per month')}>
+                  {columns.map(column => <li key={column.month}>
+                    <span className="mgr-col-plot"><span className="mgr-col-bar" style={{blockSize: `${column.height}%`}}><b>{column.value}</b></span></span>
+                    <span className="mgr-col-label">{monthLabel(column.month, en)}</span>
+                  </li>)}
+                </ul>}
+              </Card>)}
           </div>
         </TabPanel>
 

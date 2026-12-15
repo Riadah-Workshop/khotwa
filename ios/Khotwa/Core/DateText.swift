@@ -52,6 +52,12 @@ enum DateText {
         return formatter("d MMM yyyy", language.locale).string(from: date)
     }
 
+    /// «Nov 26» for «2026-11» (a month the server names by its first characters).
+    static func month(_ text: String, _ language: AppLanguage) -> String {
+        guard text.count >= 7, let date = date(fromDay: String(text.prefix(7)) + "-01") else { return text }
+        return formatter("MMM yy", language.locale).string(from: date)
+    }
+
     /// «10 Dec»: for lists where the year is clear.
     static func short(_ text: String, _ language: AppLanguage) -> String {
         guard let date = date(fromDay: text) else { return text }
