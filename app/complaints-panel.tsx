@@ -64,7 +64,7 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
 
   // The open ticket: its messages, loaded again after every change. Opening it marks it read.
   useEffect(() => {
-    if (!openId) { setThread(null); return; }
+    if (!openId) return;
     let live = true;
     requestApi(`/api/complaints?id=${encodeURIComponent(openId)}`).then(async (answer) => {
       if (!live) return;
@@ -101,7 +101,9 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
   }
   const statusName = (value: string) => STATUS_LABELS[value as ComplaintStatus]?.[language] ?? value;
   const kindName = (value: string) => KIND_LABELS[value as ComplaintKind]?.[language] ?? value;
-  const complaint = thread?.complaint;
+  // The thread belongs to the ticket that is open now (a hidden ticket's thread is not shown).
+  const shown = openId !== '' && thread?.complaint.id === openId ? thread : null;
+  const complaint = shown?.complaint;
   const closed = complaint?.status === 'closed';
   const waiting = tickets.filter((ticket) => ticket.unread && ticket.status !== 'closed').length;
 
@@ -126,7 +128,7 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
         : <Empty icon={<TriangleAlert size={24}/>}>{loading ? t('جارٍ التحميل…', 'Loading…') : scope === 'open' ? t('لا توجد شكاوى مفتوحة', 'No open complaints') : t('لم يرفع أولياء الأمور شكاوى بعد', 'Parents have not raised any complaints yet')}</Empty>}
     </Card>
 
-    {complaint && thread && <Card tone="blue" icon={<TriangleAlert size={18}/>} title={`${kindName(complaint.kind)} — ${complaint.studentName}`}
+    {complaint && shown && <Card tone="blue" icon={<TriangleAlert size={18}/>} title={`${kindName(complaint.kind)} — ${complaint.studentName}`}
       description={`${complaint.grade} / ${complaint.classroom} • ${timeOf(complaint.createdAt)}`}
       actions={<><Badge tone={STATUS_TONE[complaint.status]}>{statusName(complaint.status)}</Badge>{onOpenStudent && <button type="button" className="ghost" onClick={() => onOpenStudent(complaint.studentId)}>{t('ملف الطالب', 'Student file')}</button>}</>}>
       <div className="kx-grid">
@@ -137,11 +139,11 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
           {complaint.people && <li><strong>{t('المعنيّون كما ذكرهم ولي الأمر', 'People involved, as the parent named them')}:</strong> {complaint.people}</li>}
         </ul>}
         <div role="log" aria-label={t('المحادثة', 'Conversation')}>
-          {thread.messages.map((entry) => <div key={entry.id} className={`complaint-message is-${entry.by}`} style={{padding: '8px 10px', marginBlock: 6, borderRadius: 8, border: '1px solid var(--kx-line, #d9dee3)', background: entry.by === 'note' ? '#fff8e1' : entry.by === 'staff' ? '#eef6ff' : '#f6f7f8'}}>
+          {shown.messages.map((entry) => <div key={entry.id} className={`complaint-message is-${entry.by}`} style={{padding: '8px 10px', marginBlock: 6, borderRadius: 8, border: '1px solid var(--kx-line, #d9dee3)', background: entry.by === 'note' ? '#fff8e1' : entry.by === 'staff' ? '#eef6ff' : '#f6f7f8'}}>
             <small className="muted">{entry.by === 'parent' ? t('ولي الأمر', 'Parent') : entry.by === 'staff' ? entry.name || t('المدرسة', 'The school') : <><Lock size={12}/> {t('ملاحظة داخلية', 'Private note')} • {entry.name}</>} • {timeOf(entry.at)}</small>
             <div style={{whiteSpace: 'pre-wrap'}}>{entry.text}</div>
           </div>)}
-          {!thread.messages.length && <small className="muted">{t('لا توجد رسائل بعد. اكتب أول رد لولي الأمر.', 'No messages yet. Write the first reply to the parent.')}</small>}
+          {!shown.messages.length && <small className="muted">{t('لا توجد رسائل بعد. اكتب أول رد لولي الأمر.', 'No messages yet. Write the first reply to the parent.')}</small>}
         </div>
         {closed
           ? <Notice tone="slate" icon={<Check size={18}/>} role="status">{t(`أُغلقت هذه الشكوى (${complaint.closedBy === 'parent' ? 'من ولي الأمر' : 'من المدرسة'}) بتاريخ ${dayOf(complaint.closedAt)}.`, `This complaint was closed (by the ${complaint.closedBy === 'parent' ? 'parent' : 'school'}) on ${dayOf(complaint.closedAt)}.`)}</Notice>

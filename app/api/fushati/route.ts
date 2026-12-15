@@ -138,7 +138,7 @@ export async function GET(req:Request){
    const today=keyDate();
    const attendance=await db().prepare(`SELECT status FROM "${tableName(cafe.school_id,'attendance')}" WHERE student_id=? AND date=? ORDER BY updated_at DESC LIMIT 1`).bind(student.id,today.day).first<{status:string}>();
    // Only the notes the parent ticked «share with the cafeteria» on, in his own words (lib/family-info.ts): nothing else of what he told the school.
-   const parentNotes=(await db().prepare('SELECT category,note,share_cafeteria FROM khotwa_parent_notes WHERE school_id=? AND student_id=? AND share_cafeteria=1 ORDER BY updated_at DESC LIMIT 20').bind(cafe.school_id,student.id).all<any>().catch(()=>({results:[]}))).results.map(cafeteriaNoteView);
+   const parentNotes=await db().prepare('SELECT category,note,share_cafeteria FROM khotwa_parent_notes WHERE school_id=? AND student_id=? AND share_cafeteria=1 ORDER BY updated_at DESC LIMIT 20').bind(cafe.school_id,student.id).all<{category:string;note:string;share_cafeteria:number}>().then(found=>found.results.map(cafeteriaNoteView),()=>[] as ReturnType<typeof cafeteriaNoteView>[]);
    return response({attendanceStatus:attendance?.status||'unknown',student:{id:student.id,name:student.name,grade:student.grade,classroom:student.classroom},parentNotes,cafeteriaId:cafe.id,
     balanceMinor:account.balance_minor,dailyLimitMinor:account.daily_limit_minor,monthlyLimitMinor:account.monthly_limit_minor,
     todaySpentMinor:account.day_key===today.day?account.spent_day_minor:0,monthSpentMinor:account.month_key===today.month?account.spent_month_minor:0,

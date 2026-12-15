@@ -84,7 +84,7 @@ export default function Complaints({child, language, onChanged}: {child: Complai
 
   // The open ticket with its conversation; opening a reply marks it read.
   useEffect(() => {
-    if (!openId) { setThread(null); return; }
+    if (!openId) return;
     let live = true;
     requestApi(`/api/parent/complaints?id=${encodeURIComponent(openId)}`).then(async (answer) => {
       if (!live) return;
@@ -124,7 +124,9 @@ export default function Complaints({child, language, onChanged}: {child: Complai
   const mine = tickets.filter((ticket) => ticket.schoolId === child.schoolId && ticket.studentId === child.id);
   const statusName = (value: string) => STATUS_LABELS[value as ComplaintStatus]?.[language] ?? value;
   const kindName = (value: string) => KIND_LABELS[value as ComplaintKind]?.[language] ?? value;
-  const complaint = thread?.complaint && thread.complaint.schoolId === child.schoolId && thread.complaint.studentId === child.id ? thread.complaint : null;
+  // The thread belongs to the ticket that is open now (a hidden ticket's thread is not shown), and to this child.
+  const shown = openId !== '' && thread?.complaint.id === openId && thread.complaint.schoolId === child.schoolId && thread.complaint.studentId === child.id ? thread : null;
+  const complaint = shown?.complaint;
   const closed = complaint?.status === 'closed';
 
   return <div className="kx-grid">
@@ -145,7 +147,7 @@ export default function Complaints({child, language, onChanged}: {child: Complai
         : <Empty icon={<TriangleAlert size={24}/>}>{loading ? t('جارٍ التحميل…', 'Loading…') : t('لم ترفع أي شكوى عن هذا الطالب', 'You have not raised any complaint about this student')}</Empty>}
     </Card>
 
-    {complaint && thread && <Card tone="blue" icon={<TriangleAlert size={18}/>} title={`${kindName(complaint.kind)} — ${timeOf(complaint.createdAt)}`}
+    {complaint && shown && <Card tone="blue" icon={<TriangleAlert size={18}/>} title={`${kindName(complaint.kind)} — ${timeOf(complaint.createdAt)}`}
       actions={<Badge tone={STATUS_TONE[complaint.status]}>{statusName(complaint.status)}</Badge>}>
       <div className="kx-grid">
         <div style={{whiteSpace: 'pre-wrap'}}>{complaint.details}</div>
@@ -155,11 +157,11 @@ export default function Complaints({child, language, onChanged}: {child: Complai
           {complaint.people && <li><strong>{t('المعنيّون', 'People involved')}:</strong> {complaint.people}</li>}
         </ul>}
         <div role="log" aria-label={t('المحادثة', 'Conversation')}>
-          {thread.messages.map((entry) => <div key={entry.id} style={{padding: '8px 10px', marginBlock: 6, borderRadius: 8, border: '1px solid #d9dee3', background: entry.by === 'school' ? '#eef6ff' : '#f6f7f8'}}>
+          {shown.messages.map((entry) => <div key={entry.id} style={{padding: '8px 10px', marginBlock: 6, borderRadius: 8, border: '1px solid #d9dee3', background: entry.by === 'school' ? '#eef6ff' : '#f6f7f8'}}>
             <small className="parent-small-time">{entry.by === 'parent' ? t('أنت', 'You') : entry.name || t('المدرسة', 'The school')} • {timeOf(entry.at)}</small>
             <div style={{whiteSpace: 'pre-wrap'}}>{entry.text}</div>
           </div>)}
-          {!thread.messages.length && <small className="parent-small-time">{t('وصلت الشكوى إلى المدرسة. سيظهر الرد هنا.', 'The complaint reached the school. The reply will appear here.')}</small>}
+          {!shown.messages.length && <small className="parent-small-time">{t('وصلت الشكوى إلى المدرسة. سيظهر الرد هنا.', 'The complaint reached the school. The reply will appear here.')}</small>}
         </div>
         {closed
           ? <Notice tone="slate" icon={<Check size={18}/>} role="status">{t(`أُغلقت هذه الشكوى بتاريخ ${dayOf(complaint.closedAt)}. إن حدث شيء جديد فافتح شكوى جديدة.`, `This complaint was closed on ${dayOf(complaint.closedAt)}. If something new happens, open a new complaint.`)}</Notice>
