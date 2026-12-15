@@ -369,6 +369,8 @@ struct ReceiptViewer: View {
     @EnvironmentObject private var lang: LanguageStore
     @Environment(\.dismiss) private var dismiss
     let doc: ReceiptDoc
+    /// The bar's title; the transfer receipt's own when nothing else is said (a notice's attachment uses the same viewer).
+    var title: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -382,7 +384,7 @@ struct ReceiptViewer: View {
                 }
             }
             .background(Brand.page.ignoresSafeArea())
-            .navigationTitle(lang.t("إيصال التحويل", "Transfer receipt"))
+            .navigationTitle(title ?? lang.t("إيصال التحويل", "Transfer receipt"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(lang.t("تم", "Done")) { dismiss() } } }
         }

@@ -181,8 +181,26 @@ const serverFor = {
   ManagerTask: ['lib/manager-insights.ts'],
   CafeteriaSummaryList: ['app/api/fushati/route.ts'],
   CafeteriaSummary: ['app/api/fushati/route.ts'],
+  StaffComplaintList: ['app/api/complaints/route.ts'],
+  StaffComplaintCounts: ['app/api/complaints/route.ts'],
+  StaffComplaintCount: ['app/api/complaints/route.ts'],
+  StaffComplaint: ['lib/complaints.ts'],
+  StaffComplaintDetail: ['app/api/complaints/route.ts'],
+  StaffComplaintMessage: ['lib/complaints.ts'],
+  StaffComplaintDone: ['app/api/complaints/route.ts'],
+  StaffNoticeList: ['app/api/absence-notices/route.ts'],
+  StaffNoticeCounts: ['app/api/absence-notices/route.ts'],
+  StaffNoticeCount: ['app/api/absence-notices/route.ts'],
+  StaffNotice: ['lib/absence-notices.ts'],
+  StaffNoticeFile: ['lib/absence-notices.ts'],
+  StaffNoteList: ['app/api/child-info/route.ts'],
+  StaffNoteCounts: ['app/api/child-info/route.ts'],
+  StaffNoteCount: ['app/api/child-info/route.ts'],
+  StaffNote: ['lib/family-info.ts'],
+  StaffFamilyFile: ['app/api/child-info/route.ts'],
+  FamilyStaffContact: ['lib/family-info.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -193,6 +211,16 @@ for (const [name, files] of Object.entries(serverFor)) {
     const snake = field.replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase()); // the database columns the route passes through
     ok(new RegExp('\\b(' + field + '|' + snake + ')\\b').test(source), `${name}.${field} is not in ${files.join(' or ')}`);
   }
+}
+
+// Student Affairs' complaints, absence notices and family notes: what the app sends is what the routes read.
+{
+  const complaintsRoute = read('app/api/complaints/route.ts');
+  const staffModels = read('ios/Khotwa/Core/StaffCommunicationModels.swift');
+  for (const op of ['seen', 'reply', 'note', 'status']) ok(complaintsRoute.includes("body.op === '" + op + "'") && staffModels.includes('let op = "' + op + '"'), 'the complaint operation ' + op + ' exists on both sides');
+  for (const status of ['investigating', 'answered', 'closed']) ok(read('lib/complaints.ts').includes("'" + status + "'") && read('ios/Khotwa/Features/Staff/Communication/StaffComplaintsScreen.swift').includes('"' + status + '"'), 'the reply status ' + status + ' is one the server knows');
+  for (const route of ['app/api/absence-notices/route.ts', 'app/api/child-info/route.ts']) ok(read(route).includes("body.op !== 'seen'") && staffModels.includes('struct Staff' + (route.includes('absence') ? 'Notices' : 'Notes') + 'Seen'), 'the «read» mark of ' + route + ' exists on both sides');
+  ok(read('app/api/absence-notices/route.ts').includes("searchParams.get('file')") && read('ios/Khotwa/Features/Staff/Communication/CommunicationStore.swift').includes('name: "file"'), 'the attachment is asked for the way the route reads it');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
