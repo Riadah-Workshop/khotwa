@@ -7,25 +7,25 @@ extension TripStore {
             offer = nil
             offerTrip = tripID
         }
-        if let value = await run(asAction: false, { try await api.get(ActivityOfferState.self, "/api/activity-offers", query: [URLQueryItem(name: "trip", value: tripID)]) }) { offer = value }
+        if let value = await run(asAction: false, { try await api.get(TripOfferState.self, "/api/activity-offers", query: [URLQueryItem(name: "trip", value: tripID)]) }) { offer = value }
     }
 
     /// Sends the trip to the parents of its children. Nil when it failed (`actionError` says why).
-    func sendOffer(_ draft: ActivityOfferSend) async -> ActivityOfferDone? {
-        guard !saving, ActivityOfferRules.halalas(draft.price) != nil else { return nil }
+    func sendOffer(_ draft: TripOfferSend) async -> TripOfferDone? {
+        guard !saving, TripOfferRules.halalas(draft.price) != nil else { return nil }
         saving = true
         defer { saving = false }
-        let answer = await run(asAction: true, { try await api.post(ActivityOfferDone.self, "/api/activity-offers", body: draft) })
+        let answer = await run(asAction: true, { try await api.post(TripOfferDone.self, "/api/activity-offers", body: draft) })
         await loadOffer(draft.tripId)
         return answer
     }
 
     /// «remind» (the parents who have not answered, once a day) or «cancel» (the offer is taken back).
-    func commandOffer(_ op: String, offerId: String, tripId: String) async -> ActivityOfferDone? {
+    func commandOffer(_ op: String, offerId: String, tripId: String) async -> TripOfferDone? {
         guard !saving, op == "remind" || op == "cancel" else { return nil }
         saving = true
         defer { saving = false }
-        let answer = await run(asAction: true, { try await api.post(ActivityOfferDone.self, "/api/activity-offers", body: ActivityOfferCommand(op: op, offerId: offerId)) })
+        let answer = await run(asAction: true, { try await api.post(TripOfferDone.self, "/api/activity-offers", body: TripOfferCommand(op: op, offerId: offerId)) })
         await loadOffer(tripId)
         if op == "cancel" { await reload() }
         return answer

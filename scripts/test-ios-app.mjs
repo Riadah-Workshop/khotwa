@@ -447,7 +447,7 @@ for (const [name, files] of Object.entries(serverFor)) {
   const route = read('app/api/activity-offers/route.ts'), lib = read('lib/activity-offers.ts'), swiftOffers = read('ios/Khotwa/Core/ActivityOffersModels.swift'), store = read('ios/Khotwa/Features/Staff/Trips/TripOffers.swift'), tests = read('ios/KhotwaTests/ActivityOffersTests.swift');
   for (const op of ['send', 'remind', 'cancel']) ok(route.includes("body.op === '" + op + "'") || route.includes("'" + op + "'"), 'the server has the ' + op + ' operation');
   ok(swiftOffers.includes('let op = "send"') && store.includes('op == "remind" || op == "cancel"') && store.includes('"/api/activity-offers"') && store.includes('name: "trip"'), 'the app sends those operations to the offers route');
-  for (const field of ['tripId', 'price', 'paymentNote', 'bring', 'replyBy']) ok(/ActivityOfferSend[\s\S]*?\n}\n/.exec(swiftOffers)?.[0].includes('let ' + field + ':') && (route + lib).includes('body.' + field), 'the send body has «' + field + '»');
+  for (const field of ['tripId', 'price', 'paymentNote', 'bring', 'replyBy']) ok(/TripOfferSend[\s\S]*?\n}\n/.exec(swiftOffers)?.[0].includes('let ' + field + ':') && (route + lib).includes('body.' + field), 'the send body has «' + field + '»');
   const {priceHalalas, formatPrice, ACTIVITY_LIMITS} = await import('../lib/activity-offers.ts');
   ok(swiftOffers.includes('maxPriceRiyals = ' + ACTIVITY_LIMITS.maxPriceRiyals) && swiftOffers.includes('paymentNoteMax = ' + ACTIVITY_LIMITS.paymentNote) && swiftOffers.includes('bringMax = ' + ACTIVITY_LIMITS.bring), 'the limits are the website\'s');
   same([...(/declineKinds = \[([^\]]+)\]/.exec(swiftOffers)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]), [...(/DECLINE_KINDS = \[([^\]]+)\]/.exec(lib)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]), 'the decline reasons are the website\'s');
@@ -456,10 +456,23 @@ for (const [name, files] of Object.entries(serverFor)) {
     ok(tests.includes('("' + raw + '", ' + (answer.ok ? answer.halalas : -1) + ')'), 'the app\'s price for «' + raw + '» is the website\'s');
   }
   ok(tests.includes('price(4550, arabic), "' + formatPrice(4550, 'ar') + '"') && tests.includes('price(4500, arabic), "' + formatPrice(4500, 'ar') + '"') && tests.includes('price(0, english), "' + formatPrice(0, 'en') + '"') && tests.includes('price(5, arabic), "' + formatPrice(5, 'ar') + '"'), 'a price is written as the website writes it');
-  const staffViews = /export function staffAnswerView[\s\S]*?\n}\n/.exec(lib)?.[0] ?? '', swiftAnswer = /struct ActivityAnswer[\s\S]*?\n}\n/.exec(swiftOffers)?.[0] ?? '';
+  const staffViews = /export function staffAnswerView[\s\S]*?\n}\n/.exec(lib)?.[0] ?? '', swiftAnswer = /struct TripOfferAnswer[\s\S]*?\n}\n/.exec(swiftOffers)?.[0] ?? '';
   same([...swiftAnswer.matchAll(/^    let (\w+):/gm)].map((m) => m[1]).sort(), [...staffViews.matchAll(/^\s+(\w+): row\./gm), ...staffViews.matchAll(/, (\w+): row\./g)].map((m) => m[1]).sort(), 'the answer has the fields the website sends staff');
-  const countsFn = /export function answerCounts[\s\S]*?\n}\n/.exec(lib)?.[0] ?? '', swiftCounts = /struct ActivityCounts[\s\S]*?\n}\n/.exec(swiftOffers)?.[0] ?? '';
+  const countsFn = /export function answerCounts[\s\S]*?\n}\n/.exec(lib)?.[0] ?? '', swiftCounts = /struct TripOfferCounts[\s\S]*?\n}\n/.exec(swiftOffers)?.[0] ?? '';
   same([...swiftCounts.matchAll(/^    let (\w+):/gm)].map((m) => m[1]).sort(), [...(/const counts = \{([^}]+)\}/.exec(countsFn)?.[1] ?? '').matchAll(/(\w+): 0|total: /g)].map((m) => m[1] ?? 'total').sort(), 'the counts are the website\'s');
+}
+
+// A top-level type is declared once in the app: two files with the same name do not compile («invalid redeclaration»), and Swift cannot be built here.
+{
+  const seenAt = new Map();
+  for (const path of appFiles) {
+    for (const match of read(path).matchAll(/^(?:final |private |fileprivate )*(?:struct|enum|class|actor|protocol) (\w+)/gm)) {
+      const name = match[1];
+      if (/^(?:private|fileprivate)/.test(match[0])) continue;
+      ok(!seenAt.has(name), name + ' is declared in ' + path + ' and in ' + seenAt.get(name));
+      seenAt.set(name, path);
+    }
+  }
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.

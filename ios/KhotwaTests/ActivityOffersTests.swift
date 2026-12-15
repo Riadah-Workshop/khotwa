@@ -13,7 +13,7 @@ final class ActivityOffersTests: XCTestCase {
     }
 
     func testTheOfferOfATripDecodes() throws {
-        let state = try decode(ActivityOfferState.self, #"""
+        let state = try decode(TripOfferState.self, #"""
         {"today":"2026-12-15","offer":{"id":"o1","tripId":"t1","kind":"trip","title":"رحلة المتحف","destination":"المتحف","date":"2026-12-30","meetingTime":"07:00","departureTime":"07:30","returnTime":"12:00","supervisor":"أ. خالد","details":"","bring":"ماء","priceHalalas":4550,"paymentNote":"نقدًا","replyBy":"2026-12-25","status":"open","sentAt":"2026-12-15T08:00:00.000Z"},
          "remindedToday":false,"counts":{"total":3,"pending":1,"approved":1,"declined":1,"price":1,"type":0,"other":0},
          "answers":[{"id":"a1","studentId":"s1","studentName":"حسن","grade":"الأول","classroom":"أ","answer":"declined","declineKind":"price","declineNote":"","answeredAt":"2026-12-15T09:00:00.000Z"}]}
@@ -21,19 +21,19 @@ final class ActivityOffersTests: XCTestCase {
         XCTAssertEqual(state.offer?.priceHalalas, 4550)
         XCTAssertEqual(state.counts.price, 1)
         XCTAssertEqual(state.answers[0].declineKind, "price")
-        let none = try decode(ActivityOfferState.self, #"{"today":"2026-12-15","offer":null,"counts":{"total":0,"pending":0,"approved":0,"declined":0,"price":0,"type":0,"other":0},"answers":[]}"#)
+        let none = try decode(TripOfferState.self, #"{"today":"2026-12-15","offer":null,"counts":{"total":0,"pending":0,"approved":0,"declined":0,"price":0,"type":0,"other":0},"answers":[]}"#)
         XCTAssertNil(none.offer)
-        XCTAssertEqual(try decode(ActivityOfferDone.self, #"{"ok":true,"id":"o1","sent":28,"noPhone":2,"notified":true}"#).sent, 28)
-        XCTAssertEqual(try decode(ActivityOfferDone.self, #"{"ok":true,"reminded":5,"notified":false}"#).reminded, 5)
+        XCTAssertEqual(try decode(TripOfferDone.self, #"{"ok":true,"id":"o1","sent":28,"noPhone":2,"notified":true}"#).sent, 28)
+        XCTAssertEqual(try decode(TripOfferDone.self, #"{"ok":true,"reminded":5,"notified":false}"#).reminded, 5)
     }
 
     func testTheBodiesAreTheRoutes() throws {
-        let send = try json(ActivityOfferSend(tripId: "t1", price: "45.5", paymentNote: "نقدًا", bring: "ماء", replyBy: "2026-12-25"))
+        let send = try json(TripOfferSend(tripId: "t1", price: "45.5", paymentNote: "نقدًا", bring: "ماء", replyBy: "2026-12-25"))
         XCTAssertEqual(send["op"] as? String, "send")
         XCTAssertEqual(send["tripId"] as? String, "t1")
         XCTAssertEqual(send["price"] as? String, "45.5")
         XCTAssertEqual(send["replyBy"] as? String, "2026-12-25")
-        let remind = try json(ActivityOfferCommand(op: "remind", offerId: "o1"))
+        let remind = try json(TripOfferCommand(op: "remind", offerId: "o1"))
         XCTAssertEqual(remind["op"] as? String, "remind")
         XCTAssertEqual(remind["offerId"] as? String, "o1")
     }
@@ -62,23 +62,23 @@ final class ActivityOffersTests: XCTestCase {
     ]
 
     func testThePriceIsTheWebsitesOwn() {
-        for (text, expected) in priceVectors { XCTAssertEqual(ActivityOfferRules.halalas(text) ?? -1, expected, text) }
+        for (text, expected) in priceVectors { XCTAssertEqual(TripOfferRules.halalas(text) ?? -1, expected, text) }
     }
 
     func testThePriceIsWrittenAsTheWebsiteWritesIt() {
         let arabic = TestLanguage.make(.ar, for: self)
         let english = TestLanguage.make(.en, for: self)
-        XCTAssertEqual(ActivityOfferRules.price(0, arabic), "مجاني")
-        XCTAssertEqual(ActivityOfferRules.price(0, english), "Free")
-        XCTAssertEqual(ActivityOfferRules.price(4500, arabic), "45 ريال")
-        XCTAssertEqual(ActivityOfferRules.price(4550, arabic), "45.50 ريال")
-        XCTAssertEqual(ActivityOfferRules.price(4550, english), "45.50 SAR")
-        XCTAssertEqual(ActivityOfferRules.price(5, arabic), "0.05 ريال")
+        XCTAssertEqual(TripOfferRules.price(0, arabic), "مجاني")
+        XCTAssertEqual(TripOfferRules.price(0, english), "Free")
+        XCTAssertEqual(TripOfferRules.price(4500, arabic), "45 ريال")
+        XCTAssertEqual(TripOfferRules.price(4550, arabic), "45.50 ريال")
+        XCTAssertEqual(TripOfferRules.price(4550, english), "45.50 SAR")
+        XCTAssertEqual(TripOfferRules.price(5, arabic), "0.05 ريال")
     }
 
     func testTheFormIsRefusedWhereTheServerWouldRefuseIt() {
         func problem(_ price: String = "", note: String = "", bring: String = "", reply: String = "") -> String? {
-            ActivityOfferRules.problem(price: price, paymentNote: note, bring: bring, replyBy: reply, today: "2026-12-15", eventDate: "2026-12-30", arabic: true)
+            TripOfferRules.problem(price: price, paymentNote: note, bring: bring, replyBy: reply, today: "2026-12-15", eventDate: "2026-12-30", arabic: true)
         }
         XCTAssertNil(problem())
         XCTAssertNil(problem("45", reply: "2026-12-15"))
@@ -95,21 +95,21 @@ final class ActivityOffersTests: XCTestCase {
         func trip(_ status: String?, _ execution: String?, _ day: String) -> StaffTrip {
             StaffTrip(id: "t", kind: "trip", title: "رحلة", destination: nil, eventDate: day, meetingTime: "07:00", departureTime: nil, returnTime: "12:00", supervisor: "أ", details: nil, status: status, executionStatus: execution, revision: 1, createdAt: nil, actor: nil)
         }
-        XCTAssertTrue(ActivityOfferRules.canSend(trip("open", "planning", "2026-12-16"), today: "2026-12-15"))
-        XCTAssertFalse(ActivityOfferRules.canSend(trip("open", "planning", "2026-12-15"), today: "2026-12-15"), "the day itself is too late")
-        XCTAssertFalse(ActivityOfferRules.canSend(trip("closed", "planning", "2026-12-16"), today: "2026-12-15"))
-        XCTAssertFalse(ActivityOfferRules.canSend(trip("open", "completed", "2026-12-16"), today: "2026-12-15"))
+        XCTAssertTrue(TripOfferRules.canSend(trip("open", "planning", "2026-12-16"), today: "2026-12-15"))
+        XCTAssertFalse(TripOfferRules.canSend(trip("open", "planning", "2026-12-15"), today: "2026-12-15"), "the day itself is too late")
+        XCTAssertFalse(TripOfferRules.canSend(trip("closed", "planning", "2026-12-16"), today: "2026-12-15"))
+        XCTAssertFalse(TripOfferRules.canSend(trip("open", "completed", "2026-12-16"), today: "2026-12-15"))
     }
 
     func testEveryDeclineReasonHasWordsInBothLanguages() {
         let arabic = TestLanguage.make(.ar, for: self)
         let english = TestLanguage.make(.en, for: self)
-        for kind in ActivityOfferRules.declineKinds { XCTAssertNotEqual(ActivityOfferRules.declineName(kind, arabic), ActivityOfferRules.declineName(kind, english), kind) }
+        for kind in TripOfferRules.declineKinds { XCTAssertNotEqual(TripOfferRules.declineName(kind, arabic), TripOfferRules.declineName(kind, english), kind) }
     }
 
     func testTheStoreSendsNothingWithABadPrice() async {
         let store = TripStore()
-        let sent = await store.sendOffer(ActivityOfferSend(tripId: "t", price: "abc", paymentNote: "", bring: "", replyBy: ""))
+        let sent = await store.sendOffer(TripOfferSend(tripId: "t", price: "abc", paymentNote: "", bring: "", replyBy: ""))
         XCTAssertNil(sent)
         let other = await store.commandOffer("delete", offerId: "o", tripId: "t")
         XCTAssertNil(other)

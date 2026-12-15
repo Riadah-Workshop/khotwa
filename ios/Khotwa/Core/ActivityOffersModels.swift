@@ -2,7 +2,7 @@ import Foundation
 
 /// Activity approvals, the school's side: a trip or activity sent to the parents of its children through the app, who answered and why.
 /// Shapes and rules are `lib/activity-offers.ts` and `app/api/activity-offers/route.ts`.
-struct ActivityOffer: Codable, Equatable, Identifiable {
+struct TripOffer: Codable, Equatable, Identifiable {
     let id: String
     let tripId: String
     let title: String
@@ -15,7 +15,7 @@ struct ActivityOffer: Codable, Equatable, Identifiable {
     let sentAt: String?
 }
 
-struct ActivityCounts: Codable, Equatable {
+struct TripOfferCounts: Codable, Equatable {
     let total: Int
     let pending: Int
     let approved: Int
@@ -25,7 +25,7 @@ struct ActivityCounts: Codable, Equatable {
     let other: Int
 }
 
-struct ActivityAnswer: Codable, Equatable, Identifiable {
+struct TripOfferAnswer: Codable, Equatable, Identifiable {
     let id: String
     let studentId: String
     let studentName: String
@@ -40,16 +40,16 @@ struct ActivityAnswer: Codable, Equatable, Identifiable {
 }
 
 /// `GET /api/activity-offers?trip=<id>`: the open offer of one trip, if there is one.
-struct ActivityOfferState: Codable, Equatable {
+struct TripOfferState: Codable, Equatable {
     let today: String
-    let offer: ActivityOffer?
+    let offer: TripOffer?
     let remindedToday: Bool?
-    let counts: ActivityCounts
-    let answers: [ActivityAnswer]
+    let counts: TripOfferCounts
+    let answers: [TripOfferAnswer]
 }
 
 /// What the school adds to the trip when it sends it to parents.
-struct ActivityOfferSend: Encodable {
+struct TripOfferSend: Encodable {
     let op = "send"
     let tripId: String
     let price: String
@@ -58,13 +58,13 @@ struct ActivityOfferSend: Encodable {
     let replyBy: String
 }
 
-struct ActivityOfferCommand: Encodable {
+struct TripOfferCommand: Encodable {
     let op: String
     let offerId: String
 }
 
 /// The answer of send, remind and cancel (each fills what it has).
-struct ActivityOfferDone: Codable, Equatable {
+struct TripOfferDone: Codable, Equatable {
     let ok: Bool
     let id: String?
     let sent: Int?
@@ -73,7 +73,7 @@ struct ActivityOfferDone: Codable, Equatable {
     let notified: Bool?
 }
 
-enum ActivityOfferRules {
+enum TripOfferRules {
     static let maxPriceRiyals = 5000
     static let paymentNoteMax = 300
     static let bringMax = 500

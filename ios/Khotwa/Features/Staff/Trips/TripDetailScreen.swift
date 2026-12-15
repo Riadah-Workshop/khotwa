@@ -116,7 +116,7 @@ struct TripDetailScreen: View {
     private func offerSection(_ trip: StaffTrip) -> some View {
         Section {
             NavigationLink {
-                ActivityOfferScreen(store: store, tripID: trip.id)
+                TripOfferScreen(store: store, tripID: trip.id)
             } label: {
                 Label(lang.t("طلب موافقة أولياء الأمور عبر التطبيق", "Ask the parents to approve in the app"), systemImage: "paperplane.fill")
             }

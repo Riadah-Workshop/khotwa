@@ -3,7 +3,7 @@ import SwiftUI
 /// Activity approvals: send a trip or activity from the school's list to the parents of its children through the app, remind those who have not
 /// answered, take it back, and see who agreed, who declined and why. The place, times and supervisor come from the trip; the school adds the price,
 /// how to pay, what to bring and the day it wants the answers by.
-struct ActivityOfferScreen: View {
+struct TripOfferScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: TripStore
     let tripID: String
@@ -85,7 +85,7 @@ struct ActivityOfferScreen: View {
         confirming = nil
         Task {
             if op == "send", let trip = trip {
-                let draft = ActivityOfferSend(tripId: trip.id, price: price.trimmed, paymentNote: paymentNote.trimmed, bring: bring.trimmed, replyBy: wantsReplyDay ? DateText.day(replyDay) : "")
+                let draft = TripOfferSend(tripId: trip.id, price: price.trimmed, paymentNote: paymentNote.trimmed, bring: bring.trimmed, replyBy: wantsReplyDay ? DateText.day(replyDay) : "")
                 if let done = await store.sendOffer(draft) {
                     var text = lang.t("أُرسل الطلب إلى ", "Sent to ") + String(done.sent ?? 0) + lang.t(" من أولياء الأمور.", " parents.")
                     if let none = done.noPhone, none > 0 { text += " " + lang.t("\(none) بلا رقم صالح؛ يبقى لهم النموذج الورقي.", "\(none) have no usable number; the paper form stays for them.") }
@@ -104,7 +104,7 @@ struct ActivityOfferScreen: View {
 
     private func form(_ trip: StaffTrip) -> some View {
         Group {
-            if ActivityOfferRules.canSend(trip, today: today) {
+            if TripOfferRules.canSend(trip, today: today) {
                 Section {
                     TextField(lang.t("السعر بالريال (فارغ = مجاني)", "Price in riyals (empty = free)"), text: $price)
                         .keyboardType(.decimalPad).environment(\.layoutDirection, .leftToRight)
@@ -137,17 +137,17 @@ struct ActivityOfferScreen: View {
 
     private var problem: String? {
         guard let trip = trip else { return nil }
-        return ActivityOfferRules.problem(price: price, paymentNote: paymentNote, bring: bring, replyBy: wantsReplyDay ? DateText.day(replyDay) : "", today: today, eventDate: trip.eventDate, arabic: lang.language.isArabic)
+        return TripOfferRules.problem(price: price, paymentNote: paymentNote, bring: bring, replyBy: wantsReplyDay ? DateText.day(replyDay) : "", today: today, eventDate: trip.eventDate, arabic: lang.language.isArabic)
     }
 
     // MARK: After it is sent
 
-    private func sent(_ trip: StaffTrip, _ offer: ActivityOffer, _ state: ActivityOfferState) -> some View {
+    private func sent(_ trip: StaffTrip, _ offer: TripOffer, _ state: TripOfferState) -> some View {
         let counts = state.counts
         let rows = state.answers.filter { filter == "all" || $0.answer == filter }
         return Group {
             Section {
-                fact(lang.t("السعر", "Price"), ActivityOfferRules.price(offer.priceHalalas, lang))
+                fact(lang.t("السعر", "Price"), TripOfferRules.price(offer.priceHalalas, lang))
                 if let note = offer.paymentNote, !note.isEmpty { fact(lang.t("الدفع", "Payment"), note) }
                 if let things = offer.bring, !things.isEmpty { fact(lang.t("يحضر الطالب", "To bring"), things) }
                 if let by = offer.replyBy, !by.isEmpty { fact(lang.t("الرد قبل", "Answer by"), DateText.medium(by, lang.language)) }
@@ -164,9 +164,9 @@ struct ActivityOfferScreen: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 if counts.declined > 0 {
-                    ForEach(ActivityOfferRules.declineKinds, id: \.self) { kind in
+                    ForEach(TripOfferRules.declineKinds, id: \.self) { kind in
                         let number = kind == "price" ? counts.price : (kind == "type" ? counts.type : counts.other)
-                        if number > 0 { fact(ActivityOfferRules.declineName(kind, lang), String(number)) }
+                        if number > 0 { fact(TripOfferRules.declineName(kind, lang), String(number)) }
                     }
                 }
             }
@@ -192,7 +192,7 @@ struct ActivityOfferScreen: View {
                         Text(classLabel(row.grade, row.classroom)).font(.caption).foregroundColor(.secondary)
                         if row.answer == "declined" {
                             let kind = row.declineKind ?? ""
-                            Text(ActivityOfferRules.declineName(kind, lang) + ((row.declineNote ?? "").isEmpty ? "" : " — " + (row.declineNote ?? ""))).font(.footnote).foregroundColor(.secondary)
+                            Text(TripOfferRules.declineName(kind, lang) + ((row.declineNote ?? "").isEmpty ? "" : " — " + (row.declineNote ?? ""))).font(.footnote).foregroundColor(.secondary)
                         }
                     }
                     .padding(.vertical, 2)
