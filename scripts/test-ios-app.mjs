@@ -220,8 +220,12 @@ const serverFor = {
   PaperList: ['app/api/platform-papers/route.ts'],
   PlatformPaper: ['lib/platform-papers.ts'],
   PaperSaved: ['app/api/platform-papers/route.ts'],
+  StaffTask: ['lib/school-work.ts'],
+  StaffEvidence: ['lib/school-work.ts'],
+  StaffWorkData: ['lib/school-work.ts'],
+  WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -312,6 +316,27 @@ for (const [name, files] of Object.entries(serverFor)) {
   ok(lib.includes("v.notes.length>5000") && swiftModels.includes('notesMax = 5000'), 'the paper notes limit is the website\'s');
   ok(lib.includes("v.status==='أُعيدت'&&!v.returned||v.status==='موقعة'&&!v.signed||v.status==='لم تُعد'&&v.returned"), 'the paper consistency rule the app copies is still the server\'s');
   ok(read('app/api/platform-papers/route.ts').includes('Number.isInteger(v.revision)'), 'a change of a saved paper carries its revision');
+}
+
+// The follow-up appointments and the evidence file: the operations, the limits and the groups are the website's.
+{
+  const lib = read('lib/school-work.ts');
+  const swiftRules = read('ios/Khotwa/Core/SchoolWorkModels.swift');
+  const route = read('app/api/school-work/route.ts');
+  const store = read('ios/Khotwa/Features/Staff/Work/WorkStore.swift');
+  ok(route.includes('/api/school-work') || route.includes('export async function POST'), 'the school work route takes writes');
+  for (const op of ['task-save', 'task-status', 'evidence-save', 'evidence-archive']) ok(lib.includes("input.op==='" + op + "'") && store.includes('op: "' + op + '"'), 'the server has the ' + op + ' operation the app sends');
+  ok(!/op: "(trip|activity)-/.test(store), 'the work store never sends a trip or activity operation (those are the trips screens)');
+  const domains = [...(/WORK_DOMAINS=\[([^\]]+)\]/.exec(lib)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const appDomains = [...(/static let domains = \[([^\]]+)\]/.exec(swiftRules)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  same(appDomains, domains, 'the evidence fields are the server\'s, in its order');
+  ok(lib.includes("short=z.string().trim().max(200)") && lib.includes("note=z.string().trim().max(3000)") && swiftRules.includes('titleMax = 200') && swiftRules.includes('notesMax = 3000') && swiftRules.includes('titleMin = 2'), 'the title and notes limits are the website\'s');
+  ok(lib.includes("title:short.min(2)") && lib.includes('outcome.length>0') && lib.includes("'وثّق نتيجة المتابعة'"), 'an appointment is closed only with its outcome');
+  ok(lib.includes("return task.status==='done'?'done':task.dueDate<today?'overdue':task.dueDate===today?'today':'upcoming'"), 'the appointment groups the app copies are still the website\'s');
+  const upload = read('app/api/evidence-file/route.ts'), batch = read('lib/evidence-batch.ts');
+  ok(batch.includes('files.length>20') && batch.includes('8*1024*1024') && swiftRules.includes('maxFiles = 20') && swiftRules.includes('maxFileBytes = 8 * 1024 * 1024'), 'at most 20 files of 8 MB, as on the website');
+  ok(upload.includes("form.get('id')") && upload.includes("form.get('file')") && store.includes('"/api/evidence-file"') && store.includes('fields: ["id": id]'), 'a file is sent as the form the upload route reads');
+  ok(/studentId:id\.nullable\(\)/.test(lib) && /try container\.encode\(studentId, forKey: \.studentId\)/.test(swiftRules), 'a missing student is sent as null, which the server requires');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
