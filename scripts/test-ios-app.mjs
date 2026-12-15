@@ -199,8 +199,15 @@ const serverFor = {
   StaffNote: ['lib/family-info.ts'],
   StaffFamilyFile: ['app/api/child-info/route.ts'],
   FamilyStaffContact: ['lib/family-info.ts'],
+  ParentGrantList: ['app/api/parents/route.ts'],
+  ParentGrant: ['app/api/parents/route.ts'],
+  ParentAccountDone: ['app/api/parents/route.ts'],
+  AbsenceOfficerList: ['app/api/absence-officers/route.ts'],
+  AbsenceOfficer: ['app/api/absence-officers/route.ts'],
+  OfficerInvitation: ['app/api/absence-officers/route.ts'],
+  OfficerDone: ['app/api/absence-officers/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -221,6 +228,20 @@ for (const [name, files] of Object.entries(serverFor)) {
   for (const status of ['investigating', 'answered', 'closed']) ok(read('lib/complaints.ts').includes("'" + status + "'") && read('ios/Khotwa/Features/Staff/Communication/StaffComplaintsScreen.swift').includes('"' + status + '"'), 'the reply status ' + status + ' is one the server knows');
   for (const route of ['app/api/absence-notices/route.ts', 'app/api/child-info/route.ts']) ok(read(route).includes("body.op !== 'seen'") && staffModels.includes('struct Staff' + (route.includes('absence') ? 'Notices' : 'Notes') + 'Seen'), 'the «read» mark of ' + route + ' exists on both sides');
   ok(read('app/api/absence-notices/route.ts').includes("searchParams.get('file')") && read('ios/Khotwa/Features/Staff/Communication/CommunicationStore.swift').includes('name: "file"'), 'the attachment is asked for the way the route reads it');
+}
+
+// Student Affairs' account screens: the operations and limits are the routes' own.
+{
+  const parentsRoute = read('app/api/parents/route.ts');
+  const officersRoute = read('app/api/absence-officers/route.ts');
+  const accountsStore = read('ios/Khotwa/Features/Staff/Accounts/AccountsStore.swift');
+  for (const op of ['activate', 'reset', 'disable', 'unlock']) ok(parentsRoute.includes("'" + op + "'") && accountsStore.includes('"' + op + '"'), 'the parent account operation ' + op + ' exists on both sides');
+  for (const op of ['add', 'set-active', 'resend', 'unlock', 'remove']) ok(officersRoute.includes("z.literal('" + op + "')") || officersRoute.includes("'" + op + "'"), 'the officer operation ' + op + ' is the route\'s');
+  const accountModels = read('ios/Khotwa/Core/StaffAccountsModels.swift');
+  for (const op of ['add', 'set-active', 'remove']) ok(accountModels.includes('let op = "' + op + '"'), 'the app sends the officer operation ' + op);
+  const limits = read('lib/absence-officer.ts');
+  ok(/name:\s*\{min:\s*3,\s*max:\s*150\}/.test(limits) && accountModels.includes('nameMin = 3') && accountModels.includes('nameMax = 150'), 'the officer name limits are the website\'s');
+  ok(parentsRoute.includes('v.studentIds.length>20') && accountsStore.includes('prefix(20)') === false && read('ios/Khotwa/Features/Staff/Accounts/ParentAccountsScreen.swift').includes('prefix(20)'), 'at most 20 children are linked, as the route allows');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.

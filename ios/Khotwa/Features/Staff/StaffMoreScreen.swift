@@ -13,6 +13,7 @@ struct StaffMoreScreen: View {
     @ObservedObject var reports: ReportStore
     @ObservedObject var trips: TripStore
     @ObservedObject var comms: CommunicationStore
+    @ObservedObject var accounts: AccountsStore
 
     var body: some View {
         NavigationStack {
@@ -75,6 +76,20 @@ struct StaffMoreScreen: View {
                     }
                 } header: {
                     Text(lang.t("الخدمات", "Services"))
+                }
+                Section {
+                    NavigationLink {
+                        ParentAccountsScreen(store: accounts, staff: staff)
+                    } label: {
+                        row(lang.t("حسابات أولياء الأمور", "Parents' accounts"), icon: "person.badge.key.fill", tone: .green, badge: 0)
+                    }
+                    NavigationLink {
+                        AbsenceOfficersScreen(store: accounts)
+                    } label: {
+                        row(lang.t("مسؤولو الغياب", "Absence officers"), icon: "checklist", tone: .red, badge: 0)
+                    }
+                } header: {
+                    Text(lang.t("الحسابات", "Accounts"))
                 }
                 Section {
                     NavigationLink {
