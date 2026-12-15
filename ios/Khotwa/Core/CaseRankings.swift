@@ -90,7 +90,7 @@ enum CaseRankings {
         let least = max(1, threshold)
         let needle = key(query)
         let rows: [RankedStudent] = students.compactMap { student in
-            guard (student.active ?? 0) != 0, grade.isEmpty || student.grade == grade, classroom.isEmpty || student.classroom == classroom, key(student.name).contains(needle) else { return nil }
+            guard (student.active ?? 0) != 0, grade.isEmpty || student.grade == grade, classroom.isEmpty || student.classroom == classroom, needle.isEmpty || key(student.name).contains(needle) else { return nil }
             let records = (byStudent[student.id] ?? []).sorted { ($0.occurredAt ?? "") > ($1.occurredAt ?? "") }
             guard records.count >= least else { return nil }
             return RankedStudent(student: student, count: records.count, lastCase: records.first?.occurredAt ?? "")
