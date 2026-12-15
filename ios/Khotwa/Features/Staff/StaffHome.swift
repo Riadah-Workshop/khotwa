@@ -17,6 +17,7 @@ struct StaffHome: View {
     @StateObject private var papers = PapersStore()
     @StateObject private var work = WorkStore()
     @StateObject private var cards = CardsStore()
+    @StateObject private var parentMessages = ParentMessagesStore()
 
     private var accountNote: String {
         lang.t(
@@ -35,7 +36,7 @@ struct StaffHome: View {
                 .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
             StudentsScreen(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
-            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements, reports: reports, trips: trips, comms: comms, accounts: accounts, papers: papers, work: work, cards: cards)
+            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements, reports: reports, trips: trips, comms: comms, accounts: accounts, papers: papers, work: work, cards: cards, parentMessages: parentMessages)
                 .tabItem { Label(lang.t("المزيد", "More"), systemImage: "ellipsis.circle") }
                 .badge(leave.pending + inbox.unread + comms.waiting)
         }
@@ -52,6 +53,7 @@ struct StaffHome: View {
             papers.attach(session: session, lang: lang)
             work.attach(session: session, lang: lang)
             cards.attach(session: session, lang: lang)
+            parentMessages.attach(session: session, lang: lang)
             await store.load()
             await leave.loadCount()
             await inbox.refreshCount()

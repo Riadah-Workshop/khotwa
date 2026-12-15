@@ -17,6 +17,7 @@ struct StaffMoreScreen: View {
     @ObservedObject var papers: PapersStore
     @ObservedObject var work: WorkStore
     @ObservedObject var cards: CardsStore
+    @ObservedObject var parentMessages: ParentMessagesStore
 
     var body: some View {
         NavigationStack {
@@ -61,6 +62,11 @@ struct StaffMoreScreen: View {
                         EvidenceScreen(store: work, staff: staff)
                     } label: {
                         row(lang.t("ملف الشواهد", "Evidence file"), icon: "tray.full.fill", tone: .teal, badge: 0)
+                    }
+                    NavigationLink {
+                        ParentMessagesScreen(store: parentMessages, staff: staff)
+                    } label: {
+                        row(lang.t("رسائل أولياء الأمور", "Parents' messages"), icon: "envelope.fill", tone: .green, badge: parentMessages.waiting)
                     }
                     NavigationLink {
                         FileCardsScreen(store: cards, staff: staff)
