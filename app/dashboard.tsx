@@ -90,7 +90,7 @@ const NotificationsTab = deferPanel(() => import('./inbox/notifications-tab'));
 const LeaveRequestsPanel = deferPanel(() => import('./leave-requests-panel'));
 const AbsenceNoticesPanel = deferPanel(() => import('./absence-notices-panel'));
 const FamilyNotesPanel = deferPanel(() => import('./family-info-panel'));
-const StudentFamilyInfo = deferPanel(() => import('./family-info-panel').then((module) => ({default: module.StudentFamilyInfo})));
+const StudentFamilyInfo = deferPanel(() => import('./student-family-info'));
 const AttendanceReportPanel = deferPanel(() => import('./attendance-report-panel'));
 const BatchLate = deferPanel(() => import('./batch-late'));
 const BatchEntryPrint = deferPanel(() => import('./batch-late').then(m => ({default: m.BatchEntryPrint})));
