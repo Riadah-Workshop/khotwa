@@ -15,6 +15,7 @@ import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
+import {deleteSchoolStatements,parentFileKeys} from '../../../lib/parent-data';
 import {liftLoginLock,loginLockKey,staffLockKeys} from '../../../lib/login-lock';
 export const dynamic='force-dynamic';
 const id=z.string().regex(/^(?:default|[a-f0-9]{12})$/);
@@ -212,6 +213,8 @@ export async function POST(req:Request){
    // Disable sessions before deleting data; never allow deleting the legacy partition.
    await db.prepare('UPDATE khotwa_schools SET active=0 WHERE id=?').bind(v.schoolId).run();
    const keys=(await db.prepare(`SELECT file_key FROM "${tableName(v.schoolId,'school_evidence')}" WHERE file_key<>''`).all<{file_key:string}>()).results;
+   // The attachments of parents' absence notices go too (docs/ABSENCE-NOTICES.md).
+   for(const key of await parentFileKeys(db,v.schoolId))keys.push({file_key:key});
    const bucket=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;
    if(keys.length&&!bucket)return json({error:'تعذر حذف المدرسة: مرفقات R2 غير متاحة. المدرسة موقوفة حفاظاً على البيانات.'},503);
    // Remove attachments first to prevent leaving orphaned private data.
@@ -229,7 +232,7 @@ export async function POST(req:Request){
    // D1 DROP TABLE automatically removes the table's indexes; children first.
    for(const name of [...order].reverse())await db.prepare(`DROP TABLE IF EXISTS "${tableName(v.schoolId,name)}"`).run();
    // The school's visitor portal goes with it: the secret link stops working and every visit with its history is erased (docs/VISITOR-PORTAL.md). So do its leave requests (docs/LEAVE-REQUESTS.md).
-   await db.batch([db.prepare('DELETE FROM khotwa_visit_events WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visits WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visitor_portals WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_leave_requests WHERE school_id=?').bind(v.schoolId)]);
+   await db.batch([db.prepare('DELETE FROM khotwa_visit_events WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visits WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visitor_portals WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_leave_requests WHERE school_id=?').bind(v.schoolId),...deleteSchoolStatements(db,v.schoolId)]);
    // Who added each student and the 30-day copies of deleted students go with the school (docs/STUDENT-DELETE.md).
    await db.batch([db.prepare('DELETE FROM khotwa_student_origins WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_student_trash WHERE school_id=?').bind(v.schoolId)]);
    const accounts=(await db.prepare('SELECT id FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId).all<{id:string}>()).results;

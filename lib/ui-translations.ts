@@ -2011,6 +2011,8 @@ Object.assign(UI_EN,{
 Object.assign(UI_EN,{
  'القبول والنقل':'Admissions and transfers',
  'طلبات الاستئذان':'Leave requests',
+ 'إبلاغات الغياب':'Absence notices',
+ 'أبلغ ولي الأمر':'Parent informed the school',
  'أوراق عدم التفاعل':'Platform papers',
  'الشواهد':'Evidence',
  'تأخر الحصص':'Class lateness',

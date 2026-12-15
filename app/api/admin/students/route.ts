@@ -8,6 +8,7 @@ import {
   readSnapshot, restoreSql, safeColumns, snapshotSql, trashExpiry, type Link, type Mode, type Selection,
 } from '../../../../lib/student-cleanup';
 import {jsonPrivate as json, errorResponder} from '../../../../lib/api-response';
+import {deleteStudentStatements, parentFileKeys} from '../../../../lib/parent-data';
 
 // Deleting students, for the system administrator only (docs/STUDENT-DELETE.md). Operations: overview, find, preview, delete, restore.
 // Everything is decided here: the screen only says what the administrator picked, and the server finds the students again every time.
@@ -228,6 +229,9 @@ export async function POST(req: Request) {
       }
       // A parent's leave requests for a deleted student go with him (docs/LEAVE-REQUESTS.md). This stays before the two statements the result below counts from the end.
       statements.push(db.prepare('DELETE FROM khotwa_leave_requests WHERE school_id = ? AND student_id IN (SELECT value FROM json_each(?))').bind(c.schoolId, list));
+      // So do their absence notices and the notices' attachments (docs/ABSENCE-NOTICES.md): the files are deleted after the rows are.
+      const parentFiles = await parentFileKeys(db, c.schoolId, list);
+      statements.push(...deleteStudentStatements(db, c.schoolId, list));
       statements.push(db.prepare(`DELETE FROM ${c.name('students')} WHERE id IN (SELECT value FROM json_each(?))`).bind(list));
       statements.push(db.prepare('DELETE FROM khotwa_student_origins WHERE school_id = ? AND student_id IN (SELECT value FROM json_each(?))').bind(c.schoolId, list));
       let results: D1Result[];
@@ -235,6 +239,9 @@ export async function POST(req: Request) {
         if (/FOREIGN KEY constraint/i.test(String(error instanceof Error ? error.message : ''))) return fail('ظهرت سجلات جديدة لطالب أثناء الحذف، فلم يُحذف أي شيء. أعد المعاينة ثم حاول مرة أخرى.', 409);
         throw error;
       }
+      // The attachments of the deleted notices (best effort: a file that stays behind is unreachable, no row points to it).
+      const files = (env as unknown as {BUCKET?: {delete(key: string): Promise<void>}}).BUCKET;
+      for (const key of parentFiles) { try { await files?.delete(key); } catch { /* nothing else to do */ } }
       const deleted = results[results.length - 2]?.meta?.changes ?? ids.length;
       await completeAudit();
       return json({ok: true, runId, deleted, later: planned.later, skipped: planned.skipped});

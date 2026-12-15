@@ -378,7 +378,7 @@ try {
     assertOnlySchool(answer.text, A, 'the officer’s class lists');
     const four = classOf(answer.json, 'الرابع', 'أ');
     assert.deepEqual(four.students.map((s) => s.name).sort(), ['أحمد التجريبي', 'خالد التجريبي', 'سعد التجريبي', 'ماجد التجريبي'].sort());
-    assert.ok(four.students.every((s) => s.status === 'unmarked' && Object.keys(s).sort().join() === 'id,name,status'), 'a student is an id, a name and a status');
+    assert.ok(four.students.every((s) => s.status === 'unmarked' && s.notified === false && Object.keys(s).sort().join() === 'id,name,notified,status'), 'a student is an id, a name, a status and whether his parent told the school (nothing else)');
     assert.equal(four.revision, 0);
     for (const secret of ['ولي أمر سري', '0555550000', 'ملاحظة سرية', 'guardian', 'phone', 'notes', 'طالب المدرسة الأخرى', 'password']) assert.ok(!answer.text.includes(secret), `the officer is shown ${secret}`);
     assert.equal(answer.json.counts.unmarked, answer.json.classes.flatMap((c) => c.students).length);

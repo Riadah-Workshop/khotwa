@@ -27,6 +27,7 @@ const RUN_WITH_SCHOOL = {
   'build/sites-worker.ts': 'sets the school from the signed session decided by the gateway',
   'app/api/parent/status/route.ts': "loops over the schools the parent is linked to, read from the platform's own membership records",
   'app/api/parent/leave/route.ts': "checks, in the school the parent is linked to (read from the platform's own membership records, never taken from the request), that the child is the parent's own",
+  'lib/parent-child.ts': "checks, in the school the caller has already shown the parent is linked to (the platform's own membership records, never the request), that the child is the parent's own; shared by the parent routes",
 };
 // Code that builds a table name for an explicit school id (bypasses the request's school).
 const TABLE_NAME_FOR_SCHOOL = {

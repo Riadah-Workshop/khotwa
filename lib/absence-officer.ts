@@ -52,7 +52,8 @@ export const OFFICER_PROBLEMS = {
 export type OfficerProblem = keyof typeof OFFICER_PROBLEMS;
 
 /** What the officer is shown about a student. Nothing else is read: no mobile, guardian, notes, cases or contacts. */
-export type OfficerStudent = {id: string; name: string; status: OfficerStatus | 'unmarked'};
+/** `notified`: the child's parent told the school (an absence notice covers today), so the child starts the day absent instead of unmarked. */
+export type OfficerStudent = {id: string; name: string; status: OfficerStatus | 'unmarked'; notified?: boolean};
 export type OfficerClass = {grade: string; classroom: string; revision: number; students: OfficerStudent[]};
 export function officerStatus(value: unknown): OfficerStatus | 'unmarked' {
   return isOfficerStatus(value) ? value : 'unmarked';
@@ -71,10 +72,22 @@ export function changeStatus(students: readonly OfficerStudent[], studentId: str
   if (!students.some((student) => student.id === studentId)) return null;
   return students.map((student) => (student.id === studentId ? {...student, status} : student));
 }
-/** The class closed: every student who was not marked is present. Absent and late stay as they are. */
+/**
+ * The class closed: every student who was not marked is present, except a child whose parent told the school he is away (an absence notice),
+ * who is absent. Absent and late stay as they are. Without this, closing the class would turn a notified absence into a present child.
+ */
 export function settleClass(students: readonly OfficerStudent[]): OfficerStudent[] {
-  return students.map((student) => (student.status === 'unmarked' ? {...student, status: 'present'} : student));
+  return students.map((student) => (student.status === 'unmarked' ? {...student, status: student.notified ? 'absent' : 'present'} : student));
 }
+
+/** The status a child starts the day with: the recorded one, else absent when the parent told the school, else not marked. */
+export function startingStatus(recorded: unknown, notified: boolean): OfficerStatus | 'unmarked' {
+  const status = officerStatus(recorded);
+  return status === 'unmarked' && notified ? 'absent' : status;
+}
+
+/** The note kept with an absence the parent had announced, when the officer's save is what records it (lib/absence-notices.ts). */
+export {NOTIFIED_NOTE} from './notified-note.ts';
 
 // ---- The Noor absence list ------------------------------------------------------------------------------------------------------------
 // The Ministry's Noor system takes absence on its own screen; there is no public bulk file for it. What a school needs is the list of the

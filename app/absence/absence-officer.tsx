@@ -174,7 +174,7 @@ export default function AbsenceOfficerScreen() {
         </div>
         <ul className="abs-list">
           {current.students.map((student) => <li key={student.id} className="abs-row" data-status={student.status}>
-            <div><span className="abs-name">{student.name}</span><span className="abs-state">{label(student.status)}</span></div>
+            <div><span className="abs-name">{student.name}</span><span className="abs-state">{label(student.status)}{student.notified && <> • {t('أبلغ ولي الأمر', 'Parent informed the school')}</>}</span></div>
             <div className="abs-choices" role="group" aria-label={t(`حالة ${student.name}`, `Status of ${student.name}`)}>
               {CHOICES.map(({status, icon: Icon}) => <button key={status} type="button" className="kx-btn is-small" data-tone={TONE[status]} aria-pressed={student.status === status}
                 disabled={!open || !!busy} onClick={() => { void setStatus(current, student.id, status); }}>

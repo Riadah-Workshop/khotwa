@@ -663,7 +663,7 @@ await check('the notices, answers, announcements and absences each send a push a
   assert.match(data, /status==='absent'&&prior\.find\(p=>p\.studentId===r\.studentId\)\?\.status!=='absent'/, 'only children who were not absent already');
   const officer = read('app/api/absence-officer/route.ts');
   assert.ok(officer.indexOf("result[0].meta.changes !== 1) return refuse('busy', 409)") < officer.indexOf('await pushAbsences(env, db,'));
-  assert.match(officer, /student\.status === 'absent' && before\.get\(student\.id\)\?\.status !== 'absent'/);
+  assert.match(officer, /student\.status === 'absent' && !student\.notified && before\.get\(student\.id\)\?\.status !== 'absent'/, 'a child whose parent already told the school is not pushed «marked absent»');
 });
 
 await check('the app and the server agree on the address, the operations and the fields', () => {
