@@ -1,14 +1,17 @@
 import SwiftUI
 
 enum FollowSection: Hashable {
-    case attendance, cases, leave
+    case attendance, cases, leave, absence, activities, family, complaints
 }
 
-/// «المتابعة»: for the chosen child, the attendance calendar, the school's cases and the leave requests.
+/// «المتابعة»: for the chosen child, the attendance calendar, the school's cases, the leave requests, absence notices, trips and activities to
+/// approve, emergency contacts and notes, and complaints.
 struct FollowScreen: View {
+    @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: ParentStore
     @Binding var section: FollowSection
+    @StateObject private var family = FamilyStore()
     @State private var showForm = false
 
     var body: some View {
@@ -24,16 +27,16 @@ struct FollowScreen: View {
                     } else if let child = store.selected {
                         ChildSwitcher(store: store)
                         childLine(child)
-                        Picker("", selection: $section) {
-                            Text(lang.t("الحضور", "Attendance")).tag(FollowSection.attendance)
-                            Text(lang.t("الحالات", "Cases") + (openCases(child) > 0 ? " (\(openCases(child)))" : "")).tag(FollowSection.cases)
-                            Text(lang.t("الاستئذان", "Leave")).tag(FollowSection.leave)
-                        }
-                        .pickerStyle(.segmented)
+                        ChipBar(items: chips(for: child), selection: $section)
+                            .padding(.horizontal, -16)
                         switch section {
                         case .attendance: AttendanceSection(child: child)
                         case .cases: CasesSection(child: child)
                         case .leave: LeaveSection(store: store, child: child, showForm: $showForm)
+                        case .absence: AbsenceSection(store: family, child: child)
+                        case .activities: ActivitiesSection(store: family, child: child)
+                        case .family: FamilyInfoSection(store: family, child: child)
+                        case .complaints: ComplaintsSection(store: family, child: child)
                         }
                     }
                 }
@@ -42,9 +45,29 @@ struct FollowScreen: View {
             .background(Brand.page.ignoresSafeArea())
             .navigationTitle(lang.t("المتابعة", "Follow-up"))
             .navigationBarTitleDisplayMode(.inline)
-            .refreshable { await store.load() }
+            .refreshable {
+                await store.load()
+                await family.load()
+            }
             .sheet(isPresented: $showForm) { LeaveFormView(store: store, preselected: store.selected) }
+            .task {
+                family.attach(session: session, lang: lang)
+                await family.load()
+            }
         }
+    }
+
+    /// The sections, with a count on the ones that wait for the parent: open cases, trips to answer, replies of the school to read.
+    private func chips(for child: Child) -> [ChipItem<FollowSection>] {
+        [
+            ChipItem(id: .attendance, label: lang.t("الحضور", "Attendance")),
+            ChipItem(id: .cases, label: lang.t("الحالات", "Cases"), badge: openCases(child)),
+            ChipItem(id: .leave, label: lang.t("الاستئذان", "Leave")),
+            ChipItem(id: .absence, label: lang.t("إبلاغ غياب", "Absence")),
+            ChipItem(id: .activities, label: lang.t("الأنشطة", "Activities"), badge: family.waitingActivities),
+            ChipItem(id: .family, label: lang.t("الطوارئ والملاحظات", "Emergency & notes")),
+            ChipItem(id: .complaints, label: lang.t("الشكاوى", "Complaints"), badge: family.unreadComplaints),
+        ]
     }
 
     private func openCases(_ child: Child) -> Int { child.cases.filter { $0.followStatus == "open" }.count }

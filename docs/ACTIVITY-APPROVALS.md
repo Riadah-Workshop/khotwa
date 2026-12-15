@@ -69,4 +69,4 @@ trip list is unaffected by the offer tables and is deleted with the school as be
 * **No payment.** The cost and how to pay are information; the school collects the money as before.
 * A child whose record has **no usable parent phone**, or whose parent has **no account**, is not reached: he stays on the paper form and
   shows as «بانتظار الرد» until the school records the answer by hand.
-* The iPhone app gets these screens in a later build; until then parents use the website for this (the push already opens the inbox).
+* The iPhone app has the parent's side («المتابعة» → «الأنشطة»: approve, or decline with the reason); the school's side (sending, reminding, cancelling) is on the website only.

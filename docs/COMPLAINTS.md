@@ -53,6 +53,6 @@ Deleting a student deletes his tickets and their messages; deleting a school del
 ## What this does not do
 
 * There is **no attachment** (a photo of an injury, a message) on a ticket yet.
-* The iPhone app gets these screens in a later build; until then parents use the website for this.
+* The iPhone app has the parent's side («المتابعة» → «الشكاوى»: open a complaint, read the replies, write back, close it). The school's side (the complaints page, replies and private notes) is on the website only.
 * A complaint about a **staff member** is not a separate kind: a parent writes it as «شكوى أخرى», and it reaches the Student Affairs Agent like
   any other. If the school wants those to go to the manager instead, that is a separate decision.

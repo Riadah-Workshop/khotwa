@@ -72,3 +72,4 @@ list is unchanged (a missing table counts as «nobody is notified»). Server hea
   «excused» status, because the site has none and every report would have to learn it.
 * Only one attachment per notice.
 * The school manager does not see the notices (Student Affairs and the administrator inside a school do).
+* The iPhone app has the parent's side («المتابعة» → «إبلاغ غياب»: tell the school, see the notices, cancel one). The attachment and moving a notice to other days are on the website only.
