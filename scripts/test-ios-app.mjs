@@ -225,7 +225,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -440,6 +440,26 @@ for (const [name, files] of Object.entries(serverFor)) {
   for (const [name, answer] of Object.entries(scenarios)) ok(tests.includes('("' + name + '", "' + answer + '")'), 'the app\'s list ' + name + ' is the website\'s «' + answer + '»');
   ok(tests.includes('"الترتيب\\",\\"اسم الطالب\\",\\"الصف\\",\\"الفصل\\",\\"نوع الحالة\\"') && swiftRankings.includes('"عدد الحالات من هذا النوع", "آخر حالة من هذا النوع", "من تاريخ", "إلى تاريخ"'), 'the file has the website\'s columns');
   ok(web.caseRankingCsv([], 'x').startsWith('\uFEFF"الترتيب","اسم الطالب","الصف","الفصل","نوع الحالة","عدد الحالات من هذا النوع","آخر حالة من هذا النوع","من تاريخ","إلى تاريخ"'), 'the website\'s header is the one the app writes');
+}
+
+// Activity approvals (the school's side): the operations, the shapes, the limits and the price rule are the website's.
+{
+  const route = read('app/api/activity-offers/route.ts'), lib = read('lib/activity-offers.ts'), swiftOffers = read('ios/Khotwa/Core/ActivityOffersModels.swift'), store = read('ios/Khotwa/Features/Staff/Trips/TripOffers.swift'), tests = read('ios/KhotwaTests/ActivityOffersTests.swift');
+  for (const op of ['send', 'remind', 'cancel']) ok(route.includes("body.op === '" + op + "'") || route.includes("'" + op + "'"), 'the server has the ' + op + ' operation');
+  ok(swiftOffers.includes('let op = "send"') && store.includes('op == "remind" || op == "cancel"') && store.includes('"/api/activity-offers"') && store.includes('name: "trip"'), 'the app sends those operations to the offers route');
+  for (const field of ['tripId', 'price', 'paymentNote', 'bring', 'replyBy']) ok(/ActivityOfferSend[\s\S]*?\n}\n/.exec(swiftOffers)?.[0].includes('let ' + field + ':') && (route + lib).includes('body.' + field), 'the send body has «' + field + '»');
+  const {priceHalalas, formatPrice, ACTIVITY_LIMITS} = await import('../lib/activity-offers.ts');
+  ok(swiftOffers.includes('maxPriceRiyals = ' + ACTIVITY_LIMITS.maxPriceRiyals) && swiftOffers.includes('paymentNoteMax = ' + ACTIVITY_LIMITS.paymentNote) && swiftOffers.includes('bringMax = ' + ACTIVITY_LIMITS.bring), 'the limits are the website\'s');
+  same([...(/declineKinds = \[([^\]]+)\]/.exec(swiftOffers)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]), [...(/DECLINE_KINDS = \[([^\]]+)\]/.exec(lib)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]), 'the decline reasons are the website\'s');
+  for (const raw of ['', '0', '45', '45.5', '45.50', '45.555', '٤٥٫٥', '5000', '5000.01', '5001', '12345', '-5', 'abc', ' 7 ', '0.1', '۴۵', '1e3', '.5', '5.']) {
+    const answer = priceHalalas(raw);
+    ok(tests.includes('("' + raw + '", ' + (answer.ok ? answer.halalas : -1) + ')'), 'the app\'s price for «' + raw + '» is the website\'s');
+  }
+  ok(tests.includes('price(4550, arabic), "' + formatPrice(4550, 'ar') + '"') && tests.includes('price(4500, arabic), "' + formatPrice(4500, 'ar') + '"') && tests.includes('price(0, english), "' + formatPrice(0, 'en') + '"') && tests.includes('price(5, arabic), "' + formatPrice(5, 'ar') + '"'), 'a price is written as the website writes it');
+  const staffViews = /export function staffAnswerView[\s\S]*?\n}\n/.exec(lib)?.[0] ?? '', swiftAnswer = /struct ActivityAnswer[\s\S]*?\n}\n/.exec(swiftOffers)?.[0] ?? '';
+  same([...swiftAnswer.matchAll(/^    let (\w+):/gm)].map((m) => m[1]).sort(), [...staffViews.matchAll(/^\s+(\w+): row\./gm), ...staffViews.matchAll(/, (\w+): row\./g)].map((m) => m[1]).sort(), 'the answer has the fields the website sends staff');
+  const countsFn = /export function answerCounts[\s\S]*?\n}\n/.exec(lib)?.[0] ?? '', swiftCounts = /struct ActivityCounts[\s\S]*?\n}\n/.exec(swiftOffers)?.[0] ?? '';
+  same([...swiftCounts.matchAll(/^    let (\w+):/gm)].map((m) => m[1]).sort(), [...(/const counts = \{([^}]+)\}/.exec(countsFn)?.[1] ?? '').matchAll(/(\w+): 0|total: /g)].map((m) => m[1] ?? 'total').sort(), 'the counts are the website\'s');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.

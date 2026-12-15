@@ -46,6 +46,7 @@ struct TripDetailScreen: View {
         return List {
             headerSection(trip)
             countsSection(counts)
+            offerSection(trip)
             formsSection(trip, all)
             Section {
                 ChipBar(items: chips(counts), selection: $filter)
@@ -107,6 +108,20 @@ struct TripDetailScreen: View {
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
+        }
+    }
+
+    // MARK: Parents' approval through the app
+
+    private func offerSection(_ trip: StaffTrip) -> some View {
+        Section {
+            NavigationLink {
+                ActivityOfferScreen(store: store, tripID: trip.id)
+            } label: {
+                Label(lang.t("طلب موافقة أولياء الأمور عبر التطبيق", "Ask the parents to approve in the app"), systemImage: "paperplane.fill")
+            }
+        } footer: {
+            Text(lang.t("أرسل الرحلة أو النشاط بالسعر وطريقة الدفع وما يُحضر، وتابع من وافق ومن اعتذر ولماذا.", "Send the trip or activity with the price, how to pay and what to bring, and see who agreed, who declined and why."))
         }
     }
 
