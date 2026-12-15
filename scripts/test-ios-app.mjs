@@ -211,8 +211,14 @@ const serverFor = {
   AdminSchool: ['app/api/admin/route.ts'],
   AdminAccount: ['app/api/admin/route.ts'],
   AdminDone: ['app/api/admin/route.ts'],
+  HolidayList: ['app/api/admin/holidays/route.ts'],
+  AdminHoliday: ['lib/school-calendar-db.ts'],
+  HolidayDone: ['app/api/admin/holidays/route.ts'],
+  ChangePage: ['lib/change-log.ts', 'app/api/admin/change-log/route.ts'],
+  ChangeSchool: ['app/api/admin/change-log/route.ts'],
+  ChangeEntry: ['lib/change-log.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -272,6 +278,25 @@ for (const [name, files] of Object.entries(serverFor)) {
   same(swiftRegions, SAUDI_REGIONS.map((r) => [r.id, r.ar, r.en].join('|')), 'the Swift regions are the website\'s');
   const swiftCities = [...swiftLocations.matchAll(/SaudiCity\(id: "([^"]+)", ar: "([^"]+)", en: "([^"]+)"/g)].map((m) => [m[1], m[2], m[3]].join('|'));
   same(swiftCities, SAUDI_REGIONS.flatMap((r) => r.cities.map((c) => [c.id, c.ar, c.en].join('|'))), 'the Swift cities are the website\'s');
+}
+
+// The administrator's holidays and change log: the same operations, limits and roles as the routes.
+{
+  const holidaysRoute = read('app/api/admin/holidays/route.ts');
+  const toolsModels = read('ios/Khotwa/Core/AdminToolsModels.swift');
+  for (const op of ['save', 'delete']) ok(holidaysRoute.includes("body.op === '" + op + "'") || holidaysRoute.includes("body.op !== '" + op + "'"), 'the holiday operation ' + op + ' is the route\'s');
+  ok(toolsModels.includes('let op = "save"') && toolsModels.includes('let op = "delete"'), 'the app sends the holiday operations save and delete');
+  ok(/HOLIDAY_LIMITS = \{name: \{min: 2, max: 80\}, rows: 200\}/.test(holidaysRoute) && toolsModels.includes('nameMin = 2') && toolsModels.includes('nameMax = 80') && toolsModels.includes('rows = 200'), 'the holiday limits are the website\'s');
+  const changeLog = read('lib/change-log.ts');
+  const serverRoles = [...(/CHANGE_ROLES = \[([^\]]+)\]/.exec(changeLog)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  const appRoles = [...(/static let roles = \[([^\]]+)\]/.exec(toolsModels)?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  same(appRoles, serverRoles, 'the change-log roles are the server\'s');
+  const pageMax = Number(/CHANGE_PAGE_MAX = (\d+)/.exec(changeLog)?.[1]);
+  const appPage = Number(/static let pageSize = (\d+)/.exec(toolsModels)?.[1]);
+  ok(appPage > 0 && appPage <= pageMax, 'the change-log page the app asks for is within the server\'s limit');
+  ok(/q\.length > 100/.test(changeLog) && toolsModels.includes('queryMax = 100'), 'the change-log search limit is the server\'s');
+  const toolsStore = read('ios/Khotwa/Features/Admin/AdminToolsStore.swift');
+  ok(!toolsStore.includes('"/api/admin/restore"') && !/post\([^)]*change-log/.test(toolsStore), 'the change log is read only in the app');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.

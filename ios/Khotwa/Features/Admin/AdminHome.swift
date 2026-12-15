@@ -29,6 +29,8 @@ struct AdminMoreScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     let account: Account
     @ObservedObject var store: AdminStore
+    @StateObject private var tools = AdminToolsStore()
+    @EnvironmentObject private var session: SessionStore
     @State private var unlocking = false
 
     private var note: String {
@@ -42,6 +44,16 @@ struct AdminMoreScreen: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink {
+                        AdminHolidaysScreen(store: tools)
+                    } label: {
+                        Label(lang.t("الإجازات الرسمية", "School holidays"), systemImage: "calendar.badge.clock")
+                    }
+                    NavigationLink {
+                        AdminChangeLogScreen(store: tools)
+                    } label: {
+                        Label(lang.t("سجل التغييرات", "Change log"), systemImage: "list.bullet.rectangle")
+                    }
                     Button { unlocking = true } label: {
                         Label(lang.t("رفع قفل دخول حساب", "Lift an account's sign-in lock"), systemImage: "lock.open.fill")
                     }
@@ -62,6 +74,7 @@ struct AdminMoreScreen: View {
             .navigationTitle(lang.t("المزيد", "More"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $unlocking) { UnlockIdentifierSheet(store: store) }
+            .task { tools.attach(session: session, lang: lang) }
         }
     }
 }
