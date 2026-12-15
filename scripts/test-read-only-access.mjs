@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','absence-officers','attendance-report'];
+const files=['data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','absence-notices','absence-officers','attendance-report'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){
@@ -69,6 +69,8 @@ const OWN_PROTECTION={
  'fushati/route.ts':'cafeteria roles are checked per operation inside the route',
  'parent/password/route.ts':'parent changes the own password only',
  'parent/leave/route.ts':'a parent asks for her own children and takes back her own requests only; the gateway keeps every other role out of /api/parent/',
+ 'parent/absence/route.ts':'a parent reports her own children absent and changes or cancels her own notices only; the gateway keeps every other role out of /api/parent/',
+ 'parent/absence/file/route.ts':'a parent attaches a file to her own notice only; the gateway keeps every other role out of /api/parent/',
  'parent/push/route.ts':'a parent registers and removes her own phone for notifications only; the gateway keeps every other role out of /api/parent/',
  'absence-officer/route.ts':'the one write the absence officer has: the route serves the absence officer only (checked inside), only today and only until 10:00 Riyadh time, and only the three attendance statuses; the gateway keeps every other role out and the officer in',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',

@@ -17,7 +17,7 @@ import {roundId} from '../../../lib/attendance';
 import {roundStatements} from '../../../lib/attendance-round-write';
 import {syncTodayRosters} from '../../../lib/attendance-roster-sync';
 import {sortStudents} from '../../../lib/student-import';
-import {CUTOFF_TEXT, OFFICER_LIMITS, OFFICER_PROBLEMS, changeStatus, countStatuses, editWindow, isOfficerStatus, officerStatus, settleClass} from '../../../lib/absence-officer';
+import {CUTOFF_TEXT, NOTIFIED_NOTE, OFFICER_LIMITS, OFFICER_PROBLEMS, changeStatus, countStatuses, editWindow, isOfficerStatus, settleClass, startingStatus} from '../../../lib/absence-officer';
 import type {OfficerClass, OfficerStudent} from '../../../lib/absence-officer';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 import {pushAbsences} from '../../../lib/push';
@@ -37,6 +37,16 @@ async function schoolName(schoolId: string): Promise<string> {
   }
 }
 
+/** The students of this school whose parents told the school they are away on `day` (an absence notice covers it). Without the table (before its migration) nobody is. */
+async function notifiedOn(day: string): Promise<Set<string>> {
+  try {
+    const rows = (await env.DB!.prepare("SELECT student_id FROM khotwa_absence_notices WHERE school_id = ? AND status = 'active' AND from_day <= ? AND to_day >= ?").bind(getSchoolContext().schoolId, day, day).all<{student_id: string}>()).results;
+    return new Set(rows.map((row) => row.student_id));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function GET() {
   const access = await getKhotwaAccess();
   if (!access || access.role !== 'absence_officer') return json({error: 'يرجى تسجيل الدخول'}, 401);
@@ -44,6 +54,7 @@ export async function GET() {
     const user = await getChatGPTUser();
     const window = editWindow(Date.now());
     const db = getTenantDb();
+    const notified = await notifiedOn(window.day);
     const [students, records, rounds] = await Promise.all([
       db.prepare('SELECT id, name, grade, classroom FROM students WHERE active = 1 LIMIT ?').bind(OFFICER_LIMITS.students + 1).all<StudentRow>(),
       db.prepare('SELECT student_id, round_id, status, notes FROM attendance WHERE date = ?').bind(window.day).all<RecordRow>(),
@@ -56,7 +67,7 @@ export async function GET() {
     for (const student of sortStudents(students.results)) {
       const key = roundId(window.day, student.grade, student.classroom);
       if (!classes.has(key)) classes.set(key, {grade: student.grade, classroom: student.classroom, revision: revision.get(key) ?? 0, students: []});
-      classes.get(key)!.students.push({id: student.id, name: student.name, status: officerStatus(status.get(student.id))});
+      classes.get(key)!.students.push({id: student.id, name: student.name, status: startingStatus(status.get(student.id), notified.has(student.id)), notified: notified.has(student.id)});
     }
     const list = [...classes.values()];
     return json({
@@ -86,6 +97,7 @@ async function writeClass(day: string, grade: string, classroom: string, actor: 
   const db = getTenantDb();
   const rid = roundId(day, grade, classroom);
   for (let attempt = 0; attempt < 2; attempt++) {
+    const notified = await notifiedOn(day);
     const [roster, prior, round, elsewhere] = await Promise.all([
       db.prepare('SELECT id, name FROM students WHERE active = 1 AND grade = ? AND classroom = ? ORDER BY name LIMIT ?').bind(grade, classroom, OFFICER_LIMITS.classSize + 1).all<{id: string; name: string}>(),
       db.prepare('SELECT student_id, round_id, status, notes FROM attendance WHERE round_id = ?').bind(rid).all<RecordRow>(),
@@ -111,17 +123,17 @@ async function writeClass(day: string, grade: string, classroom: string, actor: 
       return refuse('busy', 409);
     }
     const before = new Map(prior.results.map((row) => [row.student_id, row]));
-    const students: OfficerStudent[] = roster.results.map((student) => ({id: student.id, name: student.name, status: officerStatus(before.get(student.id)?.status)}));
+    const students: OfficerStudent[] = roster.results.map((student) => ({id: student.id, name: student.name, status: startingStatus(before.get(student.id)?.status, notified.has(student.id)), notified: notified.has(student.id)}));
     const after = change(students);
     if (!after) return refuse('student', 404);
     const batch = roundStatements(db, {
       day, grade, classroom, revision: round?.revision ?? 0, actor, actorId, now: new Date().toISOString(),
-      records: after.map((student) => ({studentId: student.id, name: student.name, status: student.status, notes: before.get(student.id)?.notes ?? ''})),
+      records: after.map((student) => ({studentId: student.id, name: student.name, status: student.status, notes: before.get(student.id)?.notes || (student.notified && student.status === 'absent' ? NOTIFIED_NOTE : '')})),
     });
     const result = await (db).batch(batch);
     if (result[0].meta.changes !== 1) return refuse('busy', 409);
     // Parents of children the officer just marked absent are told on their phones (lib/push.ts; today only, once per child). The class is saved; a push that fails changes nothing.
-    await pushAbsences(env, db, {schoolId: getSchoolContext().schoolId, day, today: day, studentIds: after.filter((student) => student.status === 'absent' && before.get(student.id)?.status !== 'absent').map((student) => student.id)});
+    await pushAbsences(env, db, {schoolId: getSchoolContext().schoolId, day, today: day, studentIds: after.filter((student) => student.status === 'absent' && !student.notified && before.get(student.id)?.status !== 'absent').map((student) => student.id)});
     return json({ok: true, revision: (round?.revision ?? 0) + 1, students: after, counts: countStatuses(after)});
   }
   return refuse('busy', 409);

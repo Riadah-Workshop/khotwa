@@ -22,6 +22,13 @@ The officer writes the **same attendance records** the Student Affairs agent wri
 revision, per-student upserts, finish, follow-up sync, audit). So the agent's screens, the repeated-absence follow-ups and
 the reports show his work at once, and the audit says who saved it: `<name> (مسؤول الغياب)`.
 
+## Children whose parents told the school
+
+When a parent has sent an **absence notice** for today (`docs/ABSENCE-NOTICES.md`), the child is listed **absent** with a flag
+(`notified: true`, shown as «أبلغ ولي الأمر»). The officer is shown only the flag: no reason, no note, no phone. His **first write to the class**
+saves those children as absent (note «أبلغ ولي الأمر بالغياب»), and **closing the class keeps them absent** rather than present. If the child
+came after all, marking him present wins. The parent does not get the «marked absent» push for a child the parent announced.
+
 ## The 10:00 lock
 
 The officer may change statuses **today only, until 10:00 Riyadh time** (UTC+3). After that every write is refused
