@@ -52,4 +52,4 @@ Deleting a student deletes his contacts and notes; deleting a school deletes all
 * The notes are the parent's words, not the school's record: they are **not merged** into the school's own care notes
   («الرعاية والتواصل للطوارئ», which Student Affairs writes and imports) and do not change them.
 * Nothing is sent to the parent when Student Affairs reads a note beyond «اطلعت عليها المدرسة» on his screen.
-* The iPhone app gets these screens in a later build; until then parents use the website for this.
+* The iPhone app has the parent's side («المتابعة» → «الطوارئ والملاحظات»: add and delete for the chosen child). Changing an item, and adding one to several children at once, are on the website only; the school's list and the cafeteria's counter box are not in the app.
