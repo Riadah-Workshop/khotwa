@@ -51,7 +51,9 @@ struct RoleRouter: View {
             StaffHome(account: account)
         case .fushatiAdmin, .fushatiAgent:
             CafeStaffHome(account: account)
-        case .mainAdmin, .unknown:
+        case .mainAdmin:
+            AdminHome(account: account)
+        case .unknown:
             UnsupportedView(role: account.role)
         }
     }

@@ -210,7 +210,7 @@ function appJson(body:unknown,status=200,cookies:string[]=[],extra:Record<string
  for(const c of cookies)headers.append('Set-Cookie',c);
  return new Response(JSON.stringify(body),{status,headers});
 }
-/** What the app is told about the signed-in account. The administration console is not in the app, so main_admin is never opened there. */
+/** What the app is told about the signed-in account. */
 function appAccount(c:PortalClaim,name:string|null,school:string|null,mustChangePassword=false){
  return {role:c.role,name:name||'',school:school||'',phoneTail:c.role==='parent'&&c.phone?c.phone.slice(-3):'',...(mustChangePassword?{mustChangePassword:true}:{})};
 }
@@ -441,16 +441,17 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    if(path==='/api/app/session'){
     const who=loginIdentity(typeof body.identifier==='string'?body.identifier:''),password=typeof body.password==='string'?body.password:'';
     // The app stays signed in (thirty days), as phone apps do, unless it sends remember:false. The app itself keeps no password unless
-    // the person chose Face ID (docs/IOS-APP.md); the administrator is never opened in the app.
+    // the person chose Face ID (docs/IOS-APP.md). The system administrator is the exception on both counts: his session is the twelve
+    // hours of the website's (never the thirty days of «remember me», however the app asks) and the app never keeps his details.
     const remember=body.remember!==false;
     const invalid=()=>({response:appJson({code:'invalid_credentials'},401)});
     if(!who.raw||password.length>1024||await isBlocked(env.DB,who.key))return invalid();
     const found=(await findPortals(env,adminInfo,who,password)).map(c=>remember&&c.role!=='main_admin'?{...c,rm:1 as const}:c);
     if(!found.length){await recordFailure(env.DB,who.key);return invalid();}
     await clearFailures(env.DB,who.key);
-    // The administration console stays on the website: the app never starts a main-administrator session.
-    const usable=found.filter(c=>c.role!=='main_admin');
-    if(!usable.length)return {response:appJson({status:'unsupported',role:'main_admin'})};
+    // The system administrator may sign in to the app (his own console screens): his claim has no «remember» (see the map above), so the
+    // session is twelve hours, and his password is as throttled as anybody's.
+    const usable=found;
     const checked:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];
     for(const [index,claim] of usable.entries()){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok)checked.push({index,claim,name:v.name,school:v.school});}
     if(!checked.length)return invalid();
@@ -461,7 +462,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    }
    const list=await readPortals(secret,cookieValue(request,PORTALS_COOKIE));
    const ok:{index:number;claim:PortalClaim;name:string|null;school:string|null}[]=[];
-   for(const [index,claim] of list.entries()){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok&&claim.role!=='main_admin')ok.push({index,claim,name:v.name,school:v.school});}
+   for(const [index,claim] of list.entries()){const v=await verifyClaim(env,claim,{email,version:admin.version});if(v.ok)ok.push({index,claim,name:v.name,school:v.school});}
    if(!ok.length)return {response:appJson({code:'expired'},401,clearPortalCookies())};
    const chosen=typeof body.index==='number'?ok.find(x=>x.index===body.index):undefined;
    if(!chosen)return {response:appJson({code:'bad_request',accounts:choice(ok)},400)};

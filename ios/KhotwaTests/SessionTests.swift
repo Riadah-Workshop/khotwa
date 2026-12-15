@@ -103,7 +103,15 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(account.kind, .parent)
     }
 
-    func testTheAdministratorIsSentToTheWebsite() async {
+    func testTheAdministratorOpensHisOwnHome() async {
+        StubProtocol.handler = { _ in (200, Fixtures.ready(role: "main_admin", name: "مدير النظام", school: "")) }
+        let store = makeStore()
+        await store.signIn(identifier: "admin@school.sa", password: "secret")
+        guard case .signedIn(let account) = store.phase else { return XCTFail("not signed in") }
+        XCTAssertEqual(account.kind, .mainAdmin)
+    }
+
+    func testAnOlderServerStillSendsTheAdministratorToTheWebsite() async {
         StubProtocol.handler = { _ in (200, Fixtures.unsupported) }
         let store = makeStore()
         await store.signIn(identifier: "admin@school.sa", password: "secret")

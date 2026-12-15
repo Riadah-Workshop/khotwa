@@ -230,7 +230,7 @@ final class SessionStore: ObservableObject {
         case "ready":
             if let account = answer.account {
                 if account.kind == .mainAdmin { discardPendingLogin() } else { commitPendingLogin() }
-                phase = account.kind == .mainAdmin ? .unsupported(account.role) : .signedIn(account)
+                phase = .signedIn(account)
                 if account.kind == .parent, let push = push { Task { await push.parentSignedIn() } }
             } else {
                 phase = .signedOut
