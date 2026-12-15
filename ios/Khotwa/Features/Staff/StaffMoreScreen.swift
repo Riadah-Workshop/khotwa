@@ -14,6 +14,7 @@ struct StaffMoreScreen: View {
     @ObservedObject var trips: TripStore
     @ObservedObject var comms: CommunicationStore
     @ObservedObject var accounts: AccountsStore
+    @ObservedObject var papers: PapersStore
 
     var body: some View {
         NavigationStack {
@@ -43,6 +44,11 @@ struct StaffMoreScreen: View {
                         TripsScreen(store: trips, staff: staff)
                     } label: {
                         row(lang.t("موافقات الرحلات والأنشطة", "Trip and activity consents"), icon: "bus.fill", tone: .teal, badge: 0)
+                    }
+                    NavigationLink {
+                        PapersScreen(store: papers, staff: staff)
+                    } label: {
+                        row(lang.t("أوراق عدم التفاعل", "Non-interaction papers"), icon: "doc.text.fill", tone: .amber, badge: 0)
                     }
                     NavigationLink {
                         StaffComplaintsScreen(store: comms)

@@ -217,8 +217,11 @@ const serverFor = {
   ChangePage: ['lib/change-log.ts', 'app/api/admin/change-log/route.ts'],
   ChangeSchool: ['app/api/admin/change-log/route.ts'],
   ChangeEntry: ['lib/change-log.ts'],
+  PaperList: ['app/api/platform-papers/route.ts'],
+  PlatformPaper: ['lib/platform-papers.ts'],
+  PaperSaved: ['app/api/platform-papers/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -297,6 +300,18 @@ for (const [name, files] of Object.entries(serverFor)) {
   ok(/q\.length > 100/.test(changeLog) && toolsModels.includes('queryMax = 100'), 'the change-log search limit is the server\'s');
   const toolsStore = read('ios/Khotwa/Features/Admin/AdminToolsStore.swift');
   ok(!toolsStore.includes('"/api/admin/restore"') && !/post\([^)]*change-log/.test(toolsStore), 'the change log is read only in the app');
+}
+
+// The platform papers: the statuses, the consistency rule and the limits are the website's.
+{
+  const lib = read('lib/platform-papers.ts');
+  const swiftModels = read('ios/Khotwa/Core/PlatformPapersModels.swift');
+  const serverStatuses = [...(/PAPER_STATUSES=\[([^\]]+)\]/.exec(lib)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const appStatuses = ['delivered', 'signed', 'returned', 'notReturned', 'followUp'].map((name) => new RegExp('static let ' + name + ' = "([^"]+)"').exec(swiftModels)?.[1]);
+  same(appStatuses, serverStatuses, 'the paper statuses are the server\'s, in its order');
+  ok(lib.includes("v.notes.length>5000") && swiftModels.includes('notesMax = 5000'), 'the paper notes limit is the website\'s');
+  ok(lib.includes("v.status==='أُعيدت'&&!v.returned||v.status==='موقعة'&&!v.signed||v.status==='لم تُعد'&&v.returned"), 'the paper consistency rule the app copies is still the server\'s');
+  ok(read('app/api/platform-papers/route.ts').includes('Number.isInteger(v.revision)'), 'a change of a saved paper carries its revision');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
