@@ -339,6 +339,21 @@ for (const [name, files] of Object.entries(serverFor)) {
   ok(/studentId:id\.nullable\(\)/.test(lib) && /try container\.encode\(studentId, forKey: \.studentId\)/.test(swiftRules), 'a missing student is sent as null, which the server requires');
 }
 
+// The student file stickers and the barcode cards: the grade order, the limits and the barcode value are the website's.
+{
+  const cardsLib = read('lib/student-file-cards.ts'), cardsRoute = read('app/api/student-file-cards/route.ts'), cardsSwift = read('ios/Khotwa/Features/Staff/Cards/CardsLogic.swift'), cardsTests = read('ios/KhotwaTests/CardsTests.swift');
+  const serverOrder = [...(/order:Record<string,number>=\{([^}]+)\}/.exec(cardsLib)?.[1] ?? '').matchAll(/'([^']+)':(\d+)/g)].map((m) => m[1] + ':' + m[2]);
+  const appOrder = [...(/gradeOrder: \[String: Int\] = \[([^\]]+)\]/.exec(cardsSwift)?.[1] ?? '').matchAll(/"([^"]+)": (\d+)/g)].map((m) => m[1] + ':' + m[2]);
+  same(appOrder, serverOrder, 'the grade order of the stickers is the website\'s');
+  ok(cardsLib.includes('i+=16') && cardsSwift.includes('static let perPage = 16'), 'sixteen stickers to a sheet');
+  ok(cardsRoute.includes('ids.length>600') && cardsSwift.includes('static let maxStudents = 600'), 'at most 600 students in a file, as the server allows');
+  ok(cardsRoute.includes("searchParams.getAll('id')") && read('ios/Khotwa/Features/Staff/Cards/CardsStore.swift').includes('"/api/student-file-cards"') && cardsSwift.includes('URLQueryItem(name: "id"'), 'the stickers are asked for with repeated id parameters');
+  ok(cardsSwift.includes('static let chunkSize = 256') && 256 % 16 === 0, 'requests are whole sheets');
+  const {barcodeForStudent} = await import('../lib/attendance.ts');
+  const ids = ['00000000-0001-4000-8000-000000000000', 'ffffffff-ffff-4fff-8fff-ffffffffffff', '1234abcd-ef01-4000-8000-000000000000', 'ABCDEF01-2345-4000-8000-000000000000', 'student-1', 'stu-0123456789abc'];
+  for (const id of ids) ok(cardsTests.includes('("' + id + '", "' + barcodeForStudent(id) + '")'), 'the app\'s barcode value for ' + id + ' is the website\'s ' + barcodeForStudent(id));
+}
+
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
 {
   const insights = read('lib/manager-insights.ts');
