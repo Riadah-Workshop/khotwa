@@ -123,7 +123,7 @@ final class SchoolWorkTests: XCTestCase {
     }
 
     func testTheEvidenceListFilters() {
-        let rows = [evidence("1", day: "2026-12-01", domain: "reports", title: "تقرير"), evidence("2", day: "2026-12-10", domain: "parents", title: "اتصال بالأسرة"), evidence("3", day: "2026-12-05", archived: 1, title: "قديم"), evidence("4", day: "2026-12-12", title: "صورة", student: "s9")]
+        let rows = [evidence("1", day: "2026-12-01", domain: "reports", title: "تقرير"), evidence("2", day: "2026-12-10", domain: "parents", title: "اتصال بالأسرة"), evidence("3", day: "2026-12-05", title: "قديم", archived: 1), evidence("4", day: "2026-12-12", title: "صورة", student: "s9")]
         let names: (String?) -> String = { $0 == "s9" ? "سالم" : "" }
         func ids(_ archived: Bool = false, _ domain: String = "", _ from: String = "", _ to: String = "", _ query: String = "") -> [String] {
             WorkRules.filter(rows, archived: archived, domain: domain, from: from, to: to, query: query, studentName: names).map { $0.id }
