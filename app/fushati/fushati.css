@@ -78,3 +78,8 @@ fieldset.fs-fields label input{width:20px;flex:none}
  .fs-root button,.fs-footer,.fs-fields{display:none!important}
  .fs-card{border:0;box-shadow:none}
 }
+
+/* What a parent chose to share with the cafeteria about his child (an allergy, a diet): shown above the products at the counter. */
+.fs-parent-notes{border:2px solid #d97706;background:#fffbeb;color:#78350f;border-radius:12px;padding:10px 14px;margin:10px 0}
+.fs-parent-notes ul{margin:6px 0 0;padding-inline-start:20px}
+.fs-parent-notes li{margin:3px 0}
