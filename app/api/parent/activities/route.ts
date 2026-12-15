@@ -35,11 +35,11 @@ export async function GET() {
       .filter((row) => linked.has(row.school_id));
     const offers = new Map(((await env.DB!.prepare(
       'SELECT o.*, s.name AS school_name FROM khotwa_activity_offers o JOIN khotwa_schools s ON s.id = o.school_id WHERE o.id IN (SELECT value FROM json_each(?))',
-    ).bind(JSON.stringify([...new Set(answers.map((row) => row.offer_id))])).all<OfferRow & {school_name: string}>()).results).map((offer) => [offer.id, offer]));
+    ).bind(JSON.stringify([...new Set(answers.map((row) => row.offer_id))])).all<OfferRow & {school_name: string}>()).results).map((offer) => [offer.id, offer] as const));
     const oldest = addDays(today, -KEEP_AFTER_DAY);
     const cancelledSince = addDays(today, -KEEP_CANCELLED);
     const checked = new Map<string, boolean>();
-    const items = [];
+    const items: ReturnType<typeof parentOfferView>[] = [];
     for (const answer of answers) {
       const offer = offers.get(answer.offer_id);
       if (!offer) continue;
