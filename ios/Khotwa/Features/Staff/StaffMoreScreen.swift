@@ -75,6 +75,11 @@ struct StaffMoreScreen: View {
                         row(lang.t("زوار المدرسة", "School visitors"), icon: "person.2.fill", tone: .amber, badge: visitors.waiting)
                     }
                     NavigationLink {
+                        CaseRankingScreen(staff: staff)
+                    } label: {
+                        row(lang.t("ترتيب الطلاب حسب الحالة", "Students by kind of case"), icon: "list.number", tone: .violet, badge: 0)
+                    }
+                    NavigationLink {
                         FileCardsScreen(store: cards, staff: staff)
                     } label: {
                         row(lang.t("ملصقات ملفات الطلاب", "Student file stickers"), icon: "rectangle.grid.2x2.fill", tone: .violet, badge: 0)

@@ -4,7 +4,7 @@
 //   * the way the app names itself is what the server (sign-in, login stamps) recognises;
 //   * every role the server can sign in has a home in the app, and no Swift file has an unbalanced bracket.
 import assert from 'node:assert/strict';
-import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {generateKeyPairSync, createPrivateKey} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -225,7 +225,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -396,6 +396,50 @@ for (const [name, files] of Object.entries(serverFor)) {
   ok(route.includes('eventsOf') && route.includes("'count'") && store.includes('name: "count"') && store.includes('name: "events"'), 'the count and the history are asked for as the route reads them');
   const {visitorPhone} = await import('../lib/visits.ts');
   for (const raw of ['0501234567', '501234567', '+966 50 123 4567', '00966501234567', '٠٥٠١٢٣٤٥٦٧', '۰۵۰۱۲۳۴۵۶۷', '(050) 123-4567', '447911123456', '0123456789', '12345', 'abc', '']) ok(tests.includes('("' + raw + '", "' + visitorPhone(raw) + '")'), 'the app\'s phone for «' + raw + '» is the website\'s «' + visitorPhone(raw) + '»');
+}
+
+// The ranking of students by kind of case: the nine lists, the honour rule and the answers are the website's (lib/repeated-cases.ts).
+{
+  const swiftRankings = read('ios/Khotwa/Core/CaseRankings.swift'), tests = read('ios/KhotwaTests/CaseRankingsTests.swift');
+  // The website's libraries import each other without «.ts»; a copy with the endings added can be loaded by Node.
+  const copy = mkdtempSync(join(tmpdir(), 'rankings-'));
+  for (const name of ['repeated-cases', 'honor-candidates', 'arabic-text', 'download']) writeFileSync(join(copy, name + '.ts'), read('lib/' + name + '.ts').replace(/from '(\.\/[a-z-]+)'/g, "from '$1.ts'"));
+  const web = await import(join(copy, 'repeated-cases.ts'));
+  rmSync(copy, {recursive: true, force: true});
+  same([...swiftRankings.matchAll(/CaseRanking\(type: "([^"]+)"/g)].map((m) => m[1]), web.CASE_RANKINGS.map((r) => r.type), 'the nine lists are the website\'s, in its order');
+  same([...swiftRankings.matchAll(/arabic: "([^"]+)"/g)].map((m) => m[1]), web.CASE_RANKINGS.map((r) => r.label), 'the Arabic names of the lists are the website\'s');
+  same([...swiftRankings.matchAll(/notify: (true|false)/g)].map((m) => m[1] === 'true'), web.CASE_RANKINGS.map((r) => r.notify), 'the same lists offer a notice');
+  const blocking = /blockingTypes\s*=\s*new Set\(\[([^\]]+)\]/.exec(read('lib/honor-candidates.ts'))?.[1] ?? '';
+  same([...(/static let blocking: Set<String> = \[([^\]]+)\]/.exec(swiftRankings)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort(), [...blocking.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort(), 'the kinds that stand in the way of an honour are the website\'s');
+  const students = [{id: 's1', name: 'حسن', grade: 'الأول', classroom: 'أ', active: 1}, {id: 's2', name: 'بدر', grade: 'الثاني', classroom: 'ب', active: 1}, {id: 's3', name: 'سالم', grade: 'الأول', classroom: 'أ', active: 0}, {id: 's4', name: 'خالد', grade: 'الأول', classroom: 'أ', active: 1}, {id: 's5', name: 'أسامة', grade: 'الأول', classroom: 'أ', active: 1}];
+  const at = (day, time) => day + 'T' + time + '.000Z';
+  const cases = [
+    {id: 'c1', studentId: 's1', type: 'الاستئذان', occurredAt: at('2026-12-01', '07:00:00')},
+    {id: 'c2', studentId: 's1', type: 'الاستئذان', occurredAt: at('2026-12-02', '07:00:00')},
+    {id: 'c3', studentId: 's2', type: 'الاستئذان', occurredAt: at('2026-12-03', '07:00:00')},
+    {id: 'c4', studentId: 's4', type: 'الاستئذان', occurredAt: at('2026-12-03', '09:00:00')},
+    {id: 'c5', studentId: 's4', type: 'الاستئذان', occurredAt: at('2026-12-03', '22:00:00')},
+    {id: 'c6', studentId: 's3', type: 'الاستئذان', occurredAt: at('2026-12-03', '09:00:00')},
+    {id: 'c7', studentId: 's1', type: 'زيارة ولي الأمر', occurredAt: at('2026-12-05', '08:00:00'), extra: JSON.stringify({visitReason: 'استدعاء من الإدارة'})},
+    {id: 'c8', studentId: 's2', type: 'زيارة ولي الأمر', occurredAt: at('2026-12-06', '08:00:00'), extra: JSON.stringify({visitReason: 'زيارة روتينية'})},
+    {id: 'c9', studentId: 's2', type: 'استدعاء ولي أمر', occurredAt: at('2026-12-07', '08:00:00')},
+    {id: 'c10', studentId: 's1', type: 'الاستئذان', occurredAt: at('2026-12-04', '07:00:00'), deletedAt: '2026-12-05T00:00:00.000Z'},
+    {id: 'c1', studentId: 's1', type: 'الاستئذان', occurredAt: at('2026-12-01', '07:00:00')},
+    {id: 'c12', studentId: 's5', type: 'الاستئذان', occurredAt: at('2026-12-03', '08:00:00')},
+  ];
+  const line = (type, filters = {}) => web.studentsByCaseType(students, cases, type, filters).map((r) => r.id + ':' + r.count).join(',');
+  const scenarios = {
+    A: line('الاستئذان'),
+    B: line('استدعاء ولي الأمر'),
+    C: line('زيارة ولي الأمر'),
+    D: line('الاستئذان', {from: '2026-12-02', to: '2026-12-03'}),
+    E: line('الاستئذان', {threshold: 2}),
+    F: line('الاستئذان', {query: 'اسامة'}),
+    G: line('الاستئذان', {grade: 'الثاني', classroom: 'ب'}),
+  };
+  for (const [name, answer] of Object.entries(scenarios)) ok(tests.includes('("' + name + '", "' + answer + '")'), 'the app\'s list ' + name + ' is the website\'s «' + answer + '»');
+  ok(tests.includes('"الترتيب\\",\\"اسم الطالب\\",\\"الصف\\",\\"الفصل\\",\\"نوع الحالة\\"') && swiftRankings.includes('"عدد الحالات من هذا النوع", "آخر حالة من هذا النوع", "من تاريخ", "إلى تاريخ"'), 'the file has the website\'s columns');
+  ok(web.caseRankingCsv([], 'x').startsWith('\uFEFF"الترتيب","اسم الطالب","الصف","الفصل","نوع الحالة","عدد الحالات من هذا النوع","آخر حالة من هذا النوع","من تاريخ","إلى تاريخ"'), 'the website\'s header is the one the app writes');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
