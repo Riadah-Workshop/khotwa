@@ -225,7 +225,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -375,6 +375,27 @@ for (const [name, files] of Object.entries(serverFor)) {
     const middle = preset.body.split('\n').slice(2, -3).join('\n').trim();
     ok(swiftModels.includes('id: "' + preset.id + '", title: "' + preset.title + '"') && swiftModels.includes(middle.replace(/\n/g, '\\n')) , 'the ready reply «' + preset.title + '» is the website\'s');
   }
+}
+
+// School visitors: the statuses, their order, the limits, the reasons and the phone rule are the website's.
+{
+  const visitsLib = read('lib/visits.ts'), route = read('app/api/visits/route.ts'), panel = read('app/visitors-panel.tsx'), swiftModels = read('ios/Khotwa/Core/VisitorsModels.swift'), store = read('ios/Khotwa/Features/Staff/Visitors/VisitorsStore.swift'), tests = read('ios/KhotwaTests/VisitorsTests.swift');
+  const words = (text, pattern) => [...text.matchAll(pattern)].map((m) => m[1]);
+  same(words(/static let statuses = \[([^\]]+)\]/.exec(swiftModels)?.[1] ?? '', /"([^"]+)"/g), words(/VISIT_STATUSES = \[([^\]]+)\]/.exec(visitsLib)?.[1] ?? '', /'([^']+)'/g), 'the visit statuses are the website\'s, in its order');
+  same(words(/static let reasons = \[([^\]]+)\]/.exec(swiftModels)?.[1] ?? '', /"([^"]+)"/g), words(/VISIT_REASONS = \[([^\]]+)\] as const/.exec(visitsLib)?.[1] ?? '', /'([^']+)'/g), 'the reasons are the website\'s');
+  same(words(/static let reasonsEnglish = \[([^\]]+)\]/.exec(swiftModels)?.[1] ?? '', /"([^"]+)"/g), words(/VISIT_REASONS_EN[^{]*\{([^}]+)\}/.exec(visitsLib)?.[1] ?? '', /: '([^']+)'/g), 'the English reasons are the website\'s');
+  for (const [from, to] of [['waiting', "['inside', 'cancelled']"], ['inside', "['met', 'left']"], ['met', "['left']"]]) ok(visitsLib.includes(from + ': ' + to), 'the website moves a ' + from + ' visit to ' + to);
+  ok(/case "waiting": return \["inside", "cancelled"\]/.test(swiftModels) && /case "inside": return \["met", "left"\]/.test(swiftModels) && /case "met": return \["left"\]/.test(swiftModels), 'the app offers the same moves');
+  ok(visitsLib.includes('name: {min: 2, max: 120}') && visitsLib.includes('target: 200') && visitsLib.includes('childName: 120') && visitsLib.includes('childClass: 50') && visitsLib.includes('notes: 3000') && swiftModels.includes('nameMin = 2') && swiftModels.includes('nameMax = 120') && swiftModels.includes('targetMax = 200') && swiftModels.includes('childNameMax = 120') && swiftModels.includes('childClassMax = 50') && swiftModels.includes('notesMax = 3000'), 'the visit limits are the website\'s');
+  for (const op of ['create', 'update', 'portal-enable', 'portal-rotate', 'portal-disable']) ok(route.includes("'" + op + "'"), 'the server has the ' + op + ' operation');
+  ok(swiftModels.includes('let op = "create"') && swiftModels.includes('let op = "update"') && store.includes('"portal-enable", "portal-rotate", "portal-disable"') && store.includes('"/api/visits"'), 'the app sends those operations to the visits route');
+  ok(panel.includes("send({op:'update',id:selected.id,revision:selected.revision,notes,studentId})") && panel.includes("send({...form,op:'create',id:crypto.randomUUID()})"), 'the website sends the same bodies');
+  const visitFields = [...(/export type Visit=\{([^}]+)\}/.exec(panel)?.[1] ?? '').matchAll(/(\w+)\??:/g)].map((m) => m[1]).sort();
+  const swiftVisit = /struct Visit: Codable[\s\S]*?\n}\n/.exec(swiftModels)?.[0] ?? '';
+  same([...swiftVisit.matchAll(/^    let (\w+):/gm)].map((m) => m[1]).sort(), visitFields, 'the visit has the fields the website\'s Visit type has');
+  ok(route.includes('eventsOf') && route.includes("'count'") && store.includes('name: "count"') && store.includes('name: "events"'), 'the count and the history are asked for as the route reads them');
+  const {visitorPhone} = await import('../lib/visits.ts');
+  for (const raw of ['0501234567', '501234567', '+966 50 123 4567', '00966501234567', '٠٥٠١٢٣٤٥٦٧', '۰۵۰۱۲۳۴۵۶۷', '(050) 123-4567', '447911123456', '0123456789', '12345', 'abc', '']) ok(tests.includes('("' + raw + '", "' + visitorPhone(raw) + '")'), 'the app\'s phone for «' + raw + '» is the website\'s «' + visitorPhone(raw) + '»');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.

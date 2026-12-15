@@ -11,7 +11,12 @@ final class ParentMessagesStore: RemoteStore {
     @Published private(set) var kind = ""
 
     /// New messages, for the number on the menu.
-    var waiting: Int { list?.counts?["new"] ?? 0 }
+    @Published private(set) var waiting = 0
+
+    /// The number of new messages only, quietly (`?count=1`: the website's own call for its badge).
+    func refreshCount() async {
+        if let value = try? await api.get(ParentMessageCount.self, "/api/messages", query: [URLQueryItem(name: "count", value: "1")]) { waiting = value.counts?["new"] ?? 0 }
+    }
 
     private func query() -> [URLQueryItem] {
         [URLQueryItem(name: "status", value: status), URLQueryItem(name: "kind", value: kind)]
@@ -21,7 +26,10 @@ final class ParentMessagesStore: RemoteStore {
         loading = true
         loadError = nil
         defer { loading = false }
-        if let value = await run({ try await api.get(ParentMessageList.self, "/api/messages", query: query()) }) { list = value }
+        if let value = await run({ try await api.get(ParentMessageList.self, "/api/messages", query: query()) }) {
+            list = value
+            if let new = value.counts?["new"] { waiting = new }
+        }
     }
 
     func select(status newStatus: String) async {
@@ -40,7 +48,10 @@ final class ParentMessagesStore: RemoteStore {
 
     /// A quiet reload after a change: the screen keeps what it shows if it fails.
     func reload() async {
-        if let value = await run(asAction: false, { try await api.get(ParentMessageList.self, "/api/messages", query: query()) }) { list = value }
+        if let value = await run(asAction: false, { try await api.get(ParentMessageList.self, "/api/messages", query: query()) }) {
+            list = value
+            if let new = value.counts?["new"] { waiting = new }
+        }
         loadError = nil
     }
 
