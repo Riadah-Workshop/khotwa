@@ -14,6 +14,7 @@ import {cafeteriaLockKeys,liftLoginLock} from '../../../lib/login-lock';
 import {onlineTopupConfig} from '../../../lib/fushati/online-topup';
 import {barcodeMessage,barcodeProblem,normalizeBarcode} from '../../../lib/fushati/barcode';
 import {AGENT_DEFAULT_PERMISSIONS,cleanPermissions,grantAdministers,grantAllows,parsePermissions,type FushatiPermission} from '../../../lib/fushati/permissions';
+import {cafeteriaNoteView} from '../../../lib/family-info';
 import {db,response,now,keyDate,mustChange,moneyMinor,moneySar,isCafeStaff,permittedCafeteria,cafeteriaGrants,permittedStudent,activeStudent,getOrCreateAccount,makePermanentCard,makeQrToken,readQrToken,audit} from '../../../lib/fushati/core';
 export const dynamic='force-dynamic';
 const id=z.string().uuid();
@@ -136,7 +137,9 @@ export async function GET(req:Request){
    const account=await getOrCreateAccount(cafe.school_id,cafe.id,student.id);if(!account||account.active!==1)return err('حساب فسحتي لهذا الطالب موقوف',403);
    const today=keyDate();
    const attendance=await db().prepare(`SELECT status FROM "${tableName(cafe.school_id,'attendance')}" WHERE student_id=? AND date=? ORDER BY updated_at DESC LIMIT 1`).bind(student.id,today.day).first<{status:string}>();
-   return response({attendanceStatus:attendance?.status||'unknown',student:{id:student.id,name:student.name,grade:student.grade,classroom:student.classroom},cafeteriaId:cafe.id,
+   // Only the notes the parent ticked «share with the cafeteria» on, in his own words (lib/family-info.ts): nothing else of what he told the school.
+   const parentNotes=(await db().prepare('SELECT category,note,share_cafeteria FROM khotwa_parent_notes WHERE school_id=? AND student_id=? AND share_cafeteria=1 ORDER BY updated_at DESC LIMIT 20').bind(cafe.school_id,student.id).all<any>().catch(()=>({results:[]}))).results.map(cafeteriaNoteView);
+   return response({attendanceStatus:attendance?.status||'unknown',student:{id:student.id,name:student.name,grade:student.grade,classroom:student.classroom},parentNotes,cafeteriaId:cafe.id,
     balanceMinor:account.balance_minor,dailyLimitMinor:account.daily_limit_minor,monthlyLimitMinor:account.monthly_limit_minor,
     todaySpentMinor:account.day_key===today.day?account.spent_day_minor:0,monthSpentMinor:account.month_key===today.month?account.spent_month_minor:0,
     allowedItemIds:JSON.parse(account.allowed_item_ids||'[]')});

@@ -25,6 +25,7 @@ export const SERVICE_CATALOG=[
  {id:'messages',label:'رسائل الأولياء',keywords:'شكاوى استفسارات طلبات ردود واتساب تواصل'},
  {id:'notifications',label:'إشعارات الأولياء',keywords:'إشعار تنبيه ولي الأمر التطبيق إعلان صندوق الوارد توجيه رسالة notification inbox announcement alert parents'},
  {id:'leave-requests',label:'طلبات الاستئذان',keywords:'استئذان ولي الأمر موافقة رفض خروج اذن leave permission request parent approve decline'},
+ {id:'family-notes',label:'ملاحظات الأسر',keywords:'ملاحظات ولي الأمر حالة صحية نفسية حساسية نظام غذائي ظرف أسري جهات اتصال طوارئ parent notes health allergy diet mental emergency contacts family'},
  {id:'absence-notices',label:'إبلاغات الغياب',keywords:'إبلاغ غياب ولي الأمر عذر مرض مستشفى سفر موعد مرفق تقرير طبي absence notice excuse sick hospital travel parent informed attachment'},
  {id:'visitors',label:'زوار المدرسة',keywords:'زيارة بوابة استقبال ولي الأمر رمز QR تسجيل زائر'},
  {id:'parents',label:'بوابة ولي الأمر',keywords:'حسابات أسرة تفعيل أبناء'},

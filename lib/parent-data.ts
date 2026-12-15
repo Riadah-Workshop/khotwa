@@ -1,7 +1,7 @@
 // The platform tables that keep what a parent sends the school about a child (absence notices, and the tables of the features that follow), keyed by
 // school_id and student_id. They go with the student when he is deleted and with the school when it is deleted, and so do their attachments in R2.
 // The names are constants of this file, never request data, so they can sit in the SQL text.
-export const PARENT_DATA_TABLES = ['khotwa_absence_notices', 'khotwa_activity_answers'] as const;
+export const PARENT_DATA_TABLES = ['khotwa_absence_notices', 'khotwa_activity_answers', 'khotwa_emergency_contacts', 'khotwa_parent_notes'] as const;
 
 /** Tables keyed by school only (no student): the offers the school sent. They go with the school; a deleted student takes only his answers. */
 export const PARENT_SCHOOL_TABLES = ['khotwa_activity_offers'] as const;
