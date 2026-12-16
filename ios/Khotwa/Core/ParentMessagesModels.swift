@@ -36,6 +36,11 @@ struct ParentMessageList: Codable, Equatable {
     let truncated: Bool?
 }
 
+/// The answer of `?count=1`: only the numbers in each status.
+struct ParentMessageCount: Codable, Equatable {
+    let counts: [String: Int]?
+}
+
 /// One step of a message's history: an action recorded, or a reply opened or sent.
 struct ParentMessageEvent: Codable, Equatable, Identifiable {
     let id: String

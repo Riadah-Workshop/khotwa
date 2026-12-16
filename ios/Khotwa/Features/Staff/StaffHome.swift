@@ -18,11 +18,12 @@ struct StaffHome: View {
     @StateObject private var work = WorkStore()
     @StateObject private var cards = CardsStore()
     @StateObject private var parentMessages = ParentMessagesStore()
+    @StateObject private var visitors = VisitorsStore()
 
     private var accountNote: String {
         lang.t(
-            "تسجيل الحالات والحصر ومتابعة الغياب المتكرر والاستئذان وإشعار أولياء الأمور من التطبيق. القبول والنقل وتقارير الحضور والغياب والتسجيل الجماعي وموافقات الرحلات ضمن «المزيد». رسائل أولياء الأمور والزيارات ما زالت من موقع خطوة.",
-            "Record cases and attendance, follow up repeated absence, answer leave requests and notify parents from the app, and find admissions and transfers, the attendance reports, group case entry and trip consents under More. Messages from parents and visitors are still on the Khotwa website."
+            "تسجيل الحالات والحصر ومتابعة الغياب المتكرر والاستئذان وإشعار أولياء الأمور من التطبيق. القبول والنقل وتقارير الحضور والغياب والتسجيل الجماعي وموافقات الرحلات ضمن «المزيد». ورسائل أولياء الأمور والزوار ومواعيد المتابعة وملف الشواهد والأوراق والملصقات وبطاقات الباركود ضمن «المزيد» أيضًا.",
+            "Record cases and attendance, follow up repeated absence, answer leave requests and notify parents from the app, and find admissions and transfers, the attendance reports, group case entry and trip consents under More. Parents' messages, visitors, follow-up appointments, the evidence file, papers, stickers and barcode cards are under More too."
         )
     }
 
@@ -36,9 +37,9 @@ struct StaffHome: View {
                 .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
             StudentsScreen(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
-            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements, reports: reports, trips: trips, comms: comms, accounts: accounts, papers: papers, work: work, cards: cards, parentMessages: parentMessages)
+            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements, reports: reports, trips: trips, comms: comms, accounts: accounts, papers: papers, work: work, cards: cards, parentMessages: parentMessages, visitors: visitors)
                 .tabItem { Label(lang.t("المزيد", "More"), systemImage: "ellipsis.circle") }
-                .badge(leave.pending + inbox.unread + comms.waiting)
+                .badge(leave.pending + inbox.unread + comms.waiting + parentMessages.waiting + visitors.waiting)
         }
         .task {
             store.attach(session: session, lang: lang)
@@ -54,10 +55,13 @@ struct StaffHome: View {
             work.attach(session: session, lang: lang)
             cards.attach(session: session, lang: lang)
             parentMessages.attach(session: session, lang: lang)
+            visitors.attach(session: session, lang: lang)
             await store.load()
             await leave.loadCount()
             await inbox.refreshCount()
             await comms.refreshCounts()
+            await parentMessages.refreshCount()
+            await visitors.refreshCount()
         }
     }
 }
