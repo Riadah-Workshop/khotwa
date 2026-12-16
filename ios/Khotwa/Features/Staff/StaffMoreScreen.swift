@@ -12,6 +12,8 @@ struct StaffMoreScreen: View {
     @ObservedObject var movements: MovementsStore
     @ObservedObject var reports: ReportStore
     @ObservedObject var trips: TripStore
+    @ObservedObject var comms: CommunicationStore
+    @ObservedObject var accounts: AccountsStore
 
     var body: some View {
         NavigationStack {
@@ -43,6 +45,21 @@ struct StaffMoreScreen: View {
                         row(lang.t("موافقات الرحلات والأنشطة", "Trip and activity consents"), icon: "bus.fill", tone: .teal, badge: 0)
                     }
                     NavigationLink {
+                        StaffComplaintsScreen(store: comms)
+                    } label: {
+                        row(lang.t("الشكاوى", "Complaints"), icon: "exclamationmark.bubble.fill", tone: .red, badge: comms.waitingComplaints)
+                    }
+                    NavigationLink {
+                        StaffAbsenceNoticesScreen(store: comms)
+                    } label: {
+                        row(lang.t("إبلاغات الغياب", "Absence notices"), icon: "calendar.badge.exclamationmark", tone: .blue, badge: comms.unseenNotices)
+                    }
+                    NavigationLink {
+                        StaffFamilyNotesScreen(store: comms)
+                    } label: {
+                        row(lang.t("ملاحظات الأسر", "Family notes"), icon: "heart.text.square.fill", tone: .violet, badge: comms.unseenNotes)
+                    }
+                    NavigationLink {
                         NoticesScreen(staff: staff, store: notices)
                     } label: {
                         row(lang.t("إشعار لأولياء الأمور", "Notify parents"), icon: "bell.badge.fill", tone: .teal, badge: 0)
@@ -59,6 +76,20 @@ struct StaffMoreScreen: View {
                     }
                 } header: {
                     Text(lang.t("الخدمات", "Services"))
+                }
+                Section {
+                    NavigationLink {
+                        ParentAccountsScreen(store: accounts, staff: staff)
+                    } label: {
+                        row(lang.t("حسابات أولياء الأمور", "Parents' accounts"), icon: "person.badge.key.fill", tone: .green, badge: 0)
+                    }
+                    NavigationLink {
+                        AbsenceOfficersScreen(store: accounts)
+                    } label: {
+                        row(lang.t("مسؤولو الغياب", "Absence officers"), icon: "checklist", tone: .red, badge: 0)
+                    }
+                } header: {
+                    Text(lang.t("الحسابات", "Accounts"))
                 }
                 Section {
                     NavigationLink {

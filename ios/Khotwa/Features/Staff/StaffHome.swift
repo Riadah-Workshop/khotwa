@@ -12,6 +12,8 @@ struct StaffHome: View {
     @StateObject private var movements = MovementsStore()
     @StateObject private var reports = ReportStore()
     @StateObject private var trips = TripStore()
+    @StateObject private var comms = CommunicationStore()
+    @StateObject private var accounts = AccountsStore()
 
     private var accountNote: String {
         lang.t(
@@ -30,9 +32,9 @@ struct StaffHome: View {
                 .tabItem { Label(lang.t("الحالات", "Cases"), systemImage: "doc.text.fill") }
             StudentsScreen(store: store, recorder: account.name)
                 .tabItem { Label(lang.t("الطلاب", "Students"), systemImage: "magnifyingglass") }
-            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements, reports: reports, trips: trips)
+            StaffMoreScreen(account: account, note: accountNote, staff: store, leave: leave, notices: notices, inbox: inbox, movements: movements, reports: reports, trips: trips, comms: comms, accounts: accounts)
                 .tabItem { Label(lang.t("المزيد", "More"), systemImage: "ellipsis.circle") }
-                .badge(leave.pending + inbox.unread)
+                .badge(leave.pending + inbox.unread + comms.waiting)
         }
         .task {
             store.attach(session: session, lang: lang)
@@ -42,9 +44,12 @@ struct StaffHome: View {
             movements.attach(session: session, lang: lang)
             reports.attach(session: session, lang: lang)
             trips.attach(session: session, lang: lang)
+            comms.attach(session: session, lang: lang)
+            accounts.attach(session: session, lang: lang)
             await store.load()
             await leave.loadCount()
             await inbox.refreshCount()
+            await comms.refreshCounts()
         }
     }
 }
@@ -249,6 +254,20 @@ struct StudentDetailView: View {
                     header(student)
                     attendance(student)
                     cases(student)
+                    NavigationLink {
+                        StaffFamilyFileView(studentId: studentID, studentName: student.name)
+                    } label: {
+                        HStack {
+                            Label(lang.t("الأسرة وجهات الطوارئ", "Family and emergency contacts"), systemImage: "heart.text.square")
+                            Spacer()
+                            Image(systemName: "chevron.forward").font(.caption).foregroundColor(.secondary)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: Brand.radius, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     EmptyState(icon: "person.crop.circle.badge.questionmark", title: lang.t("الطالب غير موجود", "Student not found"))
                 }
