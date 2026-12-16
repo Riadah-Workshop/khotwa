@@ -19,6 +19,7 @@ struct StaffMoreScreen: View {
     @ObservedObject var cards: CardsStore
     @ObservedObject var parentMessages: ParentMessagesStore
     @ObservedObject var visitors: VisitorsStore
+    @ObservedObject var desk: DeskStore
 
     var body: some View {
         NavigationStack {
@@ -68,6 +69,16 @@ struct StaffMoreScreen: View {
                         ParentMessagesScreen(store: parentMessages, staff: staff)
                     } label: {
                         row(lang.t("رسائل أولياء الأمور", "Parents' messages"), icon: "envelope.fill", tone: .green, badge: parentMessages.waiting)
+                    }
+                    NavigationLink {
+                        DeskScreen(staff: staff, desk: desk, parentMessages: parentMessages, recorder: account.name)
+                    } label: {
+                        row(lang.t("وش عندي اليوم؟", "What is on my desk?"), icon: "sparkles", tone: .green, badge: 0)
+                    }
+                    NavigationLink {
+                        HarvestScreen(staff: staff, desk: desk, recorder: account.name)
+                    } label: {
+                        row(lang.t("حصاد اليوم والأسبوع", "Today's and this week's harvest"), icon: "rosette", tone: .amber, badge: 0)
                     }
                     NavigationLink {
                         VisitorsScreen(store: visitors, staff: staff)
