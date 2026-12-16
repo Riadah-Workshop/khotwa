@@ -6,6 +6,9 @@ final class TripStore: RemoteStore {
     @Published var data: StaffTripData?
     /// A trip is being saved or an answer recorded: buttons wait.
     @Published var saving = false
+    /// The open activity offer of the trip last looked at (see TripOffers.swift).
+    @Published var offer: TripOfferState?
+    var offerTrip = ""
 
     func load() async {
         loading = true
