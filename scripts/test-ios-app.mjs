@@ -225,7 +225,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -473,6 +473,43 @@ for (const [name, files] of Object.entries(serverFor)) {
       seenAt.set(name, path);
     }
   }
+}
+
+// «وش عندي اليوم؟» and the harvest: the groups, the labels and the answers for one fixture are the website's (lib/work-desk.ts, lib/harvest.ts).
+{
+  const swiftDesk = read('ios/Khotwa/Core/WorkDeskModels.swift'), store = read('ios/Khotwa/Features/Staff/Desk/DeskStore.swift'), tests = read('ios/KhotwaTests/WorkDeskTests.swift');
+  const copy = mkdtempSync(join(tmpdir(), 'desk-'));
+  for (const name of ['work-desk', 'harvest', 'repeated-absence', 'attendance-notifications', 'period-reports']) writeFileSync(join(copy, name + '.ts'), read('lib/' + name + '.ts').replace(/from '(\.\/[a-z-]+)'/g, "from '$1.ts'"));
+  const desk = await import(join(copy, 'work-desk.ts')), harvest = await import(join(copy, 'harvest.ts'));
+  rmSync(copy, {recursive: true, force: true});
+  // The raw values of the cases of an enum, in order: `case a, b` and `case c = "x-y"`.
+  const kindIds = (name) => {
+    const body = new RegExp('enum ' + name + '[^{]*\\{([\\s\\S]*?)\\n    var id').exec(swiftDesk)?.[1] ?? '';
+    return body.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('case ')).flatMap((l) => l.slice(5).split(',').map((x) => x.trim())).map((x) => (x.includes(' = ') ? x.split(' = ')[1].replace(/"/g, '') : x));
+  };
+  same(kindIds('DeskKind'), Object.keys(desk.DESK_LABELS), 'the desk groups are the website\'s, in its order');
+  same(kindIds('HarvestKind'), [...harvest.HARVEST_KINDS], 'the harvest kinds are the website\'s, in its order');
+  const arabicOf = (name, kinds) => {
+    const body = new RegExp('enum ' + name + '[\\s\\S]*?var arabic[\\s\\S]*?\\n    }\\n').exec(swiftDesk)?.[0] ?? '';
+    return kinds.map((k) => new RegExp('case \\.' + k.replace(/-(\w)/g, (_, c) => c.toUpperCase()) + ': return "([^"]+)"').exec(body)?.[1]);
+  };
+  same(arabicOf('DeskKind', Object.keys(desk.DESK_LABELS)), Object.values(desk.DESK_LABELS), 'the desk group names are the website\'s');
+  same(arabicOf('HarvestKind', [...harvest.HARVEST_KINDS]), [...harvest.HARVEST_KINDS].map((k) => harvest.HARVEST_LABELS[k]), 'the harvest names are the website\'s');
+  ok(store.includes('"/api/messages"') && store.includes('name: "backup"') && store.includes('"/api/school-work"'), 'the app reads the messages and the trips from the website\'s addresses');
+  const block = (name) => new RegExp('private let ' + name + ' = #"""\\n([\\s\\S]*?)\\n"""#').exec(tests)?.[1];
+  const fixture = JSON.parse(block('deskFixtureJSON') ?? 'null'), expected = JSON.parse(block('deskExpectedJSON') ?? 'null');
+  ok(fixture && expected, 'the shared fixture and its answers are in the test');
+  const now = new Date('2026-12-15T09:00:00Z');
+  const built = desk.buildWorkDesk(fixture.data, fixture.messages, fixture.events, now);
+  same(built.tasks.map((t) => [t.id, t.kind, t.title, t.detail, t.at, !!t.phoneMissing].join('|')), expected.desk, 'the desk\'s tasks for the fixture are the website\'s');
+  same([built.completed, built.today, built.counts], [expected.completed, expected.today, expected.counts], 'the desk\'s counts for the fixture are the website\'s');
+  const evLine = (e) => [e.id, e.kind, e.at, e.actor, e.studentId || '', e.label].join('|');
+  const data = {...fixture.data, activities: fixture.trips};
+  const today = harvest.buildHarvest(data, fixture.messages, fixture.events, harvest.harvestRange('today', now)), week = harvest.buildHarvest(data, fixture.messages, fixture.events, harvest.harvestRange('week', now));
+  same(today.evidence.map(evLine), expected.harvestToday, 'the harvest of the day for the fixture is the website\'s');
+  same(week.evidence.map(evLine), expected.harvestWeek, 'the harvest of the week for the fixture is the website\'s');
+  same({today: today.counts, week: week.counts}, expected.harvestCounts, 'the harvest counts for the fixture are the website\'s');
+  same(expected.ranges.map((r) => ({now: r.now, today: harvest.harvestRange('today', new Date(r.now)), week: harvest.harvestRange('week', new Date(r.now))})), expected.ranges, 'the harvest ranges are the website\'s');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
