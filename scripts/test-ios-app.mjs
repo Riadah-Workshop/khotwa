@@ -225,7 +225,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -352,6 +352,29 @@ for (const [name, files] of Object.entries(serverFor)) {
   const {barcodeForStudent} = await import('../lib/attendance.ts');
   const ids = ['00000000-0001-4000-8000-000000000000', 'ffffffff-ffff-4fff-8fff-ffffffffffff', '1234abcd-ef01-4000-8000-000000000000', 'ABCDEF01-2345-4000-8000-000000000000', 'student-1', 'stu-0123456789abc'];
   for (const id of ids) ok(cardsTests.includes('("' + id + '", "' + barcodeForStudent(id) + '")'), 'the app\'s barcode value for ' + id + ' is the website\'s ' + barcodeForStudent(id));
+}
+
+// Parents' messages: the operations, the statuses, the limits and the ready replies are the website's.
+{
+  const panel = read('app/messages-panel.tsx'), route = read('app/api/messages/route.ts'), swiftModels = read('ios/Khotwa/Core/ParentMessagesModels.swift'), store = read('ios/Khotwa/Features/Staff/Messages/ParentMessagesStore.swift');
+  const typeLine = /export type Message=\{([^}]+)\}/.exec(panel)?.[1] ?? '';
+  const webFields = [...typeLine.matchAll(/(\w+)\??:/g)].map((m) => m[1]);
+  const block = /struct ParentMessage: Codable[\s\S]*?\n}\n/.exec(swiftModels)?.[0] ?? '';
+  const appFields = [...block.matchAll(/^    let (\w+):/gm)].map((m) => m[1]);
+  same(appFields.sort(), webFields.sort(), 'the parent message has the fields the website\'s Message type has');
+  const eventLine = /type Event=\{([^}]+)\}/.exec(panel)?.[1] ?? '';
+  const eventBlock = /struct ParentMessageEvent: Codable[\s\S]*?\n}\n/.exec(swiftModels)?.[0] ?? '';
+  same([...eventBlock.matchAll(/^    let (\w+):/gm)].map((m) => m[1]).sort(), [...eventLine.matchAll(/(\w+)\??:/g)].map((m) => m[1]).sort(), 'the history step has the fields the website\'s Event type has');
+  ok(route.includes("['update','reply'].includes(v.op)") && panel.includes("op:'update',id:selected.id,revision:selected.revision,status,notes") && panel.includes("op:'reply',id:selected.id,replyId:draft.id,stage,text:draft.text"), 'the website sends the two operations the app sends');
+  ok(store.includes('"/api/messages"') && swiftModels.includes('let op = "update"') && swiftModels.includes('let op = "reply"'), 'the app sends update and reply to the messages route');
+  ok(/labels:Record<string,string>=\{new:'جديد',processing:'قيد المعالجة',done:'تمت المعالجة'\}/.test(panel) && swiftModels.includes('static let statuses = ["new", "processing", "done"]'), 'the three statuses are the website\'s');
+  ok(panel.includes('/^05\\d{8}$/') && panel.includes("'966'+selected.phone!.slice(1)") && panel.includes('reply.text.length>3000') && swiftModels.includes('replyMax = 3000') && swiftModels.includes('notesMax = 3000'), 'a reply goes to a 05 mobile as 966…, up to 3000 letters');
+  ok(panel.includes("(m.kind==='شكر لمعلم'||m.kind==='اترك أثرًا')?1:0") && swiftModels.includes('thanksKind = "شكر لمعلم"') && swiftModels.includes('traceKind = "اترك أثرًا"'), 'the thanks kinds get the thanks reply');
+  const {REPLY_PRESETS} = await import('../lib/reply-templates.ts');
+  for (const preset of REPLY_PRESETS) {
+    const middle = preset.body.split('\n').slice(2, -3).join('\n').trim();
+    ok(swiftModels.includes('id: "' + preset.id + '", title: "' + preset.title + '"') && swiftModels.includes(middle.replace(/\n/g, '\\n')) , 'the ready reply «' + preset.title + '» is the website\'s');
+  }
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
