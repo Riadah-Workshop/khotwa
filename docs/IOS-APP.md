@@ -159,7 +159,7 @@ artifact; no other workflow can read it, and a pull request cannot start this on
 linked to the person, no tracking; they match `ios/Khotwa/PrivacyInfo.xcprivacy`), iPad screenshots (the app also runs on iPad) and a demo account per role. This app has its own screens,
 which is what Apple's guideline 4.2 (minimum functionality) asks for, unlike a framed website. Khutwa has no public sign-up, so it is published to registered
 schools only (Unlisted App Distribution or Custom Apps): see [MOBILE-APP.md](MOBILE-APP.md), «Store distribution: registered schools only», for the
-options and the review notes with a demo school.
+options and the review notes with a demo school. The listing text, the privacy label answers and the review notes are drafted in [STORE-LISTING.md](STORE-LISTING.md).
 
 **A parent on a temporary password.** When the school creates a parent's account or resets its password, the parent must choose a new one first
 (`lib/parent-password.ts`). The sign-in and `/api/app/me` answers then carry `"mustChangePassword": true`, and the app opens the password change

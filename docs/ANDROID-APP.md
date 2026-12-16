@@ -84,7 +84,7 @@ Nothing is uploaded to Google Play by the repository; these steps need the owner
    (`khotwa-android-release-aab`). Each upload needs a bigger version code: by default it is 1000 + the run number.
 6. **Create the app in the Play Console**: default language Arabic, app (not game), free. Upload the `.aab` to **Internal testing** first and add testers by e-mail
    (no review wait), then Closed testing / Production.
-7. **Store listing and policies**: short and full description, the icon (512 × 512, from `ios/Khotwa/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`), a feature
+7. **Store listing and policies** (drafted, with the Data safety answers, in [STORE-LISTING.md](STORE-LISTING.md)): short and full description, the icon (512 × 512, from `ios/Khotwa/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`), a feature
    graphic (1024 × 500), phone screenshots, the privacy policy `https://khotwa-ksa.com/privacy`, content rating questionnaire, target audience (adults: staff and
    parents; the app is not designed for children), and **Data safety**: name, e-mail, phone number and the school's records about students are collected, linked
    to the person, encrypted in transit, not shared with third parties, not used for ads. Play's account-deletion requirement is for apps where people create their own
