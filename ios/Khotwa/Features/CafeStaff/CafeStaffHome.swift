@@ -2,18 +2,20 @@ import SwiftUI
 
 /// The tabs of the cafeteria staff app. Which ones appear depends on what the server lets this person do in the chosen cafeteria.
 enum StaffTab: Hashable {
-    case sell, transfers, menu, sales, messages
+    case sell, transfers, menu, sales, admin, messages
 }
 
 /// The cafeteria staff app (administrator or agent): «البيع» (the till), «الحوالات», «القائمة والمخزون», «المبيعات», «الرسائل».
+/// The cafeteria's administrator also gets «الإدارة» (staff, presence, the stock desk, the subscription to read).
 /// The account, the language and the cafeteria switcher sit in the menu at the top of every screen.
-/// Cafeterias, agents, subscription and presence stay on the website.
+/// Creating cafeterias, their bank account, the administrators and subscription payments stay on the website.
 struct CafeStaffHome: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
     @Environment(\.scenePhase) private var scenePhase
     let account: Account
     @StateObject private var store = CafeStaffStore()
+    @StateObject private var admin = CafeAdminStore()
     @StateObject private var inbox = InboxStore()
     @State private var tab: StaffTab = .sell
     @State private var showAccount = false
@@ -24,6 +26,7 @@ struct CafeStaffHome: View {
         if store.can("transfers_review") { list.append(.transfers) }
         if store.can("menu_manage") || store.can("menu_propose") || store.can("inventory_view") || store.can("inventory_manage") { list.append(.menu) }
         if store.can("sales_view") || store.can("balances_view") || store.can("reports") { list.append(.sales) }
+        if store.administers { list.append(.admin) }
         list.append(.messages)
         return list
     }
@@ -42,6 +45,7 @@ struct CafeStaffHome: View {
         }
         .task {
             store.attach(session: session, lang: lang)
+            admin.attach(session: session, lang: lang)
             inbox.attach(session: session, lang: lang)
             async let main: Void = store.load()
             async let messages: Void = inbox.load()
@@ -63,7 +67,9 @@ struct CafeStaffHome: View {
     }
 
     private var accountNote: String {
-        lang.t("الأقسام الإدارية (المقاصف والموظفون والاشتراك والحضور) تبقى في موقع خطوة.", "Administration (cafeterias, staff, subscription, presence) stays on the Khotwa website.")
+        store.administers
+            ? lang.t("إنشاء المقاصف وحسابها البنكي والمديرين وإرسال دفعة الاشتراك تبقى في موقع خطوة.", "Creating cafeterias, their bank account, the administrators and sending a subscription payment stay on the Khotwa website.")
+            : lang.t("الأقسام الإدارية (المقاصف والموظفون والاشتراك والحضور) يتولاها مدير المقصف.", "Administration (cafeterias, staff, subscription, presence) is done by the cafeteria's administrator.")
     }
 
     /// The password change, as the shared screen wants it: the error text, or nil when it worked.
@@ -122,6 +128,7 @@ struct CafeStaffHome: View {
         case .transfers: return lang.t("الحوالات", "Transfers")
         case .menu: return lang.t("القائمة", "Menu")
         case .sales: return lang.t("المبيعات", "Sales")
+        case .admin: return lang.t("الإدارة", "Manage")
         case .messages: return lang.t("الرسائل", "Messages")
         }
     }
@@ -132,6 +139,7 @@ struct CafeStaffHome: View {
         case .transfers: return "banknote.fill"
         case .menu: return "fork.knife"
         case .sales: return "chart.bar.fill"
+        case .admin: return "gearshape.fill"
         case .messages: return "envelope.fill"
         }
     }
@@ -164,8 +172,9 @@ struct CafeStaffHome: View {
         switch item {
         case .sell: SellScreen(store: store)
         case .transfers: StaffTransfersScreen(store: store)
-        case .menu: StaffMenuScreen(store: store)
+        case .menu: StaffMenuScreen(store: store, admin: admin)
         case .sales: StaffSalesScreen(store: store)
+        case .admin: CafeAdminScreen(store: store, admin: admin)
         case .messages: EmptyView()
         }
     }
