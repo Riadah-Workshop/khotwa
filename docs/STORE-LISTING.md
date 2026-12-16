@@ -94,8 +94,8 @@ lines it does not have yet, or wait for those screens. Apple and Google both rej
 
 Answer **"Yes, we collect data from this app"**. For every type below: **Linked to the user: Yes. Used for tracking: No. Purpose: App
 Functionality** (plus the extra purpose where shown). "Collected" means the app sends it to Khotwa's server, which keeps it longer than the request.
-These answers must match `ios/Khotwa/PrivacyInfo.xcprivacy`, which today lists Name, Email Address, Phone Number and Other User Content: add the new
-types there too (a code change for a later PR), or Apple's upload check reports the mismatch.
+These answers must match `ios/Khotwa/PrivacyInfo.xcprivacy`, which declares the same types (PR #124): keep the two in step, or Apple's upload check
+reports the mismatch.
 
 | Apple data type | Collected | Why (what the code does) |
 |---|---|---|
@@ -103,18 +103,18 @@ types there too (a code change for a later PR), or Apple's upload check reports 
 | Contact Info > Email Address | Yes | staff sign in with an e-mail |
 | Contact Info > Phone Number | Yes | parents and cafeteria staff sign in with a mobile number; guardians' and emergency contacts' numbers |
 | Contact Info > Physical Address | No | |
-| Health & Fitness > Health | Yes | parents' health, allergy and diet notes; the reason of an absence notice (hospital, illness) and an attached medical report; first-aid cases |
+| Health & Fitness > Health | Yes | parents' health, allergy and diet notes; the reason of an absence notice (hospital, illness); first-aid cases (a medical report attached to an absence notice is added on the website, not in the app) |
 | Financial Info > Payment Info | No | card details are typed on the payment provider's page and never reach Khotwa |
 | Financial Info > Other Financial Info | Yes | the cafeteria wallet balance and limits, the picture of a bank transfer receipt |
 | Purchases > Purchase History | Yes | the child's cafeteria purchases and top-ups |
 | Location | No | the iPhone app asks for no location (the cafeteria presence check is on the website only) |
 | Sensitive Info | Yes | parents' notes may describe a disability or a mental or learning need; the school's care file holds family and health notes |
 | Contacts | No | emergency contacts are typed in by the parent; the app never reads the phone's address book |
-| User Content > Photos or Videos | Yes | receipt pictures, absence-notice attachments, evidence pictures uploaded by staff |
+| User Content > Photos or Videos | Yes | transfer receipt pictures, evidence pictures uploaded by staff (absence-notice attachments are added on the website only) |
 | User Content > Other User Content | Yes | complaints and their conversation, leave requests, notes, cases written by staff |
 | User Content > Customer Support | No | |
 | Browsing / Search History | No | |
-| Identifiers > User ID | Yes | the account id the server keeps for each account |
+| Identifiers > User ID | Yes | the account id the server keeps for each account, and the sign-in identifier (a cafeteria agent may sign in with a residence or national ID number) |
 | Identifiers > Device ID | Yes (conservative) | the push token for notifications. Apple does not clearly class an APNs token as a device ID; declaring it costs nothing, leaving it out risks a rejection `[TO CONFIRM]` |
 | Usage Data > Product Interaction | Yes, also *Analytics: No* | the sign-in record (time, role, website or app, app version) and the change log (who changed which record, when); purpose App Functionality |
 | Diagnostics (crash data, performance) | No | the native app sends no error reports (the website's error reports do not come from this app) |
@@ -193,9 +193,9 @@ Accounts are created and removed by the school; erasure requests are handled by 
 Make the demo parent's password one that was **already changed** (a temporary password opens the password change first). Switch the demo
 accounts off after the review, or keep them for the next update's review.
 
-**Before submitting, one code point to check:** the camera permission text in `ios/project.yml` (`NSCameraUsageDescription`) mentions only the
-cafeteria card and product barcodes, but Student Affairs also scans attendance barcodes with the camera. Apple rejects purpose strings that do not
-describe every use (guideline 5.1.1), so widen that text in a code change before the review build.
+**Camera permission text:** `NSCameraUsageDescription` in `ios/project.yml` names both uses, the student card scan that records attendance in
+Student Affairs and the card and product barcodes at the cafeteria (PR #124). Apple rejects purpose strings that do not describe every use
+(guideline 5.1.1), so make sure the review build includes that change.
 
 ### Google Play > App content > App access
 
