@@ -1206,6 +1206,24 @@ for (const [category, pattern] of Object.entries(requiredReason)) {
   else checks++;
 }
 ok(privacy.includes('CA92.1'), 'UserDefaults is declared with its reason (the app reads only what it wrote)');
+// Data the app sends must be in the collected types too (App Store Connect compares them with the privacy label).
+const collectedBy = {
+  NSPrivacyCollectedDataTypeDeviceID: /struct PushBody\b/,
+  NSPrivacyCollectedDataTypePhotosorVideos: /PhotosPicker\(/,
+  NSPrivacyCollectedDataTypePurchaseHistory: /struct PurchaseData\b/,
+  NSPrivacyCollectedDataTypeOtherFinancialInfo: /struct TopupBody\b/,
+  NSPrivacyCollectedDataTypeHealth: /"allergy"/,
+  NSPrivacyCollectedDataTypeUserID: /struct UserIdBody\b/,
+  NSPrivacyCollectedDataTypeProductInteraction: /X-Khotwa-App/,
+};
+for (const [type, pattern] of Object.entries(collectedBy)) {
+  if (pattern.test(swift)) ok(privacy.includes('<string>' + type + '</string>'), 'PrivacyInfo.xcprivacy must declare ' + type);
+  else checks++;
+}
+ok(!/NSPrivacyCollectedDataTypeTracking<\/key>\s*<true\/>/.test(privacy), 'no collected type is declared as tracking');
+// The camera is used for attendance (Student Affairs) and at the cafeteria: the permission text names both, in Arabic and English.
+const cameraText = /NSCameraUsageDescription: "([^"]*)"/.exec(read('ios/project.yml'))?.[1] ?? '';
+ok(cameraText.includes('حضور') && cameraText.includes('المقصف') && /attendance/.test(cameraText) && /cafeteria/.test(cameraText), 'the camera permission text names attendance and the cafeteria in both languages');
 const testflight = read('.github/workflows/ios-testflight.yml');
 ok(/^on:\n  workflow_dispatch:/m.test(testflight) && !/pull_request|push:|schedule:/.test(testflight.split('\njobs:')[0].replace(/#[^\n]*/g, '')), 'the TestFlight upload runs by hand only');
 ok(testflight.includes("github.ref == 'refs/heads/main'"), 'the upload only runs from main');
