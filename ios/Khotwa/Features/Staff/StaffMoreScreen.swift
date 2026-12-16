@@ -15,6 +15,8 @@ struct StaffMoreScreen: View {
     @ObservedObject var comms: CommunicationStore
     @ObservedObject var accounts: AccountsStore
     @ObservedObject var papers: PapersStore
+    @ObservedObject var work: WorkStore
+    @ObservedObject var cards: CardsStore
 
     var body: some View {
         NavigationStack {
@@ -49,6 +51,26 @@ struct StaffMoreScreen: View {
                         PapersScreen(store: papers, staff: staff)
                     } label: {
                         row(lang.t("أوراق عدم التفاعل", "Non-interaction papers"), icon: "doc.text.fill", tone: .amber, badge: 0)
+                    }
+                    NavigationLink {
+                        TasksScreen(store: work, staff: staff)
+                    } label: {
+                        row(lang.t("مواعيد المتابعة", "Follow-up appointments"), icon: "calendar.badge.clock", tone: .blue, badge: 0)
+                    }
+                    NavigationLink {
+                        EvidenceScreen(store: work, staff: staff)
+                    } label: {
+                        row(lang.t("ملف الشواهد", "Evidence file"), icon: "tray.full.fill", tone: .teal, badge: 0)
+                    }
+                    NavigationLink {
+                        FileCardsScreen(store: cards, staff: staff)
+                    } label: {
+                        row(lang.t("ملصقات ملفات الطلاب", "Student file stickers"), icon: "rectangle.grid.2x2.fill", tone: .violet, badge: 0)
+                    }
+                    NavigationLink {
+                        BarcodeCardsScreen(staff: staff)
+                    } label: {
+                        row(lang.t("بطاقات باركود الطلاب", "Student barcode cards"), icon: "barcode", tone: .slate, badge: 0)
                     }
                     NavigationLink {
                         StaffComplaintsScreen(store: comms)
