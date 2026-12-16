@@ -225,7 +225,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -569,6 +569,139 @@ ok(staffSwift.includes('AVCaptureMetadataOutput') && !/NSPrivacyAccessedAPICateg
 const categoryTs = read('lib/fushati/categories.ts');
 for (const entry of [...staffSwift.matchAll(/FushatiCategoryEntry\(ar: "([^"]+)"/g)].map((match) => match[1])) ok(categoryTs.includes("'" + entry + "'"), 'the product category ' + entry + ' exists on the server');
 ok(read('ios/Khotwa/Features/Gateway/RootView.swift').includes('CafeStaffHome(account: account)'), 'the cafeteria roles open the staff app');
+
+// ---- 6c2. The cafeteria administrator: staff, short name, presence, subscription (to read) and the stock desk are the server's ----
+{
+  const adminDir = walk('ios/Khotwa/Features/CafeStaff/Admin');
+  const adminSwift = adminDir.map((path) => read(path)).join('\n');
+  const adminModels = read('ios/Khotwa/Core/CafeAdminModels.swift');
+  const adminTests = read('ios/KhotwaTests/CafeAdminTests.swift');
+  const presenceRoute = read('app/api/fushati/presence/route.ts');
+  const inventoryRoute = read('app/api/fushati/inventory/route.ts');
+  const subscriptionRoute = read('app/api/fushati/subscription/route.ts');
+  const presenceLib = read('lib/fushati/presence.ts');
+  const subscriptionLib = read('lib/fushati/subscription.ts');
+  const all = adminSwift + '\n' + adminModels;
+  const bodyOf = (name) => new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}').exec(adminModels)?.[1] ?? '';
+  const fieldsOf = (name) => [...bodyOf(name).matchAll(/^\s*(?:let|var) ([A-Za-z0-9]+)(?:\s*:[^{\n]*|\s*=[^{\n]*)$/gm)].map((m) => m[1]);
+
+  // The operations and the fields they carry.
+  const cafeOps = {
+    'create-user': ['AgentCreate', ['fullName', 'identifier', 'phone', 'role', 'cafeteriaIds', 'permissions']],
+    'edit-user': ['AgentEdit', ['id', 'fullName', 'phone', 'active', 'cafeteriaIds', 'permissions']],
+    'reset-user': ['UserIdBody', ['id']],
+    'delete-user': ['UserIdBody', ['id']],
+    'set-alias': ['CafeAliasBody', ['id', 'alias']],
+  };
+  for (const [op, [type, fields]] of Object.entries(cafeOps)) {
+    ok(cafeRoute.includes("op==='" + op + "'") && adminSwift.includes('"' + op + '"'), 'the administrator operation ' + op + ' exists on both sides');
+    same(fieldsOf(type).filter((f) => f !== 'op'), fields, 'the ' + op + ' body is ' + fields.join(', '));
+    const schema = cafeRoute.slice(cafeRoute.indexOf("if(op==='" + op + "'"), cafeRoute.indexOf("if(op==='" + op + "'") + 900);
+    for (const field of fields) ok(new RegExp('\\b' + field + '\\b').test(schema) || (op === 'reset-user' && field === 'id') || (op === 'delete-user' && field === 'id'), 'the route reads ' + field + ' for ' + op);
+  }
+  for (const op of ['force-checkout', 'set-email-alerts']) ok(presenceRoute.includes("op === '" + op + "'") && adminSwift.includes('"' + op + '"'), 'the presence operation ' + op + ' exists on both sides');
+  ok(presenceRoute.includes("z.object({visitId: id})") && fieldsOf('PresenceCheckoutBody').join() === 'visitId', 'force-checkout sends the visit id');
+  ok(presenceRoute.includes('z.object({enabled: z.boolean()})') && fieldsOf('PresenceEmailBody').join() === 'enabled', 'the e-mail alert switch sends enabled');
+  ok(presenceRoute.includes("op === 'map'") && adminSwift.includes('"map"') && adminSwift.includes('"/api/fushati/presence"'), 'the app reads the presence map');
+  const inventoryOps = {
+    move: ['StockMoveBody', ['menuId', 'kind', 'quantity', 'note', 'cost', 'requestId']],
+    setup: ['StockSetupBody', ['menuId', 'tracked', 'threshold', 'cost']],
+    scan: ['StockScanBody', ['cafeteriaId', 'barcode', 'quantity', 'cost', 'requestId', 'product']],
+  };
+  for (const [op, [type, fields]] of Object.entries(inventoryOps)) {
+    ok(inventoryRoute.includes("op === '" + op + "'") && adminSwift.includes('"' + op + '"'), 'the stock operation ' + op + ' exists on both sides');
+    same(fieldsOf(type), fields, 'the stock ' + op + ' body is ' + fields.join(', '));
+    const schema = inventoryRoute.slice(inventoryRoute.indexOf("op === '" + op + "'"), inventoryRoute.indexOf("op === '" + op + "'") + 1500);
+    for (const field of fields) ok(new RegExp('\\b' + field + '\\b').test(schema), 'the stock route reads ' + field + ' for ' + op);
+  }
+  same(fieldsOf('StockScanProduct'), ['name', 'category', 'price'], 'a new product from a scan has a name, a category and a price');
+  ok(inventoryRoute.includes("z.object({name: z.string().trim().min(2).max(140), category: z.string().trim().min(1).max(70), price:"), 'the route reads that product');
+  for (const op of ['items', 'history', 'barcode']) ok(inventoryRoute.includes("op !== '" + op + "'") && adminSwift.includes('"' + op + '"'), 'the stock read ' + op + ' exists on both sides');
+  ok(adminSwift.includes('"/api/fushati/inventory"') && adminSwift.includes('"/api/fushati/subscription"'), 'the stock desk and the subscription use the server routes');
+  ok(subscriptionRoute.includes("me.role !== 'main_admin' && me.role !== 'fushati_admin'"), 'the subscription is for the administrators only');
+
+  // The answers the app decodes carry the fields the server sends.
+  const viewFields = (source, type) => [...(new RegExp('export type ' + type + ' = \\{([\\s\\S]*?)\\n\\};').exec(source)?.[1] ?? '').matchAll(/^\s*([A-Za-z0-9]+)\??:/gm)].map((m) => m[1]);
+  same(fieldsOf('PresenceVisit'), viewFields(presenceLib, 'VisitView'), 'a stay has the fields the server sends');
+  same(fieldsOf('SubscriptionState'), viewFields(subscriptionLib, 'SubscriptionStatus'), 'the subscription status has the fields the server sends');
+  const paymentView = /const paymentView = \(row[^\n]*\n([\s\S]*?)\n\}\);/.exec(subscriptionRoute)?.[1] ?? '';
+  const paymentKeys = [...paymentView.matchAll(/^\s*([a-zA-Z0-9]+):/gm)].map((m) => m[1]);
+  for (const field of fieldsOf('SubscriptionPayment')) ok(paymentKeys.includes(field), 'the payment field ' + field + ' is one the server sends');
+  const mapCafe = /cafeterias: rows\.map\(\(c\) => \(\{([^}]*)\}\)\)/.exec(presenceRoute)?.[1] ?? '';
+  for (const field of fieldsOf('PresenceCafe')) ok(new RegExp('\\b' + field + '\\b').test(mapCafe), 'the presence cafeteria field ' + field + ' is one the server sends');
+  const stockItem = /items: items\.map\(\(item\) => \(\{([\s\S]*?)\n        \}\)\),/.exec(inventoryRoute)?.[1] ?? '';
+  for (const field of fieldsOf('StockItem')) ok(new RegExp('\\b' + field + '\\b').test(stockItem), 'the stock field ' + field + ' is one the server sends');
+  const movement = /movements: rows\.map\(\(row\) => \(\{([^}]*)\}\)\)/.exec(inventoryRoute)?.[1] ?? '';
+  for (const field of fieldsOf('StockMovement')) ok(new RegExp('\\b' + field + '\\b').test(movement), 'the movement field ' + field + ' is one the server sends');
+  const users = /SELECT id,email,login_identifier,phone,full_name,role,active,must_change_password,activated_at,created_at FROM fushati_users/.exec(cafeRoute)?.[0] ?? '';
+  for (const column of ['id', 'email', 'login_identifier', 'phone', 'full_name', 'role', 'active', 'must_change_password', 'activated_at', 'created_at']) ok(users.includes(column) && (column === 'id' || adminModels.includes('"' + column + '"') || ['email', 'phone', 'role', 'active'].includes(column)), 'the staff column ' + column + ' is sent by the server and read by the app');
+
+  // What an agent may be given is the server's list, in its order, with its words.
+  const quoted = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  const serverAll = quoted(/FUSHATI_PERMISSIONS = \[([\s\S]*?)\] as const/.exec(permissionsSource)?.[1] ?? '');
+  const adminOnly = quoted(/ADMIN_ONLY_PERMISSIONS[^=]*= \[([^\]]*)\]/.exec(permissionsSource)?.[1] ?? '');
+  const defaults = quoted(/AGENT_DEFAULT_PERMISSIONS[^=]*= \[([^\]]*)\]/.exec(permissionsSource)?.[1] ?? '');
+  ok(adminOnly.join() === 'presence_view' && serverAll.length === 10, 'only «presence_view» is kept from agents, out of ten permissions');
+  const swiftPermissions = [...(/static let assignable[\s\S]*?\n    \]/.exec(adminModels)?.[0] ?? '').matchAll(/CafePermissionEntry\(id: "([a-z_]+)", ar: "([^"]+)", en: "([^"]+)"\)/g)].map((m) => [m[1], m[2], m[3]]);
+  same(swiftPermissions.map((p) => p[0]), serverAll.filter((p) => !adminOnly.includes(p)), 'the permissions an agent may be given are the server\'s, in its order');
+  const labels = [...(/const PERMISSION_LABELS[^=]*=\[([\s\S]*?)\];/.exec(read('app/fushati/fushati-dashboard.tsx'))?.[1] ?? '').matchAll(/\['([a-z_]+)','([^']+)','([^']+)'\]/g)].map((m) => [m[1], m[2], m[3]]);
+  same(swiftPermissions, labels, 'the permission words are the website\'s, in Arabic and English');
+  same([...(/static let agentDefault = \[([^\]]*)\]/.exec(adminModels)?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]), defaults, 'a new agent starts with the server\'s default permissions');
+  ok(adminSwift.includes('var administers: Bool { can("presence_view") }'), 'an administrator is the one who holds «presence_view»');
+  ok(read('ios/Khotwa/Features/CafeStaff/CafeStaffHome.swift').includes('if store.administers { list.append(.admin) }'), 'the administration tab is shown only to an administrator');
+  ok(cafeRoute.includes("if(access.role==='fushati_agent'&&!['create-menu','edit-menu','delete-menu','stock-adjust','review-transfer'].includes(op))return err('ليس لديك صلاحية الإدارة',403)"), 'the server refuses every administrator operation from an agent, whatever the app shows');
+
+  // The sign-in number and the phone follow the website's rules: the cases in the Swift test are run through lib/fushati/identifiers.ts.
+  const idCopy = mkdtempSync(join(tmpdir(), 'ids-'));
+  writeFileSync(join(idCopy, 'identifiers.ts'), read('lib/fushati/identifiers.ts'));
+  const ids = await import(join(idCopy, 'identifiers.ts'));
+  rmSync(idCopy, {recursive: true, force: true});
+  const listIn = (name) => [...(new RegExp('for ' + name + ' in \\[([^\\]]*)\\]').exec(adminTests)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  const goodLogins = listIn('good'), badLogins = listIn('bad');
+  ok(goodLogins.length >= 8 && badLogins.length >= 6, 'the sign-in cases were found in the test');
+  const arabicDigits = (text) => text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  for (const typed of goodLogins) ok(ids.normalizeAgentIdentifier(arabicDigits(typed)) !== null, 'the website accepts the sign-in number ' + typed + ' (Arabic digits are read as Latin ones first)');
+  for (const typed of badLogins) ok(ids.normalizeAgentIdentifier(arabicDigits(typed)) === null, 'the website refuses the sign-in number ' + typed);
+  for (const m of adminTests.matchAll(/StaffIdentity\.contactPhone\("([^"]*)"\), "([^"]*)"\)/g)) ok(ids.normalizeContactPhone(m[1]) === m[2], 'the contact phone ' + m[1] + ' becomes ' + (m[2] || 'nothing') + ' on the website too');
+  ok(ids.agentContactPhone({phone: '', login_identifier: 'iqama:1234567890'}) === '' && ids.agentContactPhone({phone: '', login_identifier: 'phone:+966512345678'}) === '+966512345678', 'the call number rule is the website\'s');
+
+  // The stock desk: the website's own functions give the table the Swift test checks.
+  const stockCopy = mkdtempSync(join(tmpdir(), 'stock-'));
+  writeFileSync(join(stockCopy, 'stock-ui.ts'), read('app/fushati/stock-ui.ts'));
+  const stock = await import(join(stockCopy, 'stock-ui.ts'));
+  rmSync(stockCopy, {recursive: true, force: true});
+  const embedded = JSON.parse(/private let stockFixtureJSON = #"""\n([\s\S]*?)\n"""#/.exec(adminTests)?.[1] ?? 'null');
+  ok(embedded && embedded.items.length === 6, 'the shared stock table is in the test');
+  const wantMoves = [];
+  for (const onHand of [0, 5]) for (const kind of ['receipt', 'return', 'waste', 'damage', 'expired', 'stocktake', 'opening']) for (const qty of [-1, 0, 1, 3, 5, 6, 100000, 100001]) {
+    const after = stock.afterMove(onHand, kind, qty), problem = stock.moveProblem(onHand, kind, qty);
+    wantMoves.push([onHand, kind, qty, after === null ? '-' : after, problem === null ? '-' : problem].join('|'));
+  }
+  same(embedded.moves, wantMoves, 'every stock move in the table is judged as the website judges it');
+  same(embedded.sorted, stock.sortForAttention(embedded.items).map((item) => item.id), 'the items are ordered as the website orders them');
+  same(embedded.summary, stock.summarize(embedded.items), 'the stock tiles and value are the website\'s');
+  same(embedded.covers, embedded.items.map((item) => [item.id, stock.daysOfCover(item)]), 'the days of cover are the website\'s');
+  same(embedded.costs, ['12.5', '١٢٫٥', '12,5', '  7 ', '', 'abc', '123456', '1.234', '.5', '5.', '0'].map((text) => [text, stock.costInput(text)]), 'a typed cost is read as the website reads it');
+  same([...(/static let all: \[StockKindEntry\] = \[([\s\S]*?)\n    \]/.exec(adminModels)?.[1] ?? '').matchAll(/StockKindEntry\(id: "([a-z]+)", effect: "([a-z]+)", ar: "([^"]+)", en: "([^"]+)", hintAr: "([^"]+)", hintEn: "([^"]+)"/g)].map((m) => [m[1], m[2], m[3], m[4], m[5], m[6]]),
+    stock.MOVE_KINDS.map((k) => [k.kind, k.effect, k.label.ar, k.label.en, k.hint.ar, k.hint.en]), 'the six hand-recorded kinds, their effects and their words are the website\'s');
+  const movementNames = Object.fromEntries([...(/let names: \[String: \(String, String\)\] = \[([\s\S]*?)\n        \]/.exec(adminModels)?.[1] ?? '').matchAll(/"([a-z]+)": \("([^"]+)", "([^"]+)"\)/g)].map((m) => [m[1], [m[2], m[3]]]));
+  for (const type of ['opening', 'receipt', 'purchase', 'correction', 'return', 'waste', 'damage', 'expired', 'stocktake']) ok(movementNames[type] && stock.movementLabel(type, false) === movementNames[type][0] && stock.movementLabel(type, true) === movementNames[type][1], 'the movement name for ' + type + ' is the website\'s');
+  const statusWords = [...(/static func statusName[\s\S]*?\n    }\n/.exec(adminModels)?.[0] ?? '').matchAll(/lang\.t\("([^"]+)", "([^"]+)"\)/g)].map((m) => [m[1], m[2]]);
+  same(statusWords, ['ok', 'low', 'out', 'untracked'].map((status) => [stock.statusLabel(status, false), stock.statusLabel(status, true)]), 'the stock status words are the website\'s');
+  ok(/MAX_UNITS = 100_000/.test(inventoryRoute) && adminModels.includes('100_000'), 'a move is at most 100,000 units on both sides');
+
+  // What the app never does, and how the temporary password is kept.
+  for (const op of ['create-cafeteria', 'edit-cafeteria', 'delete-cafeteria', 'deactivate-cafeteria', 'activate-cafeteria', 'set-location', 'review-subscription']) ok(!all.includes('"' + op + '"'), 'the app does not send ' + op + ' (it stays on the website)');
+  ok(!/role: ?"fushati_admin"|"fushati_admin"/.test(adminSwift + adminModels.replace(/role == "fushati_agent"/g, '')), 'the app creates agents only, never administrators');
+  ok(/let role = "fushati_agent"/.test(adminModels), 'a new account made here is an agent');
+  ok(!/UserDefaults|LoginVault|Keychain|print\(|NSLog|os_log|Logger\(/.test(adminSwift + '\n' + adminModels + '\n' + read('ios/Khotwa/Features/CafeStaff/CafeStaffStore.swift')), 'nothing here saves or logs what the server sends');
+  ok(!/struct IssuedPassword[^{]*(Codable|Encodable|Decodable)/.test(adminModels), 'a temporary password cannot be encoded or saved');
+  ok(!/@Published[^\n]*IssuedPassword/.test(adminSwift + '\n' + read('ios/Khotwa/Features/CafeStaff/CafeStaffStore.swift')), 'a temporary password is held by the sheet that shows it, not by a store');
+  ok(adminSwift.includes('.localOnly: true') && adminSwift.includes('.expirationDate'), 'a copied password stays on this phone and leaves the clipboard after two minutes');
+  ok(adminSwift.includes('interactiveDismissDisabled(issued != nil)'), 'the password sheet is not swiped away by accident');
+  ok(!/temporaryPassword/.test(adminSwift.replace(/made\.temporaryPassword/g, '')), 'the screens never read the password from anywhere but the server\'s answer');
+  ok(!/iban|bankName|beneficiary|bank_name/i.test(adminModels), 'the app does not decode the bank account');
+}
 
 // ---- 6d. The absence officer's Noor list is the website's list, word for word ----
 const officerLib = read('lib/absence-officer.ts');

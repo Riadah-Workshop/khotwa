@@ -6,6 +6,7 @@ import AVFoundation
 struct StaffMenuScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: CafeStaffStore
+    @ObservedObject var admin: CafeAdminStore
     @State private var adding = false
     @State private var editing: StaffMenuItem?
     @State private var search = ""
@@ -30,6 +31,14 @@ struct StaffMenuScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let notice = store.notice {
                     AlertStrip(text: notice, icon: "checkmark.circle.fill", tone: .green)
+                }
+                if store.can("inventory_view") || store.can("inventory_manage") {
+                    NavigationLink {
+                        StockDeskScreen(store: store, admin: admin)
+                    } label: {
+                        AdminRow(icon: "shippingbox.fill", tone: .amber, title: lang.t("مكتب المخزون", "Stock desk"), detail: lang.t("استلام وإرجاع وهدر وجرد", "Receive, return, waste and count"))
+                    }
+                    .buttonStyle(.plain)
                 }
                 if shown.isEmpty {
                     EmptyState(icon: "fork.knife", title: lang.t("لا توجد منتجات", "No products"), message: canAdd ? lang.t("أضف أول منتج بزر +.", "Add the first product with +.") : nil)

@@ -8,13 +8,21 @@ struct StaffCafe: Codable, Equatable, Identifiable {
     let name: String
     let schoolName: String?
     let active: Int?
+    /// The short name an administrator gave the cafeteria («مقصف البنين»).
+    let alias: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, active
+        case id, name, active, alias
         case schoolName = "school_name"
     }
 
     var isActive: Bool { (active ?? 1) != 0 }
+
+    /// «short name (official name)», or the official name alone.
+    var title: String {
+        guard let short = alias, !short.isEmpty else { return name }
+        return short + " (" + name + ")"
+    }
 }
 
 struct StaffMenuItem: Codable, Equatable, Identifiable {
@@ -96,6 +104,9 @@ struct StaffBootstrap: Codable, Equatable {
     let role: String
     let mustChangePassword: Bool?
     let permissions: [String: [String]]
+    /// Only an administrator is sent the staff of his cafeterias.
+    let users: [CafeUser]?
+    let assignments: [CafeAssignment]?
 }
 
 struct LookupStudent: Codable, Equatable {
