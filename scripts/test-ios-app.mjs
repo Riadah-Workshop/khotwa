@@ -175,8 +175,14 @@ const serverFor = {
   BalanceRow: ['app/api/fushati/route.ts'],
   BalanceList: ['app/api/fushati/route.ts'],
   MenuCreated: ['app/api/fushati/route.ts'],
+  ManagerMonth: ['lib/manager-insights.ts'],
+  ManagerPeriod: ['app/api/manager/overview/route.ts'],
+  ManagerWork: ['lib/manager-insights-queries.ts'],
+  ManagerTask: ['lib/manager-insights.ts'],
+  CafeteriaSummaryList: ['app/api/fushati/route.ts'],
+  CafeteriaSummary: ['app/api/fushati/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -187,6 +193,17 @@ for (const [name, files] of Object.entries(serverFor)) {
     const snake = field.replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase()); // the database columns the route passes through
     ok(new RegExp('\\b(' + field + '|' + snake + ')\\b').test(source), `${name}.${field} is not in ${files.join(' or ')}`);
   }
+}
+
+// The manager's task list: the app names every task the server sends, in the server's order, with words for it.
+{
+  const insights = read('lib/manager-insights.ts');
+  const order = [...(/TASK_ORDER: TaskKey\[\] = \[([^\]]+)\]/.exec(insights)?.[1] ?? '').matchAll(/'([A-Za-z]+)'/g)].map((match) => match[1]);
+  ok(order.length >= 10, 'the server has a list of Student Affairs tasks');
+  const appOrder = [...(/static let order = \[([^\]]+)\]/.exec(read('ios/Khotwa/Core/ManagerInsightsModels.swift'))?.[1] ?? '').matchAll(/"([A-Za-z]+)"/g)].map((match) => match[1]);
+  same(appOrder, order, 'the app lists the manager tasks in the server order');
+  const insightsSwift = read('ios/Khotwa/Core/ManagerInsightsModels.swift');
+  for (const key of order) ok(insightsSwift.includes('case "' + key + '"'), 'the app has words for the task ' + key);
 }
 
 // ---- 6. What the app sends is what the routes read ----

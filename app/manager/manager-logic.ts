@@ -1,5 +1,6 @@
 // Pure helpers for the school manager dashboard: labels, chart geometry and the CSV export.
-// No imports, so scripts/test-manager-report.mjs can load this file on its own.
+// No runtime imports (type-only ones are erased), so scripts/test-manager-report.mjs can load this file on its own.
+import type {MonthRow, TaskRow} from '../../lib/manager-insights';
 
 export type Slice = {name: string; value: number};
 export type TrendPoint = {month: string; value: number};
@@ -14,6 +15,10 @@ export type ManagerReport = {
   trend: TrendPoint[];
   from: string;
   to: string;
+  /** Each of the last months against the month before it (absent from an older server). */
+  monthly?: MonthRow[];
+  /** What Student Affairs did in the period and in the one before it (absent from an older server). */
+  studentAffairs?: {period: {from: string; to: string}; previous: {from: string; to: string}; tasks: TaskRow[]};
 };
 export type StatusTone = 'green' | 'amber' | 'red' | 'slate';
 
@@ -131,7 +136,7 @@ const CSV_LABELS = {
   monthly: {ar: 'الحالات شهريًا', en: 'Monthly cases'},
 };
 
-export function buildReportCsv(data: ManagerReport, en: boolean): string {
+export function buildReportCsv(data: ManagerReport, en: boolean, extra: unknown[][] = []): string {
   const l = (key: keyof typeof CSV_LABELS) => (en ? CSV_LABELS[key].en : CSV_LABELS[key].ar);
   const rows: unknown[][] = [
     [l('school'), data.schoolName],
@@ -145,6 +150,7 @@ export function buildReportCsv(data: ManagerReport, en: boolean): string {
     ...data.attendance.map(x => [l('attendance'), attendanceName(x.name, en), x.value]),
     ...data.categories.map(x => [l('caseType'), x.name, x.value]),
     ...data.trend.map(x => [l('monthly'), x.month, x.value]),
+    ...extra,
   ];
   return '﻿' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
 }

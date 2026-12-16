@@ -29,3 +29,28 @@
  .mgr-bar-track,.mgr-bar-track i,.mgr-col-bar,.kx-meter,.kx-meter span{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 .mgr-top{align-items:start}
+/* Months against the month before, and what Student Affairs did (manager-insights-view.tsx) */
+.mgr-table-wrap{overflow-x:auto}
+.mgr-table{inline-size:100%;border-collapse:collapse;font-size:14.5px}
+.mgr-table th,.mgr-table td{padding:10px 8px;border-block-end:1px solid var(--kx-slate-line);text-align:start;vertical-align:middle}
+.mgr-table thead th{font-size:13px;color:var(--kx-muted);font-weight:700;white-space:nowrap}
+.mgr-table tbody th{font-weight:700;white-space:nowrap}
+.mgr-table tbody th small{display:block;font-weight:500;color:var(--kx-muted);font-size:12px}
+.mgr-table td b{font-variant-numeric:tabular-nums}
+.mgr-table td .kx-badge{margin-inline-start:6px;white-space:nowrap}
+.mgr-tasks{list-style:none;margin:0;padding:0;display:grid;gap:16px}
+.mgr-tasks li{display:grid;grid-template-columns:minmax(130px,230px) minmax(0,150px) minmax(60px,1fr) 4ch auto;gap:4px 12px;align-items:center}
+.mgr-task-name{font-weight:700;font-size:14.5px;overflow-wrap:anywhere}
+.mgr-task-count{font-variant-numeric:tabular-nums;font-size:14.5px}
+.mgr-task-count small{color:var(--kx-muted);font-size:12.5px}
+.mgr-bar-track.is-empty{opacity:.4}
+@media(max-width:700px){
+ .mgr-tasks li{grid-template-columns:minmax(0,1fr) auto}
+ .mgr-task-name{grid-column:1/-1}
+ .mgr-tasks li .mgr-bar-track{grid-column:1/2}
+ .mgr-tasks li .mgr-bar-share{grid-column:2/3}
+}
+@media print{
+ .mgr-table-wrap{overflow:visible}
+ .mgr-tasks li{break-inside:avoid}
+}
