@@ -105,9 +105,24 @@ assert.equal(wall.response, undefined); assert.equal(wall.request.headers.get('o
 wall = await handleKhotwaAuthentication(get('/api/data', parentJar), env);
 assert.equal(wall.response.status, 403);
 
-// 4. The main administrator never gets a session in the app.
+// 4. The main administrator signs in to the app with the website's twelve-hour session: never the thirty days of «remember me», however the app asks.
+r = await json(await handleKhotwaAuthentication(app('/api/app/session', {identifier: 'admin@example.com', password: 'wrong-password-12345'}), env));
+assert.equal(r.status, 401); assert.equal(r.body.code, 'invalid_credentials'); assert.equal(r.headers.getSetCookie().length, 0);
 r = await json(await handleKhotwaAuthentication(app('/api/app/session', {identifier: 'admin@example.com', password: adminPassword}), env));
-assert.equal(r.status, 200); assert.equal(r.body.status, 'unsupported'); assert.equal(r.body.role, 'main_admin'); assert.equal(r.headers.getSetCookie().length, 0);
+assert.equal(r.status, 200); assert.equal(r.body.status, 'ready'); assert.equal(r.body.account.role, 'main_admin');
+assert.ok(!JSON.stringify(r.body).includes('password'));
+const adminCookie = r.headers.getSetCookie().find((c) => c.startsWith('__Host-khotwa_session=')) || '';
+assert.ok(adminCookie, 'the administrator gets a session cookie');
+assert.match(adminCookie, /Max-Age=43200\b/, 'twelve hours');
+assert.doesNotMatch(adminCookie, /Max-Age=2592000/, 'never the thirty days of remember-me');
+const adminJar = jar(r.response);
+let adminWall = await handleKhotwaAuthentication(get('/api/admin', adminJar), env);
+assert.equal(adminWall.response, undefined, 'the administrator reaches his own API'); assert.equal(adminWall.request.headers.get('oai-authenticated-user-role'), 'main_admin');
+r = await json(await handleKhotwaAuthentication(app('/api/app/session', {identifier: 'admin@example.com', password: adminPassword, remember: true}), env));
+assert.match(r.headers.getSetCookie().find((c) => c.startsWith('__Host-khotwa_session=')) || '', /Max-Age=43200\b/, 'asking to be remembered changes nothing for the administrator');
+// ...and a parent's session still cannot reach the administrator's API.
+adminWall = await handleKhotwaAuthentication(get('/api/admin', parentJar), env);
+assert.equal(adminWall.response.status, 403);
 
 // 5. The same details open two accounts: nothing is opened, the app is shown the list; choosing starts that session.
 r = await json(await handleKhotwaAuthentication(app('/api/app/session', {identifier: deputy.email, password: sharedPassword}), env));
@@ -168,4 +183,4 @@ assert.notEqual(post.response?.status, 200);
 const page = await handleKhotwaAuthentication(new Request(origin + '/login', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded', 'x-khotwa-app': 'ios/1.0.0'}, body: 'identifier=' + parent.phone + '&password=' + parentPassword}), env);
 assert.equal(page.response.status, 403, 'the page still refuses a request with no browser origin');
 
-console.log('App session tests passed: app-only header, generic failures and throttle, parent, administrator refused, gateway choice with expiry, revoked accounts, role walls, who-am-I');
+console.log('App session tests passed: app-only header, generic failures and throttle, parent, administrator twelve-hour session, gateway choice with expiry, revoked accounts, role walls, who-am-I');

@@ -48,4 +48,4 @@ One box, read every way it could be meant: an e-mail (administrator, Student Aff
 ## The native app
 
 The iPhone app signs in through three JSON addresses that reuse everything above (`POST /api/app/session`, `POST /api/app/session/choose`, `GET /api/app/me`;
-they need the `X-Khotwa-App` header and never open the main administrator). See `docs/IOS-APP.md`; tests in `scripts/test-app-session.mjs`.
+they need the `X-Khotwa-App` header; the main administrator may sign in there too, with the website's twelve-hour session and never the thirty-day «remember me»). See `docs/IOS-APP.md`; tests in `scripts/test-app-session.mjs`.

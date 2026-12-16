@@ -105,6 +105,15 @@ final class SavedLoginTests: XCTestCase {
     }
 
     func testTheSystemAdministratorsDetailsAreNeverSaved() async {
+        StubProtocol.handler = { _ in (200, Fixtures.ready(role: "main_admin", name: "مدير النظام", school: "")) }
+        let store = makeStore()
+        await store.signIn(identifier: "admin@school.sa", password: "secret", remember: true)
+        guard case .signedIn(let account) = store.phase else { return XCTFail("not signed in") }
+        XCTAssertEqual(account.kind, .mainAdmin)
+        XCTAssertNil(vault.saved, "even with «save my details» chosen, nothing of the administrator is kept")
+    }
+
+    func testAnOlderServersAdministratorAnswerSavesNothingEither() async {
         StubProtocol.handler = { _ in (200, Fixtures.unsupported) }
         let store = makeStore()
         await store.signIn(identifier: "admin@school.sa", password: "secret", remember: true)

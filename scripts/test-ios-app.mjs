@@ -84,8 +84,9 @@ const rawRoles = new Set([...swift.matchAll(/^\s*case (parent|manager|deputy|abs
 for (const role of roles) ok(rawRoles.has(role), 'AppRole has ' + role);
 const router = /struct RoleRouter[\s\S]*?\n}\n/.exec(swift)?.[0] ?? '';
 for (const home of ['.parent', '.manager', '.absenceOfficer', '.deputy', '.fushatiAdmin', '.fushatiAgent', '.mainAdmin']) ok(router.includes(home), 'RoleRouter opens a screen for ' + home);
-ok(!/case \.mainAdmin[^\n]*\n\s*(ParentHome|ManagerHome|StaffHome)/.test(router), 'the system administrator has no app home');
-ok(authSource.includes("c.role!=='main_admin'"), 'the server never starts an administrator session for the app');
+ok(/case \.mainAdmin:\s*\n\s*AdminHome\(/.test(router), 'the system administrator opens his own home, not a school one');
+ok(!authSource.includes("const usable=found.filter(c=>c.role!=='main_admin')"), 'the server lets the administrator sign in to the app');
+ok(authSource.includes("remember&&c.role!=='main_admin'?{...c,rm:1 as const}:c"), 'the administrator never gets the thirty-day «remember me» session, whatever the app asks');
 
 // ---- 5. Every field the app reads is one the server sends ----
 const serverFor = {
@@ -206,8 +207,21 @@ const serverFor = {
   AbsenceOfficer: ['app/api/absence-officers/route.ts'],
   OfficerInvitation: ['app/api/absence-officers/route.ts'],
   OfficerDone: ['app/api/absence-officers/route.ts'],
+  AdminOverview: ['app/api/admin/route.ts'],
+  AdminSchool: ['app/api/admin/route.ts'],
+  AdminAccount: ['app/api/admin/route.ts'],
+  AdminDone: ['app/api/admin/route.ts'],
+  HolidayList: ['app/api/admin/holidays/route.ts'],
+  AdminHoliday: ['lib/school-calendar-db.ts'],
+  HolidayDone: ['app/api/admin/holidays/route.ts'],
+  ChangePage: ['lib/change-log.ts', 'app/api/admin/change-log/route.ts'],
+  ChangeSchool: ['app/api/admin/change-log/route.ts'],
+  ChangeEntry: ['lib/change-log.ts'],
+  PaperList: ['app/api/platform-papers/route.ts'],
+  PlatformPaper: ['lib/platform-papers.ts'],
+  PaperSaved: ['app/api/platform-papers/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -242,6 +256,62 @@ for (const [name, files] of Object.entries(serverFor)) {
   const limits = read('lib/absence-officer.ts');
   ok(/name:\s*\{min:\s*3,\s*max:\s*150\}/.test(limits) && accountModels.includes('nameMin = 3') && accountModels.includes('nameMax = 150'), 'the officer name limits are the website\'s');
   ok(parentsRoute.includes('v.studentIds.length>20') && accountsStore.includes('prefix(20)') === false && read('ios/Khotwa/Features/Staff/Accounts/ParentAccountsScreen.swift').includes('prefix(20)'), 'at most 20 children are linked, as the route allows');
+}
+
+// The system administrator's screens: every operation the app sends exists in the route, none of the destructive ones is sent, the lists match the website's.
+{
+  const adminRoute = read('app/api/admin/route.ts');
+  const adminSwift = ['ios/Khotwa/Core/AdminModels.swift', 'ios/Khotwa/Features/Admin/AdminStore.swift', 'ios/Khotwa/Features/Admin/AdminHome.swift', 'ios/Khotwa/Features/Admin/AdminSchoolsScreen.swift', 'ios/Khotwa/Features/Admin/AdminAccountsScreen.swift'].map(read).join('\n');
+  const sent = [...adminSwift.matchAll(/"((?:create|edit|resend|reset|unlock|set|delete|update|switch|restore)[a-z-]*)"/g)].map((m) => m[1]);
+  for (const op of ['create-school', 'edit-school', 'create-deputy', 'create-manager', 'create-absence-officer', 'edit-account', 'resend-account', 'reset-deputy', 'unlock-signin']) {
+    ok(sent.includes(op) && adminRoute.includes("'" + op + "'"), 'the administrator operation ' + op + ' exists on both sides');
+  }
+  for (const op of sent) ok(adminRoute.includes("'" + op + "'"), 'the app only sends operations the route has (' + op + ')');
+  ok(!sent.some((op) => /^(delete|update|switch|restore)/.test(op)), 'the app never sends a delete, restore, switch-school or change-of-administrator-password operation');
+  ok(!/\/api\/admin\/(restore|records|students|fushati)/.test(adminSwift), 'the destructive administrator tools stay on the website');
+  const stages = [...read('lib/school-stages.ts').matchAll(/id:'([a-z]+)'/g)].map((m) => m[1]).sort();
+  const swiftStages = [...(/static let stages = \[([^\]]+)\]/.exec(read('ios/Khotwa/Core/AdminModels.swift'))?.[1] ?? '').matchAll(/"([a-z]+)"/g)].map((m) => m[1]).sort();
+  same(swiftStages, stages, 'the school stages are the website\'s');
+  ok(adminRoute.includes("regex(/^[A-Z0-9-]{2,25}$/)") && read('ios/Khotwa/Features/Admin/AdminStore.swift').includes('(2 ... 25).contains(code.count)'), 'the school code rule is the website\'s');
+  ok(adminRoute.includes('const schoolName=z.string().trim().min(3).max(180)') && read('ios/Khotwa/Features/Admin/AdminStore.swift').includes('count >= 3, name.trimmed.count <= 180'), 'the school name limits are the website\'s');
+  // The regions and cities are a copy of lib/saudi-locations.ts: the ids and both names of every city must match.
+  const {SAUDI_REGIONS} = await import('../lib/saudi-locations.ts');
+  const swiftLocations = read('ios/Khotwa/Core/SaudiLocations.swift');
+  const swiftRegions = [...swiftLocations.matchAll(/SaudiRegion\(id: "([^"]+)", ar: "([^"]+)", en: "([^"]+)"/g)].map((m) => [m[1], m[2], m[3]].join('|'));
+  same(swiftRegions, SAUDI_REGIONS.map((r) => [r.id, r.ar, r.en].join('|')), 'the Swift regions are the website\'s');
+  const swiftCities = [...swiftLocations.matchAll(/SaudiCity\(id: "([^"]+)", ar: "([^"]+)", en: "([^"]+)"/g)].map((m) => [m[1], m[2], m[3]].join('|'));
+  same(swiftCities, SAUDI_REGIONS.flatMap((r) => r.cities.map((c) => [c.id, c.ar, c.en].join('|'))), 'the Swift cities are the website\'s');
+}
+
+// The administrator's holidays and change log: the same operations, limits and roles as the routes.
+{
+  const holidaysRoute = read('app/api/admin/holidays/route.ts');
+  const toolsModels = read('ios/Khotwa/Core/AdminToolsModels.swift');
+  for (const op of ['save', 'delete']) ok(holidaysRoute.includes("body.op === '" + op + "'") || holidaysRoute.includes("body.op !== '" + op + "'"), 'the holiday operation ' + op + ' is the route\'s');
+  ok(toolsModels.includes('let op = "save"') && toolsModels.includes('let op = "delete"'), 'the app sends the holiday operations save and delete');
+  ok(/HOLIDAY_LIMITS = \{name: \{min: 2, max: 80\}, rows: 200\}/.test(holidaysRoute) && toolsModels.includes('nameMin = 2') && toolsModels.includes('nameMax = 80') && toolsModels.includes('rows = 200'), 'the holiday limits are the website\'s');
+  const changeLog = read('lib/change-log.ts');
+  const serverRoles = [...(/CHANGE_ROLES = \[([^\]]+)\]/.exec(changeLog)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  const appRoles = [...(/static let roles = \[([^\]]+)\]/.exec(toolsModels)?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  same(appRoles, serverRoles, 'the change-log roles are the server\'s');
+  const pageMax = Number(/CHANGE_PAGE_MAX = (\d+)/.exec(changeLog)?.[1]);
+  const appPage = Number(/static let pageSize = (\d+)/.exec(toolsModels)?.[1]);
+  ok(appPage > 0 && appPage <= pageMax, 'the change-log page the app asks for is within the server\'s limit');
+  ok(/q\.length > 100/.test(changeLog) && toolsModels.includes('queryMax = 100'), 'the change-log search limit is the server\'s');
+  const toolsStore = read('ios/Khotwa/Features/Admin/AdminToolsStore.swift');
+  ok(!toolsStore.includes('"/api/admin/restore"') && !/post\([^)]*change-log/.test(toolsStore), 'the change log is read only in the app');
+}
+
+// The platform papers: the statuses, the consistency rule and the limits are the website's.
+{
+  const lib = read('lib/platform-papers.ts');
+  const swiftModels = read('ios/Khotwa/Core/PlatformPapersModels.swift');
+  const serverStatuses = [...(/PAPER_STATUSES=\[([^\]]+)\]/.exec(lib)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const appStatuses = ['delivered', 'signed', 'returned', 'notReturned', 'followUp'].map((name) => new RegExp('static let ' + name + ' = "([^"]+)"').exec(swiftModels)?.[1]);
+  same(appStatuses, serverStatuses, 'the paper statuses are the server\'s, in its order');
+  ok(lib.includes("v.notes.length>5000") && swiftModels.includes('notesMax = 5000'), 'the paper notes limit is the website\'s');
+  ok(lib.includes("v.status==='أُعيدت'&&!v.returned||v.status==='موقعة'&&!v.signed||v.status==='لم تُعد'&&v.returned"), 'the paper consistency rule the app copies is still the server\'s');
+  ok(read('app/api/platform-papers/route.ts').includes('Number.isInteger(v.revision)'), 'a change of a saved paper carries its revision');
 }
 
 // The manager's task list: the app names every task the server sends, in the server's order, with words for it.
