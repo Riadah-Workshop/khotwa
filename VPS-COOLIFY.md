@@ -50,7 +50,7 @@ The command prints three Coolify environment variables (`KHOTWA_ADMIN_EMAIL`, `K
 ## 5. Maintenance and important limits
 
 - Uptime: a scheduled GitHub workflow can check `/readyz` every 15 minutes and e-mail you when the site is down (off until the repository variable `KHOTWA_HEALTH_URL` is set): `docs/MONITORING.md`.
-- A redeploy **must retain the `khotwa-preview-state` named volume**. Deleting it deletes the test data. Back it up before major changes.
+- A redeploy **must retain the `khotwa-preview-state` named volume**. Deleting it deletes the test data. Back it up before major changes. A daily encrypted copy of it can be sent to an S3-compatible bucket elsewhere (off until `KHOTWA_BACKUP_S3_*` is set): `docs/OFFSITE-BACKUP.md`.
 - The supplied login is **one staging administrator**, not staff accounts, role management, SSO, or password reset. It strips untrusted `oai-authenticated-*` headers before injecting identity from a validated signed session, but is not a substitute for a production security review. Put a separate access layer / rate limiter in front.
 - `lib/brand.ts` and `lib/care-access.ts` retain the source author's registered ownership, school labels, and owner-specific care-access list. They are **not** automatically reassigned by renaming the app. The new admin may not have access to restricted care data until permissions are carefully re-designed.
 - The previous owner's registration certificate (PDF/PNG), the Ministry of Education logo and the Saudi national emblem are no longer in `public/` and are not shown by the app. They remain in the git history of this public repository.

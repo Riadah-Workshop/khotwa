@@ -56,9 +56,14 @@ for(let tries=0;tries<40;tries++){
  if(tries===39){console.error('Private SMTP relay health check failed.');relay.kill();process.exit(1);}
  await new Promise(resolve=>setTimeout(resolve,150));
 }
+// The daily off-site backup (scripts/offsite-backup.mjs, docs/OFFSITE-BACKUP.md). It says it is off and stops when KHOTWA_BACKUP_S3_* is not set.
+// Its settings stay in this process and the backup's own: they are not written to the Worker's variables. A failure never stops the site.
+const backup=spawn(process.execPath,['scripts/offsite-backup.mjs','daemon'],{stdio:'inherit',env:{...process.env,KHOTWA_STATE_DIR:'/data/state'}});
+backup.on('error',err=>console.error('[khotwa-startup] WARNING: the off-site backup could not start:',err.code||'error'));
+backup.on('exit',code=>{if(code)console.error('[khotwa-startup] WARNING: the off-site backup stopped; the site keeps running without it.',{exitCode:code});});
 console.log('[khotwa-startup] SMTP relay is ready. Starting Khotwa preview on port 3000 (not a hardened production runtime).');
 const app=spawn(process.execPath,[cli,'dev','--config',config,'--local','--persist-to','/data/state','--ip','0.0.0.0','--port','3000','--inspector-port','0'],{stdio:'inherit',env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
-for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{app.kill(signal);relay.kill(signal);});
+for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{app.kill(signal);relay.kill(signal);if(backup.exitCode===null)backup.kill(signal);});
 app.on('error',error=>{console.error('[khotwa-startup] Wrangler process failed to launch:',error?.code||'error');relay.kill();process.exit(1);});
-app.on('exit',(code,signal)=>{relay.kill();console.error('[khotwa-startup] Wrangler stopped.',{exitCode:code,signal:signal||null});process.exit(code??1);});
+app.on('exit',(code,signal)=>{relay.kill();if(backup.exitCode===null)backup.kill();console.error('[khotwa-startup] Wrangler stopped.',{exitCode:code,signal:signal||null});process.exit(code??1);});
 relay.on('exit',(code)=>{if(app.exitCode===null){console.error('Private SMTP relay stopped unexpectedly',code);app.kill();process.exit(1);}});

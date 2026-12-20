@@ -40,6 +40,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build /app/public ./public
 COPY --from=build /app/scripts/launch-vps-preview.mjs ./scripts/launch-vps-preview.mjs
 COPY --from=build /app/scripts/pre-migration-snapshot.mjs ./scripts/pre-migration-snapshot.mjs
+COPY --from=build /app/scripts/offsite-backup.mjs ./scripts/offsite-backup.mjs
 COPY --from=build /app/scripts/smtp-relay.mjs ./scripts/smtp-relay.mjs
 COPY --from=build /app/scripts/apns-sender.mjs ./scripts/apns-sender.mjs
 COPY --from=build /app/scripts/fcm-sender.mjs ./scripts/fcm-sender.mjs

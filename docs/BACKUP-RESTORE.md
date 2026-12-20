@@ -7,6 +7,9 @@ console (`/admin`). The file is the one the site's own backup download writes (`
 Rules: `lib/backup-restore.ts` (pure, tested). Route: `app/api/admin/restore/route.ts` (main administrator only; `/api/admin/*` is
 closed to everyone else at the gateway). Screen: `app/admin/backup-restore.tsx`. Tests: `scripts/test-backup-restore.mjs`. No migration.
 
+For a copy of the **whole server** (the database with every school, the cafeteria data, the accounts and the uploaded files), sent off the
+server every night, see [OFFSITE-BACKUP.md](OFFSITE-BACKUP.md). This page is about the per-school backup file.
+
 ## What it promises
 
 * **Exact.** Every record is written with its own id and every column as the file has it (times, text with quotes, line breaks and
