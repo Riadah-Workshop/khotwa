@@ -36,6 +36,9 @@ final class StaffCommunicationTests: XCTestCase {
     func testTheMenuNumbersDecode() throws {
         XCTAssertEqual(try decode(StaffComplaintCount.self, #"{"waiting":3,"open":4}"#).waiting, 3)
         XCTAssertEqual(try decode(StaffNoticeCount.self, #"{"today":6,"unseen":2}"#).unseen, 2)
+        let withPast = try decode(StaffNoticeCount.self, #"{"today":6,"unseen":5,"past":3}"#)
+        XCTAssertEqual(withPast.past, 3, "three of the five unread are excuses for days gone")
+        XCTAssertNil(try decode(StaffNoticeCount.self, #"{"today":6,"unseen":2}"#).past, "an older server sends no such number")
         XCTAssertEqual(try decode(StaffNoteCount.self, #"{"unseen":5}"#).unseen, 5)
     }
 
@@ -71,6 +74,10 @@ final class StaffCommunicationTests: XCTestCase {
         let upcoming = try decode(StaffNoticeList.self, #"{"day":null,"today":"2026-12-07","upcoming":true,"counts":{"total":0,"unseen":0},"notices":[]}"#)
         XCTAssertNil(upcoming.day)
         XCTAssertTrue(upcoming.upcoming)
+        let past = try decode(StaffNoticeList.self, #"{"day":null,"today":"2026-12-07","upcoming":false,"past":true,"counts":{"total":1,"unseen":1},"notices":[]}"#)
+        XCTAssertNil(past.day)
+        XCTAssertEqual(past.past, true, "the excuses for days already gone")
+        XCTAssertNil(list.past, "a list from an older server does not say")
     }
 
     func testTheFamilyFileHasTheContactsAndTheNotes() throws {
@@ -110,6 +117,7 @@ final class StaffCommunicationTests: XCTestCase {
         XCTAssertEqual(store.waiting, 0)
         XCTAssertEqual(store.complaintScope, "open")
         XCTAssertEqual(store.noticeMode, "today")
+        XCTAssertEqual(store.unseenPastNotices, 0)
         XCTAssertEqual(store.noteScope, "new")
     }
 }

@@ -189,6 +189,10 @@ const serverFor = {
   StaffComplaintDetail: ['app/api/complaints/route.ts'],
   StaffComplaintMessage: ['lib/complaints.ts'],
   StaffComplaintDone: ['app/api/complaints/route.ts'],
+  AbsenceNoticeList: ['app/api/parent/absence/route.ts'],
+  AbsenceNotice: ['lib/absence-notices.ts'],
+  AbsenceFile: ['lib/absence-notices.ts'],
+  AbsenceAbilities: ['lib/absence-notices.ts'],
   StaffNoticeList: ['app/api/absence-notices/route.ts'],
   StaffNoticeCounts: ['app/api/absence-notices/route.ts'],
   StaffNoticeCount: ['app/api/absence-notices/route.ts'],
@@ -225,7 +229,7 @@ const serverFor = {
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift') + '\n' + read('ios/Khotwa/Core/FamilyModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -246,6 +250,32 @@ for (const [name, files] of Object.entries(serverFor)) {
   for (const status of ['investigating', 'answered', 'closed']) ok(read('lib/complaints.ts').includes("'" + status + "'") && read('ios/Khotwa/Features/Staff/Communication/StaffComplaintsScreen.swift').includes('"' + status + '"'), 'the reply status ' + status + ' is one the server knows');
   for (const route of ['app/api/absence-notices/route.ts', 'app/api/child-info/route.ts']) ok(read(route).includes("body.op !== 'seen'") && staffModels.includes('struct Staff' + (route.includes('absence') ? 'Notices' : 'Notes') + 'Seen'), 'the «read» mark of ' + route + ' exists on both sides');
   ok(read('app/api/absence-notices/route.ts').includes("searchParams.get('file')") && read('ios/Khotwa/Features/Staff/Communication/CommunicationStore.swift').includes('name: "file"'), 'the attachment is asked for the way the route reads it');
+}
+
+// The parent's absence excuse, in Madrasati's own steps: what the app sends is what the route reads, and its limits and names are the website's.
+{
+  const route = read('app/api/parent/absence/route.ts');
+  const lib = read('lib/absence-notices.ts');
+  const store = read('ios/Khotwa/Features/Parent/FamilyStore.swift');
+  const form = read('ios/Khotwa/Features/Parent/AbsenceSection.swift');
+  const files = read('ios/Khotwa/Features/Parent/AbsenceFiles.swift');
+  const family = read('ios/Khotwa/Core/FamilyModels.swift');
+  for (const name of ['op', 'schoolId', 'studentId', 'from', 'to', 'kind', 'note']) ok(route.includes("'" + name + "'") && store.includes('"' + name + '":'), 'the excuse form field ' + name + ' is sent by the app and read by the route');
+  ok(route.includes("form.get('file')") && files.includes('field: "file"') && store.includes('api.postForm(Done.self, "/api/parent/absence"'), 'the report goes to the route in the field it reads');
+  ok(/fileBytes: 2 \* 1024 \* 1024/.test(lib) && /static let maxBytes = 2 \* 1024 \* 1024/.test(files), 'the report limit is 2 MB on both sides');
+  ok(/pastSchoolDays: 5/.test(lib) && form.includes('within 5 school days') && form.includes('5 أيام دراسية'), 'the five school days are said the same on both sides');
+  ok(lib.includes("ABSENCE_FILE_TYPES = ['application/pdf', 'image/jpeg']") && files.includes('"image/jpeg"') && files.includes('"application/pdf"') && !/image\/(png|webp)/.test(files), 'a report is a PDF or a JPG, as on the website');
+  ok(/PDF-/.test(files) && lib.includes('noticeFileProblem'), 'the app reads the PDF header as the server does');
+  const kinds = [...lib.match(/ABSENCE_KINDS = \[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map((match) => match[1]);
+  const swiftKinds = [...family.match(/static let all = \[([^\]]*)\]/)[1].matchAll(/"(\w+)"/g)].map((match) => match[1]);
+  ok(JSON.stringify(kinds) === JSON.stringify(swiftKinds), 'the kinds of absence are the website\'s, in its order');
+  for (const [, kind, ar, en] of lib.match(/KIND_LABELS[\s\S]*?\n\};/)[0].matchAll(/(\w+): \{ar: '([^']+)', en: '([^']+)'\}/g)) ok(family.includes('lang.t("' + ar + '", "' + en + '")'), 'the kind ' + kind + ' is named «' + ar + '» / ' + en + ' in the app');
+  ok(lib.includes("'en-u-ca-islamic-umalqura-nu-latn'") && read('ios/Khotwa/Core/HijriText.swift').includes('.islamicUmmAlQura') && read('ios/Khotwa/Core/HijriText.swift').includes('"%04ld/%02ld/%02ld"'), 'Hijri dates are Umm al-Qura, written yyyy/mm/dd on both sides');
+  ok(lib.includes("row.seen_at ? 'reviewed'") && family.includes('(seen ? "reviewed" : "under_review")') && form.includes('"قيد المراجعة"'), 'a saved request is «under review» until the school has read it, on both sides');
+  ok(!/otherMin|note_needed/.test(lib + route) && !form.includes('minOtherNote'), 'the reason is optional for every kind, on both sides');
+  // Student Affairs' past excuses: the scope the route reads is the one the app asks for.
+  const staffRoute = read('app/api/absence-notices/route.ts');
+  ok(staffRoute.includes("scope === 'past'") && read('ios/Khotwa/Features/Staff/Communication/CommunicationStore.swift').includes('mode == "today" || mode == "past" || mode == "upcoming"') && read('ios/Khotwa/Features/Staff/Communication/CommunicationStore.swift').includes('URLQueryItem(name: "scope", value: wanted)'), 'the past-excuses list is asked for the way the route reads it');
 }
 
 // Student Affairs' account screens: the operations and limits are the routes' own.

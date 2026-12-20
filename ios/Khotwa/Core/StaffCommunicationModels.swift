@@ -108,10 +108,12 @@ enum StaffComplaintLabels {
 // MARK: Absence notices («إبلاغات الغياب»)
 
 struct StaffNoticeList: Codable, Equatable {
-    /// The day shown (nil for the list of notices that start later).
+    /// The day shown (nil for the lists of notices that start later and of excuses for days gone).
     let day: String?
     let today: String
     let upcoming: Bool
+    /// The excuses for days already gone (a parent may send one until the fifth school day after the absence).
+    let past: Bool?
     let counts: StaffNoticeCounts
     let notices: [StaffNotice]
 }
@@ -124,7 +126,10 @@ struct StaffNoticeCounts: Codable, Equatable {
 /// The number on the menu: `GET /api/absence-notices?count=1`.
 struct StaffNoticeCount: Codable, Equatable {
     let today: Int
+    /// Today's unread notices and the unread excuses for days gone, together.
     let unseen: Int
+    /// How many of `unseen` are excuses for days gone.
+    let past: Int?
 }
 
 struct StaffNotice: Codable, Equatable, Identifiable {

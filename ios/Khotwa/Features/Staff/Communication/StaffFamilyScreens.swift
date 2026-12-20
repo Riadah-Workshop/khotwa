@@ -2,8 +2,9 @@ import SwiftUI
 
 // MARK: Absence notices («إبلاغات الغياب»)
 
-/// What parents told the school about a child's coming absence (a hospital appointment, illness, travel…). The absence officer already sees these
-/// children flagged; here Student Affairs reads them by class, opens the attachment and marks them read («قرأتها»).
+/// What parents told the school about a child's absence: today's, the excuses for days already gone («السابقة»: a parent may send one until the fifth
+/// school day after the absence) and the coming ones. The absence officer already sees today's children flagged; here Student Affairs reads them by
+/// class, opens the report and marks them read («قرأتها»), which is the review the parent sees.
 struct StaffAbsenceNoticesScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @ObservedObject var store: CommunicationStore
@@ -15,7 +16,8 @@ struct StaffAbsenceNoticesScreen: View {
 
     private var chips: [ChipItem<String>] {
         [
-            ChipItem(id: "today", label: lang.t("اليوم", "Today"), badge: store.unseenNotices),
+            ChipItem(id: "today", label: lang.t("اليوم", "Today"), badge: max(store.unseenNotices - store.unseenPastNotices, 0)),
+            ChipItem(id: "past", label: lang.t("السابقة", "Past excuses"), badge: store.unseenPastNotices),
             ChipItem(id: "upcoming", label: lang.t("القادمة", "Upcoming")),
         ]
     }
@@ -87,7 +89,7 @@ struct StaffAbsenceNoticesScreen: View {
             .disabled(store.marking)
         }
         if list.notices.isEmpty {
-            EmptyState(icon: "calendar.badge.checkmark", title: lang.t("لا توجد إبلاغات", "No notices"), message: lang.t("ستظهر هنا إبلاغات الأولياء عن غياب أبنائهم.", "Parents' notices about their children's absence will appear here."))
+            EmptyState(icon: "calendar.badge.checkmark", title: lang.t("لا توجد إبلاغات", "No notices"), message: lang.t("ستظهر هنا إبلاغات الأولياء وأعذارهم عن غياب أبنائهم.", "Parents' notices and excuses about their children's absence will appear here."))
         } else {
             ForEach(groups(list)) { group in
                 VStack(alignment: .leading, spacing: 10) {

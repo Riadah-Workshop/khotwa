@@ -14,22 +14,86 @@ final class FamilyModelsTests: XCTestCase {
         return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
 
-    func testAbsenceNoticesDecodeAndTheBodiesCarryTheirOperation() throws {
+    func testAbsenceExcusesDecodeAndTheBodiesCarryTheirOperation() throws {
         let list = try decode(AbsenceNoticeList.self, #"""
-        {"now":"2026-12-15T09:00:00.000Z","today":"2026-12-15","lastDay":"2027-01-28","schoolDaysAhead":30,"holidays":[],
+        {"now":"2026-12-15T09:00:00.000Z","today":"2026-12-15","earliestDay":"2026-12-08","lastDay":"2027-01-28","schoolDaysAhead":30,"pastSchoolDays":5,"fileBytes":2097152,
+         "fileTypes":["application/pdf","image/jpeg"],"holidays":[],
          "notices":[{"id":"n1","schoolId":"s1","schoolName":"مدرسة","studentId":"st1","studentName":"سالم","grade":"الثالث","classroom":"أ","from":"2026-12-16","to":"2026-12-17",
-         "kind":"hospital","note":"موعد","file":null,"status":"active","seen":false,"createdAt":"x","updatedAt":"y","can":{"change":true,"cancel":true,"end":"cancel","attach":true}}]}
+         "kind":"hospital","note":"موعد","file":{"name":"تقرير طبي.pdf","mime":"application/pdf","size":1200},"status":"active","review":"under_review","seen":false,"createdAt":"x","updatedAt":"y",
+         "can":{"change":true,"cancel":true,"end":"cancel","attach":true}},
+         {"id":"n2","schoolId":"s1","schoolName":"مدرسة","studentId":"st1","studentName":"سالم","grade":"الثالث","classroom":"أ","from":"2026-12-10","to":"2026-12-10",
+         "kind":"sick","note":"","file":null,"status":"active","review":"reviewed","seen":true,"createdAt":"x","updatedAt":"y","can":{"change":false,"cancel":false,"end":null,"attach":false}}]}
         """#)
         XCTAssertEqual(list.lastDay, "2027-01-28")
+        XCTAssertEqual(list.earliestDay, "2026-12-08")
         XCTAssertEqual(list.notices.first?.kind, "hospital")
         XCTAssertEqual(list.notices.first?.can.cancel, true)
         XCTAssertEqual(list.notices.first?.seen, false)
+        XCTAssertEqual(list.notices.first?.file?.name, "تقرير طبي.pdf")
+        XCTAssertEqual(list.notices.first?.reviewState, "under_review")
+        XCTAssertNil(list.notices.last?.file)
+        XCTAssertEqual(list.notices.last?.reviewState, "reviewed")
 
         let create = try object(AbsenceCreate(schoolId: "s1", studentId: "st1", from: "2026-12-16", to: "2026-12-17", kind: "sick", note: ""))
         XCTAssertEqual(create["op"] as? String, "create")
         XCTAssertEqual(create["kind"] as? String, "sick")
         XCTAssertEqual(try object(AbsenceCancel(id: "n1"))["op"] as? String, "cancel")
         XCTAssertEqual(AbsenceKinds.all.count, 5)
+    }
+
+    func testAnOlderServerAnswerStillSaysWhereARequestStands() throws {
+        let row = #"""
+        {"id":"n1","schoolId":"s1","studentId":"st1","studentName":"سالم","from":"2026-12-16","to":"2026-12-17","kind":"sick","note":"","file":null,"status":"%@","seen":%@,
+         "can":{"change":false,"cancel":false}}
+        """#
+        func notice(_ status: String, _ seen: String) throws -> AbsenceNotice {
+            try decode(AbsenceNotice.self, String(format: row, status, seen))
+        }
+        XCTAssertEqual(try notice("active", "false").reviewState, "under_review", "saved and not yet read: under review")
+        XCTAssertEqual(try notice("active", "true").reviewState, "reviewed")
+        XCTAssertEqual(try notice("cancelled", "true").reviewState, "cancelled")
+    }
+
+    func testTheKindsAreNamedLikeTheWebsite() {
+        let arabic = TestLanguage.make(.ar, for: self)
+        let english = TestLanguage.make(.en, for: self)
+        XCTAssertEqual(AbsenceKinds.label("sick", arabic), "إجازة مرضية")
+        XCTAssertEqual(AbsenceKinds.label("sick", english), "Sick leave")
+        XCTAssertEqual(AbsenceKinds.label("other", english), "Another reason")
+    }
+
+    func testHijriDatesAreWrittenLikeMadrasati() {
+        XCTAssertEqual(HijriText.day("2026-12-15"), "1448/07/06")
+        XCTAssertEqual(HijriText.day("2026-12-17"), "1448/07/08")
+        XCTAssertEqual(HijriText.day("2026-12-15T09:00:00.000Z"), "1448/07/06", "any ISO text that starts with a day")
+        XCTAssertEqual(HijriText.day("nonsense"), "")
+        XCTAssertEqual(HijriText.day(DateText.date(fromDay: "2026-12-20") ?? Date()), "1448/07/11")
+    }
+
+    func testTheReportIsOnePDFOrJPGUpToTwoMegabytes() {
+        XCTAssertEqual(AbsenceFiles.maxBytes, 2 * 1024 * 1024)
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46])
+        XCTAssertTrue(AbsenceFiles.isJPEG(jpeg))
+        XCTAssertFalse(AbsenceFiles.isJPEG(Data("%PDF-1.4".utf8)))
+        XCTAssertEqual(AbsenceFiles.picture(jpeg, name: "visit.png")?.filename, "visit.jpg", "a small JPEG is sent untouched, named .jpg")
+        XCTAssertEqual(AbsenceFiles.picture(jpeg, name: "visit.png")?.mime, "image/jpeg")
+        XCTAssertEqual(AbsenceFiles.picture(jpeg, name: "visit.png")?.field, "file")
+        XCTAssertNil(AbsenceFiles.picture(Data("not a picture".utf8), name: "x.jpg"))
+
+        let pdf = Data("%PDF-1.4 test".utf8)
+        XCTAssertEqual(AbsenceFiles.document(pdf, name: "تقرير")?.filename, "تقرير.pdf")
+        XCTAssertEqual(AbsenceFiles.document(pdf, name: "report.PDF")?.filename, "report.PDF")
+        XCTAssertNil(AbsenceFiles.document(Data(), name: "x.pdf"))
+        XCTAssertNil(AbsenceFiles.document(Data("<html>".utf8), name: "x.pdf"), "the bytes must say PDF")
+        var big = Data("%PDF-1.4".utf8)
+        big.append(Data(repeating: 32, count: AbsenceFiles.maxBytes))
+        XCTAssertNil(AbsenceFiles.document(big, name: "big.pdf"), "over 2 MB")
+        var exact = Data("%PDF-1.4".utf8)
+        exact.append(Data(repeating: 32, count: AbsenceFiles.maxBytes - exact.count))
+        XCTAssertEqual(exact.count, AbsenceFiles.maxBytes)
+        XCTAssertNotNil(AbsenceFiles.document(exact, name: "exact.pdf"), "exactly 2 MB is allowed")
+        XCTAssertEqual(AbsenceFiles.file(pdf, name: "a.pdf")?.mime, "application/pdf")
+        XCTAssertEqual(AbsenceFiles.file(jpeg, name: "a.jpg")?.mime, "image/jpeg")
     }
 
     func testActivitiesDecodeAndAnswersAreShapedLikeTheWebsite() throws {

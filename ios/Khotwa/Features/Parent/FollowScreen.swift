@@ -33,7 +33,7 @@ struct FollowScreen: View {
                         case .attendance: AttendanceSection(child: child)
                         case .cases: CasesSection(child: child)
                         case .leave: LeaveSection(store: store, child: child, showForm: $showForm)
-                        case .absence: AbsenceSection(store: family, child: child)
+                        case .absence: AbsenceSection(store: family, child: child, children: store.children)
                         case .activities: ActivitiesSection(store: family, child: child)
                         case .family: FamilyInfoSection(store: family, child: child)
                         case .complaints: ComplaintsSection(store: family, child: child)

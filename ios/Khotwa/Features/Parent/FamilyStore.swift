@@ -53,15 +53,21 @@ final class FamilyStore: RemoteStore {
         return schoolId
     }
 
-    // MARK: Absence notices
+    // MARK: Absence excuses
 
-    /// Tells the school the child will be away from one school day to another. Returns true when the school received it.
-    func tellAbsence(child: Child, from: String, to: String, kind: String, note: String) async -> Bool {
+    /// Sends the school an absence excuse for a child, from one school day to another, with the report if there is one (one request, as on the website:
+    /// the request and its file are saved together). Returns true when the school received it; it is then «under review».
+    func tellAbsence(child: Child, from: String, to: String, kind: String, note: String, file: FormFile? = nil) async -> Bool {
         guard let schoolId = requireSchool(for: child) else { return false }
         sending = true
         defer { sending = false }
-        let body = AbsenceCreate(schoolId: schoolId, studentId: child.id, from: from, to: to, kind: kind, note: note)
-        guard await run(asAction: true, { try await api.post(Done.self, "/api/parent/absence", body: body) }) != nil else { return false }
+        if let file = file {
+            let fields = ["op": "create", "schoolId": schoolId, "studentId": child.id, "from": from, "to": to, "kind": kind, "note": note]
+            guard await run(asAction: true, { try await api.postForm(Done.self, "/api/parent/absence", fields: fields, file: file) }) != nil else { return false }
+        } else {
+            let body = AbsenceCreate(schoolId: schoolId, studentId: child.id, from: from, to: to, kind: kind, note: note)
+            guard await run(asAction: true, { try await api.post(Done.self, "/api/parent/absence", body: body) }) != nil else { return false }
+        }
         await reloadAbsence()
         return true
     }

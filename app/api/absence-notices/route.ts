@@ -1,8 +1,10 @@
 // Absence notices, the school's side (lib/absence-notices.ts, docs/ABSENCE-NOTICES.md).
 //
-//   GET   ?count=1                the number on the menu: notices for today, and how many of them nobody has opened yet
+//   GET   ?count=1                the number on the menu: notices for today, how many nobody has opened yet (today's and the past excuses together) and
+//                                 how many of those are past excuses
 //   GET   ?day=YYYY-MM-DD         the notices that cover that day (today by default), by class and name, with the day's counts
 //   GET   ?scope=upcoming         the notices that start after today
+//   GET   ?scope=past             the excuses for days already gone that can still be sent (the last five school days), unread first
 //   GET   ?file=<id>[&view=1]     one notice's attachment
 //   POST  {op: 'seen', ids}       mark notices as read («قرأتها»)
 //
@@ -11,10 +13,11 @@
 import {env} from 'cloudflare:workers';
 import {denyReadOnlyWrite, getChatGPTUser, getKhotwaAccess} from '../../chatgpt-auth';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
-import {ABSENCE_LIMITS, ABSENCE_PROBLEMS, staffNoticeView} from '../../../lib/absence-notices';
+import {ABSENCE_LIMITS, ABSENCE_PROBLEMS, earliestNoticeDay, staffNoticeView} from '../../../lib/absence-notices';
 import type {NoticeRow} from '../../../lib/absence-notices';
 import {activeStudentIds} from '../../../lib/parent-child';
 import {isRealDay, saudiNow} from '../../../lib/school-calendar';
+import {loadHolidays} from '../../../lib/school-calendar-db';
 import {privateFileResponse} from '../../../lib/private-file';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 
@@ -40,24 +43,36 @@ export async function GET(request: Request) {
       return privateFileResponse(object.body, row.file_name, row.file_mime, url.searchParams.get('view') === '1');
     }
 
+    // A parent may excuse an absence until the fifth school day after it, so the school looks back as far as she may send.
+    const earliest = earliestNoticeDay(today, await loadHolidays(env.DB!));
+
     if (url.searchParams.get('count') === '1') {
-      const row = await env.DB!.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN seen_at = '' THEN 1 ELSE 0 END), 0) AS unseen FROM khotwa_absence_notices WHERE school_id = ? AND status = 'active' AND from_day <= ? AND to_day >= ?")
-        .bind(access.schoolId, today, today).first<{n: number; unseen: number}>();
-      return json({today: row?.n ?? 0, unseen: row?.unseen ?? 0});
+      // `unseen` is the number on the menu: today's unread notices and the unread excuses for days gone; `past` says how many of those are the latter.
+      const row = await env.DB!.prepare(
+        `SELECT COALESCE(SUM(CASE WHEN to_day >= ?2 THEN 1 ELSE 0 END), 0) AS n,
+                COALESCE(SUM(CASE WHEN seen_at = '' THEN 1 ELSE 0 END), 0) AS unseen,
+                COALESCE(SUM(CASE WHEN seen_at = '' AND to_day < ?2 THEN 1 ELSE 0 END), 0) AS past
+           FROM khotwa_absence_notices WHERE school_id = ?1 AND status = 'active' AND from_day <= ?2 AND to_day >= ?3`,
+      ).bind(access.schoolId, today, earliest).first<{n: number; unseen: number; past: number}>();
+      return json({today: row?.n ?? 0, unseen: row?.unseen ?? 0, past: row?.past ?? 0});
     }
 
     const day = url.searchParams.get('day') ?? today;
     if (!isRealDay(day)) return refuse('format');
-    const upcoming = url.searchParams.get('scope') === 'upcoming';
+    const scope = url.searchParams.get('scope');
+    const upcoming = scope === 'upcoming';
+    const past = scope === 'past';
     const rows = (await env.DB!.prepare(
       upcoming
         ? "SELECT * FROM khotwa_absence_notices WHERE school_id = ?1 AND status = 'active' AND from_day > ?2 ORDER BY from_day ASC, grade ASC, classroom ASC, student_name ASC LIMIT ?3"
-        : "SELECT * FROM khotwa_absence_notices WHERE school_id = ?1 AND status = 'active' AND from_day <= ?2 AND to_day >= ?2 ORDER BY seen_at = '' DESC, grade ASC, classroom ASC, student_name ASC LIMIT ?3",
-    ).bind(access.schoolId, upcoming ? today : day, ABSENCE_LIMITS.list).all<NoticeRow>()).results;
+        : past
+          ? "SELECT * FROM khotwa_absence_notices WHERE school_id = ?1 AND status = 'active' AND to_day < ?2 AND to_day >= ?4 ORDER BY seen_at = '' DESC, created_at DESC, grade ASC, classroom ASC, student_name ASC LIMIT ?3"
+          : "SELECT * FROM khotwa_absence_notices WHERE school_id = ?1 AND status = 'active' AND from_day <= ?2 AND to_day >= ?2 ORDER BY seen_at = '' DESC, grade ASC, classroom ASC, student_name ASC LIMIT ?3",
+    ).bind(...(past ? [access.schoolId, today, ABSENCE_LIMITS.list, earliest] : [access.schoolId, upcoming ? today : day, ABSENCE_LIMITS.list])).all<NoticeRow>()).results;
     // A child who is no longer an active student of the school drops out of the list.
     const active = await activeStudentIds([...new Set(rows.map((row) => row.student_id))]);
     const notices = rows.filter((row) => active.has(row.student_id)).map(staffNoticeView);
-    return json({day: upcoming ? null : day, today, upcoming, counts: {total: notices.length, unseen: notices.filter((notice) => !notice.seen).length}, notices});
+    return json({day: upcoming || past ? null : day, today, upcoming, past, counts: {total: notices.length, unseen: notices.filter((notice) => !notice.seen).length}, notices});
   } catch {
     return json({error: 'تعذر تحميل إبلاغات الغياب'}, 503);
   }
