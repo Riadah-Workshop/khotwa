@@ -61,7 +61,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'رقم الجوال (وهو اسم الدخول) وكلمة المرور محفوظة بصيغة مشفّرة غير قابلة للاسترجاع، والمدارس والأبناء المرتبطون بهذا الرقم.',
      'طلبات الاستئذان التي يرسلها ولي الأمر (الابن والتاريخ والسبب) وردّ المدرسة عليها.',
-     'إبلاغات الغياب التي يرسلها ولي الأمر: الابن والأيام والسبب (موعد في مستشفى أو مستوصف، أو مرض، أو سفر، أو ظرف أسري، أو سبب آخر يكتبه) وملاحظته، ومرفق اختياري مثل تقرير طبي أو تذكرة (PDF أو صورة حتى 8 ميجابايت)، واسم أول من اطّلع عليه في المدرسة.',
+     'أعذار الغياب وإبلاغاته التي يرسلها ولي الأمر: الابن ونوع الغياب (موعد في مستشفى أو مستوصف، أو إجازة مرضية، أو سفر، أو ظرف أسري، أو سبب آخر) والأيام والسبب الذي يكتبه إن شاء، ومرفق اختياري مثل تقرير طبي (ملف PDF أو JPG واحد حتى 2 ميجابايت)، واسم أول من اطّلع عليه في المدرسة.',
      'ردّ ولي الأمر على الرحلات والأنشطة التي ترسلها المدرسة للموافقة (موافق، أو غير موافق مع السبب والملاحظة)، وتفاصيل النشاط كما وصلته (المكان والأوقات والمشرف والتكلفة وطريقة الدفع). لا يتم أي دفع عبر خطوة.',
      'جهات الاتصال للطوارئ التي يضيفها ولي الأمر لابنه (الاسم وصلة القرابة ورقم الجوال، حتى ست)، وملاحظاته عن ابنه (صحية، أو حساسية، أو غذائية، أو نفسية، أو تعليمية، أو اجتماعية، أو أسرية، أو غيرها، حتى عشرين)، واختياره لكل ملاحظة هل تُعرض على المقصف.',
      'الشكاوى التي يرفعها ولي الأمر عن ابنه: نوعها وشرحها، واليوم والمكان ومن شارك فيها كما يعرفهم الطفل إن ذكرها، والمحادثة بينه وبين المدرسة على الشكوى نفسها.',
@@ -217,7 +217,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     {list: [
      'Mobile number (which is the sign-in name), the password stored only in a one-way hashed form, and the schools and children linked to that number.',
      'Leave requests the parent sends (child, date, reason) and the school’s answer.',
-     'Absence notices the parent sends: the child, the days, the reason (a hospital or clinic appointment, illness, travel, a family matter, or another reason the parent writes) and a note, an optional attachment such as a medical report or a ticket (PDF or picture, up to 8 MB), and the name of the first person at the school who read it.',
+     'Absence excuses and notices the parent sends: the child, the kind of absence (a hospital or clinic appointment, sick leave, travel, a family matter, or another reason), the days and the reason if the parent writes one, an optional attachment such as a medical report (one PDF or JPG file, up to 2 MB), and the name of the first person at the school who read it.',
      'The parent’s answer to trips and activities the school sends for approval (yes, or no with the reason and a note), and the activity’s details as the parent received them (place, times, supervisor, cost and how to pay). No payment is made through Khotwa.',
      'Emergency contacts the parent adds for their child (name, relationship and mobile number, up to six), the parent’s notes about the child (health, allergy, diet, mental, learning, social, family or other, up to twenty), and the parent’s choice for each note of whether the cafeteria may see it.',
      'Complaints the parent raises about their child: the kind and the explanation, the day, place and who was involved as the child knows them if the parent gives them, and the conversation between the parent and the school on that complaint.',

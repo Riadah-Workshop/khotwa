@@ -174,14 +174,14 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
                   {sortedAttendance[0] && <p className="parent-hero-state"><span>{t('آخر تسجيل', 'Last record')}</span><Badge tone={ATTENDANCE_TONE[sortedAttendance[0].status] || 'slate'} icon={attendanceIcon(sortedAttendance[0].status)}>{attendanceLabel[sortedAttendance[0].status] || sortedAttendance[0].status}</Badge></p>}
                 </div>
                 <button type="button" className="kx-btn is-solid parent-leave-button" data-tone="amber" data-tour="leave-button" onClick={() => setSection('leave')}><DoorOpen size={18}/>{t('طلب استئذان', 'Request leave')}</button>
-                <button type="button" className="kx-btn is-solid" data-tone="red" data-tour="absence-button" onClick={() => setSection('absence')}><CalendarX2 size={18}/>{t('إبلاغ غياب', 'Report an absence')}</button>
+                <button type="button" className="kx-btn is-solid" data-tone="red" data-tour="absence-button" onClick={() => setSection('absence')}><CalendarX2 size={18}/>{t('تقديم عذر غياب', 'Submit an absence excuse')}</button>
               </section>
               <Tabs idPrefix="portal" label={t('أقسام بيانات الابن', "Sections of the child's information")} value={section} onChange={id => setSection(id as Section)} rtl={rtl} tourId="sections" items={[
                 {id: 'overview', label: t('نظرة عامة', 'Overview'), icon: <LayoutGrid size={18}/>, tone: 'green'},
                 {id: 'attendance', label: t('الحضور والغياب', 'Attendance'), icon: <CalendarDays size={18}/>, tone: 'teal'},
                 {id: 'cases', label: t('الحالات والمتابعة', 'Cases & follow-ups'), icon: <ClipboardList size={18}/>, tone: 'blue', badge: openCases},
                 {id: 'leave', label: t('الاستئذان', 'Leave request'), icon: <DoorOpen size={18}/>, tone: 'amber'},
-                {id: 'absence', label: t('إبلاغ غياب', 'Absence notice'), icon: <CalendarX2 size={18}/>, tone: 'red'},
+                {id: 'absence', label: t('عذر غياب', 'Absence excuse'), icon: <CalendarX2 size={18}/>, tone: 'red'},
                 {id: 'activities', label: t('الرحلات والأنشطة', 'Trips & activities'), icon: <BusFront size={18}/>, tone: 'teal', badge: waitingActivities[`${child.schoolId}:${child.id}`] || 0},
                 {id: 'about', label: t('الطوارئ والملاحظات', 'Emergency & notes'), icon: <ContactRound size={18}/>, tone: 'blue'},
                 {id: 'complaints', label: t('الشكاوى', 'Complaints'), icon: <TriangleAlert size={18}/>, tone: 'red', badge: unreadComplaints[`${child.schoolId}:${child.id}`] || 0},
@@ -235,7 +235,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
               </TabPanel>
 
               <TabPanel idPrefix="portal" id="absence" active={section === 'absence'}>
-                {section === 'absence' && <AbsenceNotice key={child.key} child={child} language={language}/>}
+                {section === 'absence' && <AbsenceNotice key={child.key} child={child} students={result.students} language={language}/>}
               </TabPanel>
 
               <TabPanel idPrefix="portal" id="activities" active={section === 'activities'}>

@@ -4,10 +4,12 @@ import Foundation
 // FAMILY-INFO.md, COMPLAINTS.md): telling the school a child will be away, answering a trip or activity, emergency contacts and notes, and
 // complaints. Every shape is the one the website's own routes send (app/api/parent/absence, activities, child-info, complaints).
 
-// MARK: Absence notices («إبلاغ غياب»)
+// MARK: Absence excuses («تقديم عذر غياب»)
 
 struct AbsenceNoticeList: Codable, Equatable {
     let today: String?
+    /// The earliest day an absence can still be excused (five school days back from today).
+    let earliestDay: String?
     /// The last day a notice may reach (the 30th school day from today).
     let lastDay: String?
     let notices: [AbsenceNotice]
@@ -22,11 +24,24 @@ struct AbsenceNotice: Codable, Equatable, Identifiable {
     let to: String
     let kind: String
     let note: String
+    /// The report that went with the request, if any.
+    let file: AbsenceFile?
     /// `active` or `cancelled`.
     let status: String
+    /// `under_review` from the moment it is saved until Student Affairs has read it, then `reviewed`; `cancelled` when it was taken back.
+    let review: String?
     /// Student Affairs has opened it.
     let seen: Bool
     let can: AbsenceAbilities
+
+    /// Where the request stands, whatever an older server sent.
+    var reviewState: String { review ?? (status == "cancelled" ? "cancelled" : (seen ? "reviewed" : "under_review")) }
+}
+
+struct AbsenceFile: Codable, Equatable {
+    let name: String
+    let mime: String
+    let size: Int
 }
 
 struct AbsenceAbilities: Codable, Equatable {
@@ -49,14 +64,14 @@ struct AbsenceCancel: Encodable {
     let id: String
 }
 
-/// The five reasons the school's list has, in its order.
+/// The kinds of absence the school's list has, in its order.
 enum AbsenceKinds {
     static let all = ["hospital", "sick", "travel", "family", "other"]
 
     static func label(_ kind: String, _ lang: LanguageStore) -> String {
         switch kind {
         case "hospital": return lang.t("موعد في المستشفى أو العيادة", "Hospital or clinic appointment")
-        case "sick": return lang.t("مرض", "Illness")
+        case "sick": return lang.t("إجازة مرضية", "Sick leave")
         case "travel": return lang.t("سفر", "Travel")
         case "family": return lang.t("ظرف عائلي", "Family matter")
         default: return lang.t("سبب آخر", "Another reason")

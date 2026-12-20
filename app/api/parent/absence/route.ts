@@ -1,11 +1,13 @@
 // Absence notices, the parent's side (lib/absence-notices.ts, docs/ABSENCE-NOTICES.md).
 //
-//   GET   the parent's own notices over every school the account is linked to, and what the form needs (today, the last day, the holidays)
-//   POST  {op: 'create', schoolId, studentId, from, to, kind, note}   tell the school a child will be away from one school day to another
+//   GET   the parent's own notices over every school the account is linked to, and what the form needs (today, the earliest and the last day, the
+//         holidays, the attachment's limits)
+//   POST  {op: 'create', schoolId, studentId, from, to, kind, note}   send the school an absence excuse for a child, from one school day to another
+//         the same as multipart/form-data with an optional `file` (one PDF or JPG of at most 2 MB): the request and its attachment are saved together
 //         {op: 'update', id, from, to, kind, note}                    move the notice to other days or change the reason (before its first day)
 //         {op: 'cancel', id}                                          take it back (before its first day), or end it (the days still to come)
 //         {op: 'remove_file', id}                                     take the attachment off
-//   The attachment itself goes through ./file (a multipart upload).
+//   An attachment can also be added to a saved notice through ./file (a multipart upload).
 //
 // Only a signed-in parent reaches this route (the gateway keeps the other roles out of /api/parent/). Which parent it is comes from the signed
 // session, never from the request. A child can be reported only when the parent's own grant in that school names the child and the number on the
@@ -15,7 +17,8 @@ import {getKhotwaAccess} from '../../../chatgpt-auth';
 import {originRefusal} from '../../../../lib/request-origin';
 import {parentLinkedSchools} from '../../../../lib/parent-identities';
 import {parentChild} from '../../../../lib/parent-child';
-import {ABSENCE_LIMITS, ABSENCE_PROBLEMS, absenceNote, isAbsenceKind, lastNoticeDay, noticeAbilities, noticeDaysProblem, parentNoticeView} from '../../../../lib/absence-notices';
+import {evidenceFileName, evidenceMime} from '../../../../lib/evidence-files';
+import {ABSENCE_FILE_TYPES, ABSENCE_LIMITS, ABSENCE_PROBLEMS, absenceNote, earliestNoticeDay, isAbsenceKind, lastNoticeDay, noticeAbilities, noticeDaysProblem, noticeFileKey, noticeFileProblem, parentNoticeView} from '../../../../lib/absence-notices';
 import type {NoticeRow} from '../../../../lib/absence-notices';
 import {addDays, saudiNow} from '../../../../lib/school-calendar';
 import {loadHolidays} from '../../../../lib/school-calendar-db';
@@ -24,7 +27,7 @@ import {jsonPrivate as json, problemResponder} from '../../../../lib/api-respons
 export const dynamic = 'force-dynamic';
 const refuse = problemResponder(json, ABSENCE_PROBLEMS);
 
-type Bucket = {delete(key: string): Promise<void>};
+type Bucket = {put(key: string, value: Uint8Array, options: {httpMetadata: {contentType: string}}): Promise<unknown>; delete(key: string): Promise<void>};
 const bucket = (): Bucket | null => (env as unknown as {BUCKET?: Bucket}).BUCKET ?? null;
 /** The attachment is deleted from storage when its notice no longer needs it; a failure leaves an unreachable file, never a broken notice. */
 async function dropFile(key: string): Promise<void> {
@@ -49,15 +52,18 @@ export async function GET() {
     const moment = new Date();
     const today = saudiNow(moment).day;
     const holidays = await loadHolidays(env.DB!);
-    // A notice stays on the list until its last day has passed by a week, so «what did I tell the school» is still there the day after.
-    const since = addDays(today, -7);
+    // A notice stays on the list until its last day has passed by a week, so «what did I tell the school» is still there the day after. An excuse for
+    // an absence that is already behind starts further back than a week, so the list reaches back to the earliest day that can still be excused.
+    const earliest = earliestNoticeDay(today, holidays);
+    const since = earliest < addDays(today, -7) ? earliest : addDays(today, -7);
     const rows = (await env.DB!.prepare(
       `SELECT n.*, s.name AS school_name FROM khotwa_absence_notices n JOIN khotwa_schools s ON s.id = n.school_id
         WHERE n.parent_phone = ? AND n.to_day >= ? ORDER BY n.from_day ASC, n.created_at DESC LIMIT ?`,
     ).bind(access.parentPhone, since, ABSENCE_LIMITS.list).all<NoticeRow & {school_name: string}>()).results;
     const upcoming = holidays.filter((holiday) => holiday.end >= today).map((holiday) => ({name: holiday.name, nameEn: holiday.nameEn ?? '', start: holiday.start, end: holiday.end}));
     return json({
-      now: moment.toISOString(), today, lastDay: lastNoticeDay(today, holidays), schoolDaysAhead: ABSENCE_LIMITS.schoolDaysAhead, holidays: upcoming,
+      now: moment.toISOString(), today, earliestDay: earliest, lastDay: lastNoticeDay(today, holidays), schoolDaysAhead: ABSENCE_LIMITS.schoolDaysAhead,
+      pastSchoolDays: ABSENCE_LIMITS.pastSchoolDays, fileBytes: ABSENCE_LIMITS.fileBytes, fileTypes: ABSENCE_FILE_TYPES, holidays: upcoming,
       notices: rows.filter((row) => linked.has(row.school_id)).map((row) => parentNoticeView(row, today)),
     });
   } catch {
@@ -68,18 +74,38 @@ export async function GET() {
 export async function POST(request: Request) {
   const access = await getKhotwaAccess();
   if (access?.role !== 'parent' || !access.parentPhone) return json({error: 'غير مصرح'}, 403);
-  const refusal = originRefusal(request, env.KHOTWA_PUBLIC_ORIGINS) ?? (request.headers.get('content-type')?.includes('application/json') ? null : 'content_type');
+  const contentType = request.headers.get('content-type') ?? '';
+  const multipart = contentType.includes('multipart/form-data');
+  const refusal = originRefusal(request, env.KHOTWA_PUBLIC_ORIGINS) ?? (multipart || contentType.includes('application/json') ? null : 'content_type');
   if (refusal) {
     console.warn('khotwa_absence_refused', refusal);
     return json({error: `طلب غير مسموح (${refusal})`, problem: refusal}, 403);
   }
+  if (multipart && Number(request.headers.get('content-length') || 0) > ABSENCE_LIMITS.fileBytes + 100_000) return refuse('file_big', 413);
   const phone = access.parentPhone;
+  let storedKey = '';
   try {
-    const raw = await request.text();
-    if (raw.length > 4000) return json({error: 'الطلب كبير'}, 413);
     let body: Record<string, unknown>;
-    try { body = JSON.parse(raw); } catch { return json({error: 'طلب غير صحيح'}, 400); }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({error: 'طلب غير صحيح'}, 400);
+    // The request with its attachment (the form of the picture): the fields are text, `file` is optional. Only «create» takes a file.
+    let upload: File | null = null;
+    if (multipart) {
+      const form = await request.formData();
+      body = {};
+      for (const name of ['op', 'schoolId', 'studentId', 'from', 'to', 'kind', 'note']) {
+        const value = form.get(name);
+        if (typeof value !== 'string') continue;
+        if (value.length > 4000) return json({error: 'الطلب كبير'}, 413);
+        body[name] = value;
+      }
+      const chosen = form.get('file');
+      if (chosen instanceof File && chosen.size) upload = chosen;
+      if (body.op !== 'create') return json({error: 'طلب غير صحيح'}, 400);
+    } else {
+      const raw = await request.text();
+      if (raw.length > 4000) return json({error: 'الطلب كبير'}, 413);
+      try { body = JSON.parse(raw); } catch { return json({error: 'طلب غير صحيح'}, 400); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json({error: 'طلب غير صحيح'}, 400);
+    }
     const now = new Date();
     const today = saudiNow(now).day;
     const holidays = await loadHolidays(env.DB!);
@@ -124,7 +150,7 @@ export async function POST(request: Request) {
     const problem = noticeDaysProblem(body.from, body.to, today, holidays);
     if (problem) return refuse(problem);
     if (!isAbsenceKind(body.kind)) return refuse('kind');
-    const note = absenceNote(body.kind, body.note);
+    const note = absenceNote(body.note);
     if (!note.ok) return refuse(note.problem);
     const from = body.from as string;
     const to = body.to as string;
@@ -144,6 +170,14 @@ export async function POST(request: Request) {
     }
 
     if (typeof body.schoolId !== 'string' || typeof body.studentId !== 'string' || !body.studentId || body.studentId.length > 100) return refuse('child');
+    // The attachment is checked before anything is stored: one PDF or JPG, read from its own first bytes, at most 2 MB.
+    const bytes = upload ? new Uint8Array(await upload.arrayBuffer()) : null;
+    const mime = bytes ? evidenceMime(bytes) : '';
+    if (upload && bytes) {
+      const fileProblem = noticeFileProblem(mime, bytes.length);
+      if (fileProblem) return refuse(fileProblem, fileProblem === 'file_big' ? 413 : 400);
+      if (!bucket()) return refuse('files_off', 503);
+    }
     // The school must be one this parent is linked to (the platform's own membership records), never just one the request names.
     const school = (await parentLinkedSchools(env.DB!, phone)).find((entry) => entry.id === body.schoolId);
     if (!school) return refuse('child');
@@ -154,13 +188,20 @@ export async function POST(request: Request) {
     if (madeToday >= ABSENCE_LIMITS.perParentPerDay) return refuse('limit', 429);
     if (await overlapping(school.id, child.id, from, to, '')) return refuse('overlap', 409);
     const id = crypto.randomUUID();
+    // The file goes to storage last, after every check, and is taken back out if the row cannot be written, so a refused request leaves nothing behind.
+    if (upload && bytes) {
+      storedKey = noticeFileKey(school.id, id, crypto.randomUUID());
+      await bucket()!.put(storedKey, bytes, {httpMetadata: {contentType: mime}});
+    }
     await env.DB!.prepare(
-      `INSERT INTO khotwa_absence_notices(id, school_id, student_id, student_name, grade, classroom, parent_phone, from_day, to_day, kind, note, status, created_at, updated_at)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-    ).bind(id, school.id, child.id, child.name, child.grade, child.classroom, phone, from, to, body.kind, note.text, stamp, stamp).run();
+      `INSERT INTO khotwa_absence_notices(id, school_id, student_id, student_name, grade, classroom, parent_phone, from_day, to_day, kind, note, file_key, file_name, file_mime, file_size, status, created_at, updated_at)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+    ).bind(id, school.id, child.id, child.name, child.grade, child.classroom, phone, from, to, body.kind, note.text, storedKey, upload ? evidenceFileName(upload.name) : '', upload ? mime : '', upload ? upload.size : 0, stamp, stamp).run();
+    storedKey = '';
     return json({ok: true, id});
   } catch (error) {
+    await dropFile(storedKey);
     console.error('khotwa_absence_notice_failed', error instanceof Error ? error.name : 'unknown');
-    return json({error: 'تعذر حفظ إبلاغ الغياب. حاول مرة أخرى.'}, 503);
+    return json({error: 'تعذر حفظ طلب العذر. حاول مرة أخرى.'}, 503);
   }
 }

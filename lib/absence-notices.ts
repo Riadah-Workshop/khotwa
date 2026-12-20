@@ -1,11 +1,12 @@
 // Absence notices ("إبلاغ غياب") from the Parent Portal: the rules, with no database. Imports only lib/plain-text.ts and lib/school-calendar.ts
 // (which have none of their own), so scripts can load this file on their own.
 //
-//   A parent tells the school that a child will be away from one school day to another (a day or a run of days, up to 30 school days ahead) and
-//   picks the reason: a hospital appointment, illness, travel, a family matter or anything else, with a note and an optional attachment.
-//   The notice can be moved to other days or cancelled until its first day; once it has started the parent can only end it (the days still to
-//   come are cancelled, the days already gone stay on record). Student Affairs sees the day's notices, the absence officer's class list starts
-//   with those children already absent, and nobody has to phone the family.
+//   A parent sends the school an absence excuse the way Madrasati takes it (docs/ABSENCE-NOTICES.md): she picks the child, the kind of absence, the first
+//   and last day, may attach one report (a PDF or a JPG of at most 2 MB) and may write the reason; saving puts it «under review». An absence that is already
+//   behind may be excused until the fifth school day after it; a future absence may be announced up to 30 school days ahead.
+//   The notice can be cancelled until its last day; once it has started the parent can only end it (the days still to come are cancelled, the days
+//   already gone stay on record). Student Affairs sees the day's notices, the absence officer's class list starts with those children already absent,
+//   and nobody has to phone the family.
 //
 // docs/ABSENCE-NOTICES.md describes the screens; drizzle/0049_absence_notices.sql the table.
 
@@ -19,34 +20,45 @@ export const isAbsenceKind = (value: unknown): value is AbsenceKind => typeof va
 
 export const KIND_LABELS: Record<AbsenceKind, {ar: string; en: string}> = {
   hospital: {ar: 'موعد في المستشفى أو العيادة', en: 'Hospital or clinic appointment'},
-  sick: {ar: 'مرض', en: 'Illness'},
+  sick: {ar: 'إجازة مرضية', en: 'Sick leave'},
   travel: {ar: 'سفر', en: 'Travel'},
   family: {ar: 'ظرف عائلي', en: 'Family matter'},
   other: {ar: 'سبب آخر', en: 'Another reason'},
 };
 
 export const ABSENCE_LIMITS = {
-  /** The longest note, in characters. A note is optional, except for «سبب آخر», which has to say what it is. */
-  note: {max: 500, otherMin: 3},
+  /** The longest reason, in characters. The reason is always optional (Madrasati: «سبب الغياب (اختياري)»). */
+  note: {max: 500},
   /** How far ahead a notice may reach, counted in school days (Friday, Saturday and holidays do not count). */
   schoolDaysAhead: 30,
+  /** How long after the day of an absence it may still be excused: until this many school days have passed since that day (Madrasati: 5). */
+  pastSchoolDays: 5,
   /** Notices one parent may make in a day, over all children and schools. */
   perParentPerDay: 20,
   /** Rows a list returns. */
   list: 200,
-  /** The largest attachment, in bytes (a PDF or a photo). */
-  fileBytes: 8 * 1024 * 1024,
+  /** The largest attachment, in bytes (Madrasati: one PDF or JPG file up to 2 MB). */
+  fileBytes: 2 * 1024 * 1024,
 } as const;
+
+/** The two kinds of file an attachment may be, read from the file's own first bytes by the route. */
+export const ABSENCE_FILE_TYPES = ['application/pdf', 'image/jpeg'] as const;
+
+/** What is wrong with a chosen attachment, or null: its size first (cheap), then its type. */
+export function noticeFileProblem(mime: string, size: number): 'no_file' | 'file_big' | 'file_type' | null {
+  if (!size) return 'no_file';
+  if (size > ABSENCE_LIMITS.fileBytes) return 'file_big';
+  return (ABSENCE_FILE_TYPES as readonly string[]).includes(mime) ? null : 'file_type';
+}
 
 export {NOTIFIED_NOTE} from './notified-note.ts';
 
 export const isAbsenceStatus = (value: unknown): value is 'active' | 'cancelled' => value === 'active' || value === 'cancelled';
 
-/** The note, cleaned (plain text, limited); «سبب آخر» has to say what the reason is. */
-export function absenceNote(kind: AbsenceKind, value: unknown): {ok: true; text: string} | {ok: false; problem: 'note' | 'note_needed'} {
+/** The reason, cleaned (plain text, limited). It is optional for every kind of absence. */
+export function absenceNote(value: unknown): {ok: true; text: string} | {ok: false; problem: 'note'} {
   const text = cleanPlainText(value, ABSENCE_LIMITS.note.max + 1);
   if (text.length > ABSENCE_LIMITS.note.max) return {ok: false, problem: 'note'};
-  if (kind === 'other' && text.length < ABSENCE_LIMITS.note.otherMin) return {ok: false, problem: 'note_needed'};
   return {ok: true, text};
 }
 
@@ -65,13 +77,30 @@ export function lastNoticeDay(today: string, holidays: readonly Holiday[] = []):
 }
 
 /**
- * The days of a notice: both ends real school days, the end not before the start, the start not before today, the end not past the 30th school
- * day. The days in between may include a weekend or a holiday (a Thursday to a Sunday is two days of school).
+ * The earliest day an absence can still be excused: an absence on day D may be sent until `pastSchoolDays` school days have passed since D (D itself
+ * does not count; today counts when it is a school day). From a Sunday the Sunday a week later is the last day; from a Thursday it is the Thursday
+ * after. Walked back from today, so a holiday in between does not shorten the time a parent has.
+ */
+export function earliestNoticeDay(today: string, holidays: readonly Holiday[] = []): string {
+  let earliest = today;
+  let after = 0;
+  let day = today;
+  for (let step = 0; step < 800 && after <= ABSENCE_LIMITS.pastSchoolDays; step++) {
+    if (isSchoolDay(day, holidays)) { earliest = day; after += 1; }
+    day = addDays(day, -1);
+  }
+  return earliest;
+}
+
+/**
+ * The days of a notice: both ends real school days, the end not before the start, the start not before the earliest day that can still be excused
+ * (five school days back from today), the end not past the 30th school day. The days in between may include a weekend or a holiday (a Thursday to
+ * a Sunday is two days of school).
  */
 export function noticeDaysProblem(from: unknown, to: unknown, today: string, holidays: readonly Holiday[] = []): 'format' | 'order' | 'past' | 'far' | 'school_day' | null {
   if (!isRealDay(from) || !isRealDay(to)) return 'format';
   if (to < from) return 'order';
-  if (from < today) return 'past';
+  if (from < earliestNoticeDay(today, holidays)) return 'past';
   if (to > lastNoticeDay(today, holidays)) return 'far';
   if (!isSchoolDay(from, holidays) || !isSchoolDay(to, holidays)) return 'school_day';
   return null;
@@ -107,21 +136,20 @@ export function noticeAbilities(row: NoticeDays, today: string): {change: boolea
 export const ABSENCE_PROBLEMS: Record<string, string> = {
   format: 'اختر تاريخًا صحيحًا',
   order: 'يجب ألا يكون يوم العودة قبل يوم البداية',
-  past: 'لا يمكن إبلاغ غياب لتاريخ مضى',
+  past: `يمكن تقديم عذر الغياب السابق خلال ${ABSENCE_LIMITS.pastSchoolDays} أيام دراسية من يوم الغياب فقط`,
   far: `يمكن الإبلاغ عن الغياب حتى ${ABSENCE_LIMITS.schoolDaysAhead} يوم دراسة من اليوم`,
   school_day: 'اختر أيام دراسة (من الأحد إلى الخميس، دون الإجازات الرسمية)',
   kind: 'اختر سبب الغياب',
   note: `الملاحظة أطول من ${ABSENCE_LIMITS.note.max} حرفًا`,
-  note_needed: 'اكتب السبب عند اختيار «سبب آخر»',
   child: 'اختر أحد أبنائك',
   overlap: 'لديك إبلاغ غياب قائم لهذا الابن في هذه الأيام. عدّل الإبلاغ الموجود أو ألغه',
   limit: 'تجاوزت الحد اليومي لإبلاغات الغياب. حاول غدًا أو تواصل مع المدرسة',
   not_found: 'الإبلاغ غير موجود',
   locked: 'بدأ يوم الغياب، فلا يمكن تعديل الإبلاغ. يمكنك إنهاؤه فقط',
   finished: 'انتهت أيام هذا الإبلاغ',
-  no_file: 'اختر ملف PDF أو صورة لا تتجاوز 8 ميجابايت',
-  file_type: 'الملفات المدعومة PDF وPNG وJPEG وWebP فقط',
-  file_big: 'الحد الأقصى للمرفق 8 ميجابايت',
+  no_file: 'اختر ملف PDF أو JPG لا يتجاوز 2 ميجابايت',
+  file_type: 'المرفق يجب أن يكون ملف PDF أو JPG واحدًا',
+  file_big: 'الحد الأقصى للمرفق 2 ميجابايت',
   file_exists: 'يوجد مرفق محفوظ. احذفه أولًا ثم أرفق الجديد',
   files_off: 'تعذر حفظ المرفق الآن. حاول لاحقًا',
 };
@@ -132,13 +160,28 @@ export type NoticeRow = {
   status: string; seen_at: string; seen_by_name: string; created_at: string; updated_at: string; cancelled_at: string;
 };
 
+/** Where a request stands for the parent: «under review» from the moment she saves it until Student Affairs has read it. */
+export const reviewState = (row: {status: string; seen_at: string}): 'under_review' | 'reviewed' | 'cancelled' => (row.status === 'cancelled' ? 'cancelled' : row.seen_at ? 'reviewed' : 'under_review');
+
+/** The Hijri (Umm al-Qura) date of a day as «1448/07/06», the way Madrasati shows dates. Empty if the runtime has no such calendar. */
+export function hijriDay(day: string): string {
+  if (!isRealDay(day)) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC'}).formatToParts(new Date(`${day}T12:00:00Z`));
+    const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
+    return part('year') && part('month') && part('day') ? `${part('year')}/${part('month')}/${part('day')}` : '';
+  } catch {
+    return '';
+  }
+}
+
 /** What the parent is shown of a notice (never the storage key). `can` says what the buttons may do today. */
 export function parentNoticeView(row: NoticeRow & {school_name?: string}, today: string) {
   return {
     id: row.id, schoolId: row.school_id, schoolName: row.school_name ?? '', studentId: row.student_id, studentName: row.student_name,
     grade: row.grade, classroom: row.classroom, from: row.from_day, to: row.to_day, kind: row.kind, note: row.note,
     file: row.file_key ? {name: row.file_name, mime: row.file_mime, size: row.file_size} : null,
-    status: row.status, seen: Boolean(row.seen_at), createdAt: row.created_at, updatedAt: row.updated_at, can: noticeAbilities(row, today),
+    status: row.status, review: reviewState(row), seen: Boolean(row.seen_at), createdAt: row.created_at, updatedAt: row.updated_at, can: noticeAbilities(row, today),
   };
 }
 /** What Student Affairs is shown: the family's phone is not part of it (the student's own record has it). */

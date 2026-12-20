@@ -1,7 +1,7 @@
 // The attachment of an absence notice (a medical report, a ticket), the parent's side (lib/absence-notices.ts, docs/ABSENCE-NOTICES.md).
 //
 //   GET   ?id=<notice>[&view=1]   the parent's own attachment (a photo may be shown inline with view=1)
-//   POST  multipart: id, file     attach a PDF or a photo (PNG, JPEG, WebP) of at most 8 MB; a second file replaces the first
+//   POST  multipart: id, file     attach one PDF or JPG of at most 2 MB (the request form sends its file with the request itself); a second file replaces the first
 //
 // The type is read from the file's own first bytes (lib/evidence-files.ts), never from the name or the type the browser says. The file is stored
 // in R2 under a key nobody can guess and is served back only to the parent who owns the notice and to the school's own staff (/api/absence-notices).
@@ -9,7 +9,7 @@ import {env} from 'cloudflare:workers';
 import {getKhotwaAccess} from '../../../../chatgpt-auth';
 import {originRefusal} from '../../../../../lib/request-origin';
 import {evidenceFileName, evidenceMime} from '../../../../../lib/evidence-files';
-import {ABSENCE_LIMITS, ABSENCE_PROBLEMS, noticeAbilities, noticeFileKey} from '../../../../../lib/absence-notices';
+import {ABSENCE_LIMITS, ABSENCE_PROBLEMS, noticeAbilities, noticeFileKey, noticeFileProblem} from '../../../../../lib/absence-notices';
 import type {NoticeRow} from '../../../../../lib/absence-notices';
 import {saudiNow} from '../../../../../lib/school-calendar';
 import {privateFileResponse} from '../../../../../lib/private-file';
@@ -58,7 +58,8 @@ export async function POST(request: Request) {
     if (!noticeAbilities(row, saudiNow(new Date()).day).attach) return refuse('finished', 409);
     const bytes = new Uint8Array(await file.arrayBuffer());
     const mime = evidenceMime(bytes);
-    if (!mime) return refuse('file_type');
+    const problem = noticeFileProblem(mime, bytes.length);
+    if (problem) return refuse(problem, problem === 'file_big' ? 413 : 400);
     key = noticeFileKey(row.school_id, row.id, crypto.randomUUID());
     await bucket.put(key, bytes, {httpMetadata: {contentType: mime}});
     // The row changes only if it still has the attachment it had a moment ago (two uploads at once cannot both win).

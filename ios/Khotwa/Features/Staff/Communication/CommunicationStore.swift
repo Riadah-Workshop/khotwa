@@ -11,6 +11,8 @@ final class CommunicationStore: RemoteStore {
     /// The numbers on the menu.
     @Published private(set) var waitingComplaints = 0
     @Published private(set) var unseenNotices = 0
+    /// How many of `unseenNotices` are excuses for days already gone.
+    @Published private(set) var unseenPastNotices = 0
     @Published private(set) var unseenNotes = 0
     var waiting: Int { waitingComplaints + unseenNotices + unseenNotes }
 
@@ -36,8 +38,16 @@ final class CommunicationStore: RemoteStore {
     /// Only the numbers, quietly: a failure leaves the old numbers and shows nothing.
     func refreshCounts() async {
         if let value = try? await api.get(StaffComplaintCount.self, "/api/complaints", query: countQuery()) { waitingComplaints = value.waiting }
-        if let value = try? await api.get(StaffNoticeCount.self, "/api/absence-notices", query: countQuery()) { unseenNotices = value.unseen }
+        await refreshNoticeCounts()
         if let value = try? await api.get(StaffNoteCount.self, "/api/child-info", query: countQuery()) { unseenNotes = value.unseen }
+    }
+
+    /// The absence notices' numbers: `unseenNotices` is today's unread notices and the unread excuses for days gone together, `unseenPastNotices` the latter.
+    func refreshNoticeCounts() async {
+        if let value = try? await api.get(StaffNoticeCount.self, "/api/absence-notices", query: countQuery()) {
+            unseenNotices = value.unseen
+            unseenPastNotices = value.past ?? 0
+        }
     }
 
     // MARK: Complaints
@@ -128,7 +138,7 @@ final class CommunicationStore: RemoteStore {
     // MARK: Absence notices
 
     func selectNoticeMode(_ mode: String) async {
-        guard mode == "today" || mode == "upcoming", mode != noticeMode else { return }
+        guard mode == "today" || mode == "past" || mode == "upcoming", mode != noticeMode else { return }
         noticeMode = mode
         notices = nil
         await loadNotices()
@@ -139,11 +149,12 @@ final class CommunicationStore: RemoteStore {
         loadError = nil
         let wanted = noticeMode
         defer { loading = false }
-        let query = wanted == "upcoming" ? [URLQueryItem(name: "scope", value: "upcoming")] : []
+        let query = wanted == "today" ? [] : [URLQueryItem(name: "scope", value: wanted)]
         let found = await run { try await api.get(StaffNoticeList.self, "/api/absence-notices", query: query) }
         guard let value = found, wanted == noticeMode else { return }
         notices = value
-        if wanted == "today" { unseenNotices = value.counts.unseen }
+        // The numbers on the chips and the menu come from the count route, so they agree whichever list is open.
+        await refreshNoticeCounts()
     }
 
     /// «قرأتها»: the notices are marked read (one that is already read keeps its first reader).
