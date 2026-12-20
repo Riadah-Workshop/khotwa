@@ -52,7 +52,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: "تستخدم خطوة الكاميرا لمسح بطاقة الطالب وباركود المنتج في المقصف. Khotwa uses the camera to scan the student's card and product barcodes at the cafeteria."
+        NSCameraUsageDescription: "تستخدم خطوة الكاميرا لمسح باركود بطاقة الطالب لتسجيل حضوره في شؤون الطلاب، ولمسح بطاقة الطالب وباركود المنتجات في المقصف. لا تُلتقط صور ولا تُحفظ. Khotwa uses the camera to scan the barcode on a student's card to record attendance in Student Affairs, and to scan the student's card and product barcodes at the cafeteria. No pictures are taken or saved."
         NSFaceIDUsageDescription: "تستخدم خطوة بصمة الوجه لفتح حسابك المحفوظ بسرعة وأمان. Khotwa uses Face ID to open your saved account quickly and safely."
         KhotwaHost: $(KHOTWA_HOST)
   KhotwaTests:
