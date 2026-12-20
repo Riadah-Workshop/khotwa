@@ -1,0 +1,56 @@
+name: Uptime check
+
+# Asks the live site every 15 minutes whether it is up and its database answers, and fails the run when it is not, so GitHub e-mails the
+# owner. OFF until the repository variable KHOTWA_HEALTH_URL is set (for example https://khotwa-ksa.com/readyz); without it the job is
+# skipped and nothing is called. What it checks, how to set it up and who gets the e-mail: docs/MONITORING.md.
+#
+#   Repository variable:  KHOTWA_HEALTH_URL (the site's /readyz address, https://...)
+#
+# /readyz is answered by the Worker itself before the sign-in gateway (build/sites-worker.ts): HTTP 200 with
+# {"service":"khotwa","status":"ready"} only when the database answers; 503 with "not-ready" otherwise. It reads no rows and holds nothing private.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+# This workflow only calls the site's public health address. It does not read, write or build the repository.
+permissions: {}
+
+# A slow check is replaced by the next one rather than piling up.
+concurrency:
+  group: uptime-check
+  cancel-in-progress: true
+
+jobs:
+  readyz:
+    name: Site answers /readyz
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'Riadah-Workshop/khotwa' && vars.KHOTWA_HEALTH_URL != ''
+    steps:
+      - name: Check the site
+        env:
+          HEALTH_URL: ${{ vars.KHOTWA_HEALTH_URL }}
+        run: |
+          set -uo pipefail
+          case "$HEALTH_URL" in
+            https://*|http://*) ;;
+            *) echo "::error::The variable KHOTWA_HEALTH_URL must be an address that starts with https://"; exit 1 ;;
+          esac
+          # Three tries, 20 seconds apart, so one dropped packet does not wake anybody up.
+          last="no answer"
+          for try in 1 2 3; do
+            body="$(curl --silent --show-error --max-time 15 --write-out '\n%{http_code}' "$HEALTH_URL" 2>&1)"
+            code="${body##*$'\n'}"
+            text="${body%$'\n'*}"
+            if [ "$code" = "200" ] && printf '%s' "$text" | grep -q '"service":"khotwa"' && printf '%s' "$text" | grep -q '"status":"ready"'; then
+              echo "Khotwa is up and its database answers (try $try)."
+              exit 0
+            fi
+            last="HTTP $code: $(printf '%s' "$text" | head -c 200)"
+            echo "Try $try: $last"
+            if [ "$try" -lt 3 ]; then sleep "${RETRY_SECONDS:-20}"; fi
+          done
+          echo "::error::Khotwa is down or not ready after 3 tries ($last)"
+          echo "Khotwa did not answer /readyz as ready after 3 tries. Last answer: $last" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          exit 1
