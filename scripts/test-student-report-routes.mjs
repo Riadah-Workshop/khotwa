@@ -95,11 +95,20 @@ try {
   });
 
   await check('a parent\'s copy has no free text, and the database was not asked for it', async () => {
+    // The routes read the binding from `env` each time they run, so a stand-in that notes every statement and passes it on sees what the route asks for.
     const sql = [];
-    const real = DB.prepare.bind(DB);
-    DB.prepare = (text) => { sql.push(text); return real(text); };
+    const {env} = harness;
+    const real = env.DB;
+    env.DB = new Proxy(real, {
+      get(target, name) {
+        if (name === 'prepare') return (text) => { sql.push(text); return target.prepare(text); };
+        const value = target[name];
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
     let answer;
-    try { answer = await parentReport('a', mine); } finally { DB.prepare = real; }
+    try { answer = await parentReport('a', mine); } finally { env.DB = real; }
+    assert.ok(sql.length > 3, 'the statements of the route were seen');
     assert.equal(answer.status, 200);
     assert.equal(/SECRET/.test(answer.text), false, 'no staff text in the answer');
     const cases = sql.find((text) => /FROM tenant_\w+_cases/.test(text));
