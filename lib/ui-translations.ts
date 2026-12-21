@@ -8,6 +8,9 @@ export const UI_EN:Record<string,string>={
 "يحتاج مراجعة اكتمال الحصر":"Attendance completeness needs review",
 
 "طباعة التقرير الشامل":"Print full report",
+"تقرير الطالب":"Student report",
+"تقارير الفصل":"Class reports",
+"اختر الصف والفصل أولًا":"Choose the grade and class first",
 "التقرير الشامل للطالب":"Comprehensive student report",
 "كامل السجل حتى تاريخ الطباعة":"All records up to the print date",
 "أيام الحضور المتأخر":"Late attendance days",

@@ -1,11 +1,11 @@
 import SwiftUI
 
 enum FollowSection: Hashable {
-    case attendance, cases, leave, absence, activities, family, complaints
+    case attendance, cases, leave, absence, activities, family, complaints, report
 }
 
 /// «المتابعة»: for the chosen child, the attendance calendar, the school's cases, the leave requests, absence notices, trips and activities to
-/// approve, emergency contacts and notes, and complaints.
+/// approve, emergency contacts and notes, complaints, and the student report (Madrasati's layout: docs/STUDENT-REPORT.md).
 struct FollowScreen: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
@@ -37,6 +37,7 @@ struct FollowScreen: View {
                         case .activities: ActivitiesSection(store: family, child: child)
                         case .family: FamilyInfoSection(store: family, child: child)
                         case .complaints: ComplaintsSection(store: family, child: child)
+                        case .report: ChildReportSection(child: child)
                         }
                     }
                 }
@@ -67,6 +68,7 @@ struct FollowScreen: View {
             ChipItem(id: .activities, label: lang.t("الأنشطة", "Activities"), badge: family.waitingActivities),
             ChipItem(id: .family, label: lang.t("الطوارئ والملاحظات", "Emergency & notes")),
             ChipItem(id: .complaints, label: lang.t("الشكاوى", "Complaints"), badge: family.unreadComplaints),
+            ChipItem(id: .report, label: lang.t("تقرير الطالب", "Student report")),
         ]
     }
 

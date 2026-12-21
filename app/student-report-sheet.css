@@ -1,0 +1,88 @@
+/* The student report (app/student-report-sheet.tsx): cards on the screen, an A4 sheet on paper. Colours are the pairs of the design kit
+   (ink on a soft background, 4.5:1 or better); a ring or a chip always carries its number or its words, never colour alone. */
+.srs{--srs-green-bg:#e5f4ec;--srs-green-ink:#0c5a43;--srs-green-solid:#13775a;--srs-red-bg:#fde8e8;--srs-red-ink:#9b1c1c;--srs-red-solid:#c53030;
+ --srs-amber-bg:#fdf0d8;--srs-amber-ink:#7a4800;--srs-amber-solid:#a95a05;--srs-blue-bg:#e5eefb;--srs-blue-ink:#1c4a8c;--srs-blue-solid:#2563a8;
+ --srs-slate-bg:#edf0f3;--srs-slate-ink:#394655;--srs-slate-solid:#475569;--srs-line:#cddbd5;--srs-text:#17332b;--srs-muted:#4f6159;
+ display:grid;gap:14px;color:var(--srs-text);background:#fff;border:1px solid var(--srs-line);border-radius:16px;padding:clamp(12px,2.4vw,22px);font-size:14px;line-height:1.55}
+.srs *{box-sizing:border-box}
+.srs [data-tone=good]{--t-bg:var(--srs-green-bg);--t-ink:var(--srs-green-ink);--t-solid:var(--srs-green-solid)}
+.srs [data-tone=bad]{--t-bg:var(--srs-red-bg);--t-ink:var(--srs-red-ink);--t-solid:var(--srs-red-solid)}
+.srs [data-tone=warn]{--t-bg:var(--srs-amber-bg);--t-ink:var(--srs-amber-ink);--t-solid:var(--srs-amber-solid)}
+.srs [data-tone=blue]{--t-bg:var(--srs-blue-bg);--t-ink:var(--srs-blue-ink);--t-solid:var(--srs-blue-solid)}
+.srs [data-tone=info]{--t-bg:var(--srs-slate-bg);--t-ink:var(--srs-slate-ink);--t-solid:var(--srs-slate-solid)}
+.srs-head{text-align:center;display:grid;gap:2px}
+.srs-head h2{margin:0;font-size:clamp(20px,3vw,26px)}
+.srs-head p{margin:0;color:var(--srs-muted);font-weight:600}
+.srs-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.srs-info>div{display:grid;gap:2px;padding:10px 12px;border:1px solid var(--srs-line);border-radius:12px;background:#f7faf8;text-align:center}
+.srs-info span{font-size:12px;color:var(--srs-muted)}
+.srs-info b{font-size:14px}
+.srs-info small{font-size:11.5px;color:var(--srs-muted)}
+.srs-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.srs-box{display:grid;align-content:start;gap:10px;padding:12px;border:1px solid var(--srs-line);border-radius:14px}
+.srs-title{margin:0;text-align:center;font-size:15px;color:var(--srs-green-ink)}
+.srs-sub{margin:-4px 0 0;text-align:center;color:var(--srs-muted);font-weight:600}
+.srs-stats{display:grid;gap:8px;margin:0}
+.srs-stats>div{display:grid;grid-template-columns:1fr minmax(64px,.5fr);gap:8px;align-items:stretch}
+.srs-stats dt{padding:7px 10px;border-radius:10px;background:var(--t-bg);color:var(--t-ink);font-weight:700;text-align:center}
+.srs-stats dd{margin:0;padding:7px 10px;border:1px solid var(--srs-line);border-radius:10px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.srs-banner{margin:0;padding:10px 12px;border-radius:10px;background:var(--t-solid);color:#fff;font-weight:800;text-align:center}
+.srs-reasons{margin:0;padding-inline-start:20px;display:grid;gap:3px;color:var(--srs-text)}
+.srs-table{width:100%;border-collapse:collapse;font-size:13px}
+.srs-table th,.srs-table td{border:1px solid var(--srs-line);padding:7px 9px;vertical-align:top;text-align:start}
+.srs-table thead th{background:var(--srs-green-solid);color:#fff;text-align:center}
+.srs-table small{display:block;color:var(--srs-muted);font-size:11.5px}
+.srs-indicators th[scope=row]{background:var(--t-bg);color:var(--t-ink);width:46%}
+.srs-indicators td{text-align:center;font-weight:700}
+.srs-charts{justify-items:center}
+.srs-rings{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(14px,5vw,56px)}
+.srs-ring{margin:0;display:grid;justify-items:center;gap:4px;font-weight:700;color:var(--t-ink)}
+.srs-ring svg{width:112px;height:112px}
+.srs-ring-track{fill:none;stroke:#e3e9e6;stroke-width:10}
+.srs-ring-value{fill:none;stroke:var(--t-solid);stroke-width:10;stroke-linecap:round}
+.srs-ring-text{font-size:17px;font-weight:800;fill:var(--t-ink);font-variant-numeric:tabular-nums}
+.srs-fine{margin:0;color:var(--srs-muted);font-size:12px;text-align:center}
+.srs-compare{margin:0;padding:8px 12px;border-radius:10px;background:var(--srs-slate-bg);color:var(--srs-slate-ink);font-weight:600;text-align:center}
+.srs-block{display:grid;gap:8px}
+.srs-bar{margin:0 auto;padding:6px 22px;border-radius:10px;background:var(--srs-green-solid);color:#fff;font-size:14.5px;text-align:center}
+.srs-wrap{overflow-x:auto}
+.srs-record{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--t-bg);color:var(--t-ink);font-weight:800}
+.srs-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.srs-chip{padding:2px 9px;border-radius:8px;background:var(--t-bg);color:var(--t-ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--t-solid)}
+.srs-empty{margin:0;padding:12px;text-align:center;color:var(--srs-muted);border:1px dashed var(--srs-line);border-radius:12px}
+.srs-sign{display:flex;justify-content:space-around;gap:20px;flex-wrap:wrap;padding-top:14px;margin-top:6px;border-top:1px solid var(--srs-line)}
+.srs-sign div{display:grid;gap:6px;text-align:center;min-width:180px}
+.srs-sign span{min-height:1.5em}
+
+/* The controls above the report: the period and the print button. */
+.srs-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.srs-controls label{display:grid;gap:3px;font-size:12.5px;font-weight:700;color:var(--srs-muted,#4f6159)}
+.srs-controls select,.srs-controls input{min-height:38px;padding:6px 10px;border:1px solid #cddbd5;border-radius:10px;background:#fff;font:inherit;color:#17332b}
+.srs-controls button{min-height:38px}
+.srs-step{display:flex;gap:6px;align-items:center}
+.srs-note{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#e5eefb;color:#1c4a8c;font-size:13px}
+
+/* The staff dialog: a full-screen layer over the page, and the print copy a parent gets beside her screen. */
+.srs-dialog{position:fixed;inset:0;z-index:10000;overflow:auto;background:#e9eef0;padding:16px;color:#17332b}
+.srs-dialog-inner{max-width:900px;margin:0 auto;display:grid;gap:14px}
+.srs-dialog-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between}
+.srs-stack{display:grid;gap:16px}
+.srs-print-copy{display:none}
+
+@media print{
+ @page{size:A4;margin:10mm}
+ body.srs-print-mode>*:not(.srs-dialog):not(.srs-print-copy){display:none!important}
+ body.srs-print-mode{overflow:visible!important;background:#fff!important}
+ body.srs-print-mode .srs-dialog{position:static!important;inset:auto;overflow:visible;padding:0;background:#fff}
+ body.srs-print-mode .srs-dialog-inner{max-width:none}
+ body.srs-print-mode .srs-print-copy{display:block}
+ body.srs-print-mode .srs-no-print,body.srs-print-mode .srs-controls,body.srs-print-mode .srs-dialog-bar{display:none!important}
+ body.srs-print-mode .srs{border:0;border-radius:0;padding:0;font-size:10.5pt;gap:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body.srs-print-mode .srs-stack{display:block}
+ body.srs-print-mode .srs-stack>.srs{break-after:page}
+ body.srs-print-mode .srs-stack>.srs:last-child{break-after:auto}
+ body.srs-print-mode .srs-table{font-size:9.5pt}
+ body.srs-print-mode .srs-table tr,body.srs-print-mode .srs-box,body.srs-print-mode .srs-info,body.srs-print-mode .srs-sign,body.srs-print-mode .srs-rings{break-inside:avoid}
+ body.srs-print-mode .srs-bar,body.srs-print-mode .srs-title{break-after:avoid}
+ body.srs-print-mode .srs-wrap{overflow:visible}
+}

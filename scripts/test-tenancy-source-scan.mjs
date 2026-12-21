@@ -27,6 +27,7 @@ const RUN_WITH_SCHOOL = {
   'build/sites-worker.ts': 'sets the school from the signed session decided by the gateway',
   'app/api/parent/status/route.ts': "loops over the schools the parent is linked to, read from the platform's own membership records",
   'app/api/parent/leave/route.ts': "checks, in the school the parent is linked to (read from the platform's own membership records, never taken from the request), that the child is the parent's own",
+  'app/api/parent/report/route.ts': "reads the report of one child in the school the parent is linked to (read from the platform's own membership records, never taken from the request: the school id in the query must match one of those links, and the child must be on the parent's own grant and carry her number); the parent's copy never selects staff free text",
   'lib/parent-child.ts': "checks, in the school the caller has already shown the parent is linked to (the platform's own membership records, never the request), that the child is the parent's own; shared by the parent routes",
 };
 // Code that builds a table name for an explicit school id (bypasses the request's school).
@@ -47,6 +48,7 @@ const SCHOOL_ID_FROM_REQUEST = {
   'app/api/admin/records/route.ts': 'main_admin only',
   'app/api/admin/students/route.ts': 'main_admin only',
   'app/api/admin/restore/route.ts': 'main_admin only',
+  'app/api/parent/report/route.ts': "a parent only: the ?schoolId= must be one of the schools the platform's own membership records link to her phone (parentLinkedSchools), and the child must be on her own grant there; a school she is not linked to answers 404 as if it did not exist",
   'app/api/inbox/route.ts': "main_admin only, in one place: the ?schools= list of the audience preview names the schools an ANNOUNCEMENT is aimed at; it never chooses the school a request runs in (that stays the session's), and the route refuses it for every other role",
 };
 // ---------------------------------------------------------------------------------------------------
