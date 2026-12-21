@@ -12,6 +12,8 @@ import {join} from 'node:path';
 import {assertions} from './support/checks.mjs';
 import {channelOf} from '../lib/login-stamps.ts';
 import {LEAVE_PROBLEMS} from '../lib/leave-requests.ts';
+import {CASE, buildStudentReport} from '../lib/student-report-card.ts';
+import {CARD_KINDS} from '../lib/student-report-query.ts';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const walk = (dir) => readdirSync(new URL('../' + dir, import.meta.url)).flatMap((name) => {
@@ -228,8 +230,26 @@ const serverFor = {
   StaffEvidence: ['lib/school-work.ts'],
   StaffWorkData: ['lib/school-work.ts'],
   WorkSaved: ['lib/school-work.ts'],
+  StudentReportDay: ['lib/student-report-card.ts'],
+  StudentReportStudent: ['lib/student-report-card.ts'],
+  StudentReportPeriodInfo: ['lib/student-report-card.ts'],
+  StudentReportIssued: ['lib/student-report-card.ts'],
+  StudentReportStats: ['lib/student-report-card.ts'],
+  StudentReportSummary: ['lib/student-report-card.ts'],
+  StudentReportFrequent: ['lib/student-report-card.ts'],
+  StudentReportIndicators: ['lib/student-report-card.ts'],
+  StudentReportLogRow: ['lib/student-report-card.ts'],
+  StudentReportNote: ['lib/student-report-card.ts'],
+  StudentReportGroup: ['lib/student-report-card.ts'],
+  StudentReportDetail: ['lib/student-report-card.ts'],
+  StudentReportAttendance: ['lib/student-report-card.ts'],
+  StudentReportPrevious: ['lib/student-report-card.ts'],
+  StudentReportSignatures: ['lib/student-report-card.ts'],
+  StudentReportCard: ['lib/student-report-card.ts'],
+  StudentReportAnswer: ['app/api/parent/report/route.ts'],
+  StudentReportCards: ['app/api/student-report/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift') + '\n' + read('ios/Khotwa/Core/FamilyModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift') + '\n' + read('ios/Khotwa/Core/FamilyModels.swift') + '\n' + read('ios/Khotwa/Core/StudentReportModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -1366,6 +1386,96 @@ else {
   ok(!/closedNotice|opensDay|why ==/.test(form + web), 'there is no send window: the forms are never closed');
   ok(/leaveMomentPast\(/.test(web) && /leaveTimeProblem\(/.test(web) && /answer\.schools\?\.\[child\.schoolId\]/.test(web) && /type="time"/.test(web), 'the web form checks the same rules and has a time field');
   ok(read('ios/Khotwa/Core/SchoolCalendar.swift').includes('weekday == 6 || weekday == 7') && read('ios/Khotwa/Core/SchoolCalendar.swift').includes('at >= from && at < to'), 'the app knows Friday and Saturday and the hours');
+}
+
+// ---- The student report on the phone (docs/STUDENT-REPORT.md): the same card the website prints, drawn from what the routes send ----
+{
+  const modelsSource = read('ios/Khotwa/Core/StudentReportModels.swift');
+  const store = read('ios/Khotwa/Features/StudentReport/StudentReportStore.swift');
+  const views = read('ios/Khotwa/Features/StudentReport/StudentReportView.swift');
+  const screens = read('ios/Khotwa/Features/StudentReport/StudentReportScreen.swift');
+  const pdf = read('ios/Khotwa/Features/StudentReport/StudentReportPDF.swift');
+  const parentRoute = read('app/api/parent/report/route.ts');
+  const staffRoute = read('app/api/student-report/route.ts');
+  const queryLib = read('lib/student-report-query.ts');
+  const sheet = read('app/student-report-sheet.tsx');
+  const stepLib = read('app/student-report-period.ts');
+
+  // A card with every optional part filled (invented rows): each Swift struct must name exactly the fields the server sends, no more, no fewer.
+  const at = (day, time = '07:15') => new Date(`${day}T${time}:00+03:00`).toISOString();
+  const kase = (id, type, day, extra = {}, details = 'نص') => ({id, type, occurredAt: at(day), details, action: 'إجراء', extra: JSON.stringify(extra)});
+  const card = buildStudentReport({
+    audience: 'staff', school: 'مدرسة تجريبية', student: {name: 'طالب تجريبي', grade: 'الرابع', classroom: '1'},
+    period: {kind: 'month', from: '2026-12-01', to: '2026-12-20', label: {ar: 'ديسمبر 2026', en: 'December 2026'}},
+    previous: {from: '2026-11-01', to: '2026-11-30', label: {ar: 'نوفمبر 2026', en: 'November 2026'}}, now: new Date('2026-12-20T06:07:00Z'),
+    attendance: [
+      {date: '2026-12-01', status: 'present'}, {date: '2026-12-02', status: 'late'}, {date: '2026-12-03', status: 'absent'}, {date: '2026-12-06', status: 'absent'}, {date: '2026-11-02', status: 'present'},
+    ],
+    cases: [
+      kase('a', CASE.positive, '2026-12-02'), kase('b', CASE.violation, '2026-12-03', {violation: 'مشاجرة أو اعتداء على زميل'}), kase('c', CASE.morning, '2026-12-04', {reason: 'ازدحام الطريق'}),
+      kase('d', CASE.leave, '2026-12-05', {reason: 'موعد'}), kase('e', CASE.note, '2026-12-07'), kase('f', CASE.positive, '2026-11-03'),
+    ],
+    notices: [{from_day: '2026-12-06', to_day: '2026-12-06', kind: 'sick', status: 'active'}],
+    signatures: {deputy: 'وكيل', principal: 'مدير'},
+  });
+  const parts = {
+    StudentReportCard: card, StudentReportStudent: card.student, StudentReportPeriodInfo: card.period, StudentReportIssued: card.issued, StudentReportStats: card.stats,
+    StudentReportSummary: card.summary, StudentReportIndicators: card.indicators, StudentReportFrequent: card.indicators.mostFrequent, StudentReportDay: card.indicators.lastRecord,
+    StudentReportLogRow: card.log[0], StudentReportNote: card.notes[0], StudentReportGroup: card.attendance.groups[0], StudentReportDetail: card.attendance.detail[0],
+    StudentReportAttendance: card.attendance, StudentReportPrevious: card.previous, StudentReportSignatures: card.signatures,
+  };
+  const fieldsOf = (name) => {
+    const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(modelsSource)?.[1] ?? '';
+    return [...body.matchAll(/^\s{4}let ([a-zA-Z]+):/gm)].map((match) => match[1]).sort();
+  };
+  for (const [name, json] of Object.entries(parts)) {
+    ok(json && typeof json === 'object', name + ': the sample card has this part');
+    same(fieldsOf(name), Object.keys(json).sort(), name + ' names the fields the server sends, no more and no fewer');
+  }
+  ok(card.previous && card.indicators.mostFrequent && card.indicators.lastRecord && card.notes.length && card.attendance.detail.length && card.attendance.groups.length, 'the sample covers every optional part');
+  same(card.version, 1, 'the card is version 1: a newer card would need the app to be looked at');
+  ok(/let version: Int/.test(modelsSource), 'the app reads the version');
+  for (const optional of ['positivePct', 'negativePct', 'attendancePct', 'lastRecord', 'mostFrequent']) ok(new RegExp('let ' + optional + ': [A-Za-z]+\\?').test(modelsSource), optional + ' may be null on the card');
+  ok(/let previous: StudentReportPrevious\?/.test(modelsSource) && /let text: ReportText\?/.test(modelsSource) && /let note: ReportText\?/.test(modelsSource), 'a missing previous period, note or text is allowed');
+
+  // The words of the card the app maps: levels, statuses, tones.
+  // The levels and statuses the card can carry are the ones the library declares, and each has its look on the phone.
+  const lib = read('lib/student-report-card.ts');
+  for (const level of ['none', 'excellent', 'good', 'watch', 'support']) {
+    ok(lib.includes("'" + level + "'"), 'the library has the level ' + level);
+    if (level !== 'none') ok(modelsSource.includes('case "' + level + '"'), 'the app shows the level ' + level);
+  }
+  for (const status of ['present', 'late', 'absent', 'excused', 'leave']) {
+    ok(lib.includes("'" + status + "'"), 'the library has the status ' + status);
+    ok(modelsSource.includes('"' + status + '"'), 'the app words the status ' + status);
+  }
+  for (const arabic of ['حاضر', 'متأخر', 'غائب', 'غائب بعذر مقدّم', 'مستأذن']) ok(modelsSource.includes(arabic) && sheet.includes(arabic), 'the app and the website say «' + arabic + '» the same way');
+  ok(/\?\? \.info/.test(modelsSource), 'a tone the app does not know is shown as information, not as a failure');
+  for (const tone of ['good', 'bad', 'warn', 'info']) ok(new RegExp('case ' + tone + '\\b|case .*\\b' + tone + '\\b').test(modelsSource), 'the app has the tone ' + tone);
+  for (const phrase of ['لا تُعرض هنا التفاصيل التي يكتبها الموظفون بأيديهم؛ للاستفسار تواصل مع وكيل شؤون الطلاب.', 'نسبتا السلوك الإيجابي والمخالفات من سجلات السلوك فقط؛ والحضور من الأيام المسجلة.']) {
+    ok(sheet.includes(phrase) && views.includes(phrase) && pdf.includes(phrase), 'the notice «' + phrase.slice(0, 20) + '…» is the same on the website, the screen and the PDF');
+  }
+  ok(/if card\.isParentCopy/.test(views) && /if card\.isParentCopy/.test(pdf), 'a parent\'s copy carries the notice that staff\'s own words are not shown');
+
+  // What the app asks for is what the routes read.
+  for (const kind of CARD_KINDS) ok(new RegExp('case [a-z, ]*\\b' + kind + '\\b').test(read('ios/Khotwa/Features/Staff/Reports/ReportLogic.swift') + read('ios/Khotwa/Core/Models.swift')) && store.includes('.' + kind), 'the app asks for the period kind ' + kind);
+  for (const name of ['kind', 'term', 'offset', 'from', 'to']) ok(store.includes('name: "' + name + '"') && queryLib.includes("params.get('" + name + "')"), 'the period word «' + name + '» is the one the route reads');
+  for (const name of ['schoolId', 'studentId']) ok(store.includes('name: "' + name + '"') && parentRoute.includes("searchParams.get('" + name + "')"), 'the parent asks with «' + name + '»');
+  for (const name of ['studentId', 'grade', 'classroom']) ok(store.includes('name: "' + name + '"') && staffRoute.includes("searchParams.get('" + name + "')"), 'the Agent asks with «' + name + '»');
+  ok(store.includes('"/api/parent/report"') && store.includes('"/api/student-report"'), 'the app calls the two report routes');
+  ok(/role !== 'parent'/.test(parentRoute) && /role === 'deputy'/.test(staffRoute) && /role === 'main_admin'/.test(staffRoute), 'the parent route is for parents and the school route for the Agent and the administrator');
+  ok(/monthsBack = 24/.test(store) && /weeksBack = 104/.test(store) && /-24/.test(stepLib) && /-104/.test(stepLib), 'the arrows go back as far as the website\'s');
+  ok(/classStudents: 80/.test(queryLib) && /at most 80 students/.test(screens), 'a class print is for at most 80 students on both');
+
+  // Where the report is on the phone.
+  const follow = read('ios/Khotwa/Features/Parent/FollowScreen.swift');
+  ok(/case attendance, cases, leave, absence, activities, family, complaints, report/.test(follow) && /case \.report: ChildReportSection\(child: child\)/.test(follow) && /id: \.report/.test(follow), 'the parent has «تقرير الطالب» among the follow-up sections');
+  const home = read('ios/Khotwa/Features/Staff/StaffHome.swift');
+  ok(/StaffStudentReportScreen\(studentID: studentID/.test(home) && /StaffClassReportScreen\(grade: student\.grade/.test(home), 'the Agent opens a student\'s report and his class\'s reports from the student\'s page');
+  ok(/!archived/.test(home.slice(home.indexOf('StaffClassReportScreen') - 200, home.indexOf('StaffClassReportScreen'))), 'a class print is offered only from an active student (the route prints active students)');
+  ok(/ImageRenderer/.test(pdf) && /CGSize\(width: 595, height: 842\)/.test(pdf) && /colorScheme, \.light/.test(pdf), 'the PDF is A4, drawn in black on white whatever the appearance');
+  ok(/ShareLink\(item: url\)/.test(screens), 'the PDF is shared with the system sheet (print, save, send)');
+  ok(!/\bconfirm\(|alert\(/.test(views + screens), 'no browser-style dialogs');
 }
 
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

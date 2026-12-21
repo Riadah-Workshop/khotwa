@@ -282,6 +282,14 @@ struct StudentDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: Brand.radius, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    reportLink(lang.t("تقرير الطالب", "Student report"), icon: "doc.text.magnifyingglass") {
+                        StaffStudentReportScreen(studentID: studentID, studentName: student.name)
+                    }
+                    if !archived {
+                        reportLink(classReportTitle(student), icon: "printer") {
+                            StaffClassReportScreen(grade: student.grade, classroom: student.classroom)
+                        }
+                    }
                 } else {
                     EmptyState(icon: "person.crop.circle.badge.questionmark", title: lang.t("الطالب غير موجود", "Student not found"))
                 }
@@ -300,6 +308,29 @@ struct StudentDetailView: View {
             Button(archived ? lang.t("استعادة", "Restore") : lang.t("أرشفة", "Archive"), role: archived ? nil : .destructive) { Task { await changeArchive() } }
             Button(lang.t("إلغاء", "Cancel"), role: .cancel) {}
         }
+    }
+
+    private func classReportTitle(_ student: StaffStudent) -> String {
+        let place: String = student.grade + " • " + student.classroom
+        return lang.t("تقارير الفصل: ", "Class reports: ") + place
+    }
+
+    /// A row that opens one of the student report screens.
+    private func reportLink<Destination: View>(_ title: String, icon: String, @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack {
+                Label(title, systemImage: icon)
+                Spacer()
+                Image(systemName: "chevron.forward").font(.caption).foregroundColor(.secondary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: Brand.radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var archiveQuestion: String {
