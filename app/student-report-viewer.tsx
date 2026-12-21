@@ -55,19 +55,22 @@ export function PeriodControls({value, onChange, language, terms = 3, today = ''
 
 export type ReportAnswer = {today: string; custom: boolean; calendar: {year: {from: string; to: string}; terms: {from: string; to: string}[]}};
 
-/** Loads one answer of a report route. The last answer stays on the screen while the next period loads; a failure keeps it and says why. */
+/**
+ * Loads one answer of a report route. The last answer stays on the screen while the next period loads (never one of another student's); a failure keeps it and says why.
+ * «Loading» is worked out (the answer on hand is not for this address yet), so nothing sets state inside the effect except when an answer comes back.
+ */
 export function useReportAnswer<T extends ReportAnswer>(base: string | null, period: ReportPeriodState): {data: T | null; error: string; loading: boolean} {
-  const [state, setState] = useState<{data: T | null; error: string; loading: boolean}>({data: null, error: '', loading: Boolean(base)});
+  const [last, setLast] = useState<{base: string | null; url: string; data: T | null; error: string}>({base: null, url: '', data: null, error: ''});
   const ready = periodReady(period);
   const url = base && ready ? `${base}${base.includes('?') ? '&' : '?'}${periodQuery(period)}` : null;
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
-    setState((previous) => ({...previous, error: '', loading: true}));
     requestApi(url, {signal: controller.signal})
-      .then((data) => { if (!controller.signal.aborted) setState({data: data as T, error: '', loading: false}); })
-      .catch((error: unknown) => { if (!controller.signal.aborted) setState((previous) => ({data: previous.data, error: error instanceof Error ? error.message : 'تعذر تحميل التقرير', loading: false})); });
+      .then((data) => { if (!controller.signal.aborted) setLast({base, url, data: data as T, error: ''}); })
+      .catch((error: unknown) => { if (!controller.signal.aborted) setLast((previous) => ({base, url, data: previous.base === base ? previous.data : null, error: error instanceof Error ? error.message : 'تعذر تحميل التقرير'})); });
     return () => controller.abort();
-  }, [url]);
-  return state;
+  }, [base, url]);
+  const current = Boolean(url) && last.url === url;
+  return {data: last.base === base ? last.data : null, error: current ? last.error : '', loading: Boolean(url) && !current};
 }
