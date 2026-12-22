@@ -670,6 +670,8 @@ try {
 
   await check('the crew\'s phone sends the bus\'s position: too soon, too vague, wrong place or wrong person is not kept, and nobody else may send one', async () => {
     const point = {op: 'position', tripId: live.trip, lat: 24.7136, lng: 46.6753, accuracy: 8, speed: 10, heading: 90};
+    // The harness clock keeps running in real time after it is set, so a slow machine would move the times between steps: each point's time is set just before it is sent.
+    setClock('2026-12-23T04:00:00Z');
     const first = await bus(driver(), point);
     assert.deepEqual([first.status, first.json.kept], [200, true], first.text);
     assert.deepEqual((await bus(driver(), point)).json, {ok: true, kept: false}, 'the same second again');
@@ -681,7 +683,7 @@ try {
     assert.equal((await bus(escort(), point)).status, 403, 'a crew member of another bus');
     assert.equal((await bus(sessions.bus.driver.b, point)).status, 404, 'a driver of another school');
     assert.equal((await bus(driver(), {...point, tripId: 'nope-nope'})).status, 404);
-    setClock('2026-12-23T04:00:15Z');
+    setClock('2026-12-23T04:00:12Z');
     assert.equal((await bus(driver(), {...point, lat: 24.7140, lng: 46.6760, speed: 12})).json.kept, true);
     setClock('2026-12-23T04:00:20Z');
     assert.equal((await bus(driver(), {...point, lat: 24.7144, lng: 46.6765})).json.kept, true);
