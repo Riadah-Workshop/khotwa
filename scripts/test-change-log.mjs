@@ -46,7 +46,7 @@ eq(describe({url: 'https://khotwa.test/api/app/report', body: body('x', {})}), n
 eq(describe({url: 'https://khotwa.test/api/inbox', body: body('read', {id: 'n1'})}), null, 'marking a notice read is not logged');
 eq(describe({url: 'https://khotwa.test/api/inbox', body: body('read-all', {})}), null, 'marking all read is not logged');
 ok(describe({url: 'https://khotwa.test/api/inbox', body: body('send-announcement', {})}), 'sending an announcement is');
-eq(CHANGE_ROLES.length, 7, 'seven roles can sign in');
+eq(CHANGE_ROLES.length, 8, 'eight roles can sign in');
 
 // ---- who -----------------------------------------------------------------------------------------------------------------------
 const row = describe();

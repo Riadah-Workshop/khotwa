@@ -6,6 +6,7 @@ import {hex} from './crypto-utils.ts';
 import {sendHostingerSmtp,SmtpStageError,SmtpRelayError} from './hostinger-smtp.ts';
 import {staffLockKeys} from './login-lock.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
+import {isBusStaff} from './bus-account.ts';
 
 export type InviteEnv = {
  DB?:D1Database;
@@ -66,7 +67,7 @@ export function invitationOrigin(env:InviteEnv){
  throw new Error('Configure KHOTWA_APP_URL with the exact public HTTPS origin');
 }
 /** Queue a fresh link. Return provider outcome, not a guessed delivery status. */
-export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:string;email:string;full_name:string;school_name:string},smtpSender=sendHostingerSmtp,role:'deputy'|'manager'|'absence_officer'='deputy'):Promise<{status:string;errorCode?:InviteFailureCode}>{
+export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:string;email:string;full_name:string;school_name:string},smtpSender=sendHostingerSmtp,role:'deputy'|'manager'|'absence_officer'|'bus_staff'='deputy',positionText?:string):Promise<{status:string;errorCode?:InviteFailureCode}>{
  const now=new Date().toISOString();
  // Invalidate older unconsumed invitations, then create a new hashed token.
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -85,7 +86,8 @@ export async function issueDeputyInvite(db:D1Database,env:InviteEnv,account:{id:
  if(usingSmtp&&(!env.KHOTWA_SMTP_USER||!env.KHOTWA_SMTP_PASSWORD))return await markInviteFailure(db,account.id,'SMTP_CREDENTIALS_INCOMPLETE');
  if(!usingSmtp&&!env.RESEND_API_KEY)return await markInviteFailure(db,account.id,'EMAIL_PROVIDER_NOT_CONFIGURED');
  const link=origin+'/activate?token='+token;
- const position=role==='manager'?'مدير المدرسة':role==='absence_officer'?'مسؤول الغياب':'وكيل شؤون الطلاب';
+ // A bus account is told what it is (operator, driver, escort) by the caller; the other roles have one fixed title each.
+ const position=role==='bus_staff'?(positionText||'من طاقم النقل المدرسي'):role==='manager'?'مدير المدرسة':role==='absence_officer'?'مسؤول الغياب':'وكيل شؤون الطلاب';
  const html=`<div dir="rtl" lang="ar" style="font-family:Tahoma,Arial,sans-serif;line-height:1.9;color:#17313d"><h2>دعوة الانضمام إلى نظام خطوة</h2><p>مرحباً ${safeHtml(account.full_name)}،</p><p>تم تعيينك ${position} في ${safeHtml(account.school_name)}.</p><p>لإنشاء كلمة المرور وتفعيل حسابك، افتح الرابط الآتي خلال 48 ساعة:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px">تفعيل الحساب وتعيين كلمة المرور</a></p><p>إذا لم تتوقع هذه الدعوة، تجاهل الرسالة. لن يطلب منك فريق خطوة إرسال كلمة المرور بالبريد.</p><p>تطوير فريق نظام خطوة لإدارة المدارس</p></div>`;
  try{
   if(usingSmtp){
@@ -110,11 +112,12 @@ async function markInviteFailure(db:D1Database,id:string,errorCode:InviteFailure
  console.error('khotwa_deputy_invitation_failed',{accountId:id,errorCode});
  return {status:'failed',errorCode};
 }
-export async function activationAccount(db:D1Database,token:string):Promise<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'|'absence_officer'}|null>{
+export async function activationAccount(db:D1Database,token:string):Promise<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'|'absence_officer'|'bus_staff'}|null>{
  if(!/^[a-f0-9]{64}$/.test(token))return null;
- const account=await db.prepare("SELECT a.id,a.full_name,a.email,s.name AS school_name,CASE WHEN EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) THEN 'manager' ELSE 'deputy' END AS role FROM khotwa_deputy_invites i JOIN khotwa_accounts a ON a.id=i.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE i.token_hash=? AND i.consumed_at IS NULL AND i.expires_at>? AND a.active=1 AND s.active=1").bind(await tokenHash(token),Date.now()).first<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'|'absence_officer'}>();
+ const account=await db.prepare("SELECT a.id,a.full_name,a.email,s.name AS school_name,CASE WHEN EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) THEN 'manager' ELSE 'deputy' END AS role FROM khotwa_deputy_invites i JOIN khotwa_accounts a ON a.id=i.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE i.token_hash=? AND i.consumed_at IS NULL AND i.expires_at>? AND a.active=1 AND s.active=1").bind(await tokenHash(token),Date.now()).first<{id:string;full_name:string;email:string;school_name:string;role:'deputy'|'manager'|'absence_officer'|'bus_staff'}>();
  // An absence officer is a school account with a row in its own table: the activation page names the role (not «the agent»).
  if(account?.role==='deputy'&&await isAbsenceOfficer(db,account.id))account.role='absence_officer';
+ else if(account?.role==='deputy'&&await isBusStaff(db,account.id))account.role='bus_staff';
  return account;
 }
 export async function activateDeputy(db:D1Database,token:string,password:string):Promise<boolean>{

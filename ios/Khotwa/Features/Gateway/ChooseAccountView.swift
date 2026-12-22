@@ -69,11 +69,19 @@ struct UnsupportedView: View {
     var body: some View {
         VStack(spacing: 18) {
             Spacer()
-            EmptyState(
-                icon: "desktopcomputer",
-                title: lang.t("لوحة مدير النظام على الموقع", "The administrator console is on the website"),
-                message: lang.t("لأمان النظام، لا يفتح التطبيق حساب مدير النظام. استخدم موقع خطوة من الحاسب.", "For safety the app does not open the system administrator's account. Use the Khotwa website on a computer.")
-            )
+            if role == AppRole.busStaff.rawValue {
+                EmptyState(
+                    icon: "bus.fill",
+                    title: lang.t("حساب النقل المدرسي على الموقع", "School transport accounts use the website"),
+                    message: lang.t("شاشات المشغّل والسائق والمرافق متاحة على موقع خطوة. افتحه من متصفح الجوال.", "The operator's, driver's and escort's screens are on the Khotwa website. Open it in your phone's browser.")
+                )
+            } else {
+                EmptyState(
+                    icon: "desktopcomputer",
+                    title: lang.t("لوحة مدير النظام على الموقع", "The administrator console is on the website"),
+                    message: lang.t("لأمان النظام، لا يفتح التطبيق حساب مدير النظام. استخدم موقع خطوة من الحاسب.", "For safety the app does not open the system administrator's account. Use the Khotwa website on a computer.")
+                )
+            }
             Link(destination: AppConfig.baseURL) {
                 Label(lang.t("فتح الموقع", "Open the website"), systemImage: "safari")
             }
@@ -95,6 +103,7 @@ enum RoleStyle {
         case .manager: return "chart.bar.xaxis"
         case .deputy: return "person.text.rectangle"
         case .absenceOfficer: return "checklist"
+        case .busStaff: return "bus.fill"
         case .fushatiAdmin, .fushatiAgent: return "cup.and.saucer.fill"
         case .mainAdmin: return "gearshape.fill"
         case .unknown: return "person.fill"
@@ -107,6 +116,7 @@ enum RoleStyle {
         case .manager: return .blue
         case .deputy: return .green
         case .absenceOfficer: return .red
+        case .busStaff: return .amber
         case .fushatiAdmin, .fushatiAgent: return .amber
         case .mainAdmin: return .violet
         case .unknown: return .slate
@@ -119,6 +129,7 @@ enum RoleStyle {
         case .manager: return lang.t("مدير المدرسة", "School manager")
         case .deputy: return lang.t("وكيل شؤون الطلاب", "Student Affairs Agent")
         case .absenceOfficer: return lang.t("مسؤول الغياب", "Absence officer")
+        case .busStaff: return lang.t("النقل المدرسي", "School transport")
         case .fushatiAdmin: return lang.t("مدير فسحتي", "Fushati manager")
         case .fushatiAgent: return lang.t("موظف فسحتي", "Fushati staff")
         case .mainAdmin: return lang.t("مدير النظام", "System administrator")

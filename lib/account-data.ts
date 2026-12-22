@@ -13,8 +13,8 @@ import {parentLinkedSchools} from './parent-identities.ts';
 
 export type DataClaim={e:string;uid:string;role:string;sid:string;phone?:string};
 
-const ROLE_TEXT:Record<string,[string,string]>={manager:['مدير المدرسة','School manager'],deputy:['وكيل شؤون الطلاب','Student Affairs agent'],absence_officer:['مسؤول الغياب','Absence officer'],parent:['ولي أمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
-const SCHOOL_ACCOUNT=new Set(['manager','deputy','absence_officer']);
+const ROLE_TEXT:Record<string,[string,string]>={manager:['مدير المدرسة','School manager'],deputy:['وكيل شؤون الطلاب','Student Affairs agent'],absence_officer:['مسؤول الغياب','Absence officer'],bus_staff:['طاقم النقل المدرسي','School transport staff'],parent:['ولي أمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
+const SCHOOL_ACCOUNT=new Set(['manager','deputy','absence_officer','bus_staff']);
 
 /** The key the account's sign-in stamps are filed under: the account id, or «parent:» + the mobile for a parent. */
 export const accountKey=(claim:DataClaim)=>claim.role==='parent'?'parent:'+(claim.phone||''):claim.uid;

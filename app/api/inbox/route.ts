@@ -8,6 +8,7 @@ import {
 } from '../../../lib/notifications';
 import type {Audience, Kind, Priority} from '../../../lib/notifications';
 import {activeAbsenceOfficerCount} from '../../../lib/absence-officer-account';
+import {activeBusStaffCount} from '../../../lib/bus-account';
 import {jsonNoSniff as json, errorResponder} from '../../../lib/api-response';
 import {announcementPush, broadcastPush, noticePush, sendPush} from '../../../lib/push';
 
@@ -127,7 +128,7 @@ async function reach(audience: Audience): Promise<Record<string, number>> {
     } else if (role === 'deputy') {
       count = (await E.DB.prepare(`SELECT COUNT(*) AS n FROM khotwa_accounts WHERE active = 1 AND id NOT IN (SELECT account_id FROM khotwa_manager_accounts)${filter}`).bind(...bind).first<{n: number}>())?.n ?? 0;
       // An absence officer is a school account too, but not a Student Affairs Agent: no announcement for Student Affairs reaches that account.
-      count = Math.max(0, count - await activeAbsenceOfficerCount(E.DB, audience.schools));
+      count = Math.max(0, count - await activeAbsenceOfficerCount(E.DB, audience.schools) - await activeBusStaffCount(E.DB, audience.schools));
     } else if (role === 'manager') {
       count = (await E.DB.prepare(`SELECT COUNT(*) AS n FROM khotwa_accounts WHERE active = 1 AND id IN (SELECT account_id FROM khotwa_manager_accounts)${filter}`).bind(...bind).first<{n: number}>())?.n ?? 0;
     } else if (role === 'fushati_admin' || role === 'fushati_agent') {
@@ -170,7 +171,7 @@ export async function GET(req: Request) {
         `SELECT n.id, n.category, n.priority, n.title, n.body, n.student_id, n.student_name, n.sender_name, n.created_at, n.withdrawn_at,
                 (SELECT r.read_at FROM khotwa_notification_recipients rc JOIN khotwa_notification_reads r ON r.notification_id = rc.notification_id AND r.recipient = rc.recipient WHERE rc.notification_id = n.id LIMIT 1) AS read_at,
                 (SELECT COUNT(*) FROM khotwa_notification_recipients rc JOIN khotwa_parent_identities p ON ('parent:' || p.phone) = rc.recipient WHERE rc.notification_id = n.id) AS has_account
-           FROM khotwa_notifications n WHERE n.kind = 'student' AND n.school_id = ? ORDER BY n.created_at DESC LIMIT 100`,
+           FROM khotwa_notifications n WHERE n.kind = 'student' AND n.category <> 'bus' AND n.school_id = ? ORDER BY n.created_at DESC LIMIT 100`,
       ).bind(me.schoolId).all<Row & {has_account: number}>()).results;
       return json({items: rows.map((row) => ({id: row.id, category: row.category, priority: row.priority, title: row.title, preview: preview(row.body), studentId: row.student_id, studentName: row.student_name, senderName: row.sender_name, createdAt: row.created_at, withdrawn: !!row.withdrawn_at, read: !!row.read_at, parentHasAccount: row.has_account > 0}))});
     }

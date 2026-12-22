@@ -31,7 +31,7 @@ final class ModelsTests: XCTestCase {
     }
 
     func testEveryRoleTheServerSendsHasAHome() {
-        let roles = ["parent", "manager", "deputy", "absence_officer", "fushati_admin", "fushati_agent", "main_admin"]
+        let roles = ["parent", "manager", "deputy", "absence_officer", "bus_staff", "fushati_admin", "fushati_agent", "main_admin"]
         for role in roles {
             XCTAssertNotEqual(Account(role: role, name: "", school: "", phoneTail: "").kind, .unknown, role)
         }

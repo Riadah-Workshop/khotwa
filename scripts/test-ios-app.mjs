@@ -81,11 +81,11 @@ ok(/iOS:\s*"16\.0"/.test(config), 'the deployment target is iOS 16 (NavigationSt
 
 // ---- 4. Every role has a home ----
 const roles = [...(/const ROLE_LIST=\[([^\]]+)\]/.exec(authSource)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-same(roles.length, 7, 'the server knows seven roles');
-const rawRoles = new Set([...swift.matchAll(/^\s*case (parent|manager|deputy|absenceOfficer|fushatiAdmin|fushatiAgent|mainAdmin|unknown)(?: = "([a-z_]+)")?/gm)].map((m) => m[2] ?? m[1]));
+same(roles.length, 8, 'the server knows eight roles');
+const rawRoles = new Set([...swift.matchAll(/^\s*case (parent|manager|deputy|absenceOfficer|busStaff|fushatiAdmin|fushatiAgent|mainAdmin|unknown)(?: = "([a-z_]+)")?/gm)].map((m) => m[2] ?? m[1]));
 for (const role of roles) ok(rawRoles.has(role), 'AppRole has ' + role);
 const router = /struct RoleRouter[\s\S]*?\n}\n/.exec(swift)?.[0] ?? '';
-for (const home of ['.parent', '.manager', '.absenceOfficer', '.deputy', '.fushatiAdmin', '.fushatiAgent', '.mainAdmin']) ok(router.includes(home), 'RoleRouter opens a screen for ' + home);
+for (const home of ['.parent', '.manager', '.absenceOfficer', '.busStaff', '.deputy', '.fushatiAdmin', '.fushatiAgent', '.mainAdmin']) ok(router.includes(home), 'RoleRouter opens a screen for ' + home);
 ok(/case \.mainAdmin:\s*\n\s*AdminHome\(/.test(router), 'the system administrator opens his own home, not a school one');
 ok(!authSource.includes("const usable=found.filter(c=>c.role!=='main_admin')"), 'the server lets the administrator sign in to the app');
 ok(authSource.includes("remember&&c.role!=='main_admin'?{...c,rm:1 as const}:c"), 'the administrator never gets the thirty-day «remember me» session, whatever the app asks');

@@ -10,11 +10,11 @@ import {passwordChangedMail,sendAccountMail,spendAllowance} from '../../../../li
 import {jsonPrivate as json} from '../../../../lib/api-response';
 export const dynamic='force-dynamic';
 /**
- * «حسابي» for the school's staff: the Student Affairs agent, the school manager and the absence officer. Each one edits only the
+ * «حسابي» for the school's staff: the Student Affairs agent, the school manager and the absence officer and the school's bus staff. Each one edits only the
  * account it is signed in to (its own name, password and e-mail, and its own sessions), never school records, so the read-only
- * manager may use it too. The gateway lets only these three roles reach /api/account/ (lib/standalone-auth.ts).
+ * manager may use it too. The gateway lets only these roles reach /api/account/ (lib/standalone-auth.ts).
  */
-const STAFF={deputy:'وكيل شؤون الطلاب',manager:'مدير المدرسة',absence_officer:'مسؤول الغياب'} as const;
+const STAFF={deputy:'وكيل شؤون الطلاب',manager:'مدير المدرسة',absence_officer:'مسؤول الغياب',bus_staff:'طاقم النقل المدرسي'} as const;
 type Staff=keyof typeof STAFF;
 async function agent(){const access=await getKhotwaAccess(),user=await getChatGPTUser();return access&&Object.hasOwn(STAFF,access.role)&&user?{...user,role:access.role as Staff}:null;}
 /** A name as people write it: letters, spaces and the usual marks, no control characters, 3 to 150 characters. */
@@ -58,7 +58,7 @@ export async function POST(req:Request){
   if(body.op==='name'){
    if(body.fullName===row.full_name)return json({ok:true});
    await db.prepare('UPDATE khotwa_accounts SET full_name=? WHERE id=?').bind(body.fullName,user.userId).run();
-   if(user.role!=='absence_officer'){
+   if(user.role==='deputy'||user.role==='manager'){
     const key=user.role==='manager'?'principal':'deputy';
     try{await db.prepare(`UPDATE "${tableName(row.school_id,'settings')}" SET value=? WHERE id=? AND value=?`).bind(body.fullName,key,row.full_name).run();}
     catch(error){console.error('khotwa_signature_name_not_updated',{name:error instanceof Error?error.name:'unknown'});}

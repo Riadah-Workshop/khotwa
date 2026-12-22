@@ -8,7 +8,7 @@ const policy={};new Function('exports',transpile('lib/access-policy.ts'))(policy
 // Writes are decided by the signed session role only. An e-mail address never
 // grants or removes write access.
 const WRITERS=['main_admin','deputy'];
-const VIEWERS=['manager','absence_officer','parent','fushati_admin','fushati_agent'];
+const VIEWERS=['manager','absence_officer','bus_staff','parent','fushati_admin','fushati_agent'];
 for(const role of WRITERS){assert.equal(policy.isReadOnlyRole(role),false,role);assert.equal(policy.readOnlyWriteResponse(role),null,role);}
 for(const role of [...VIEWERS,'unknown-future-role']){assert.equal(policy.isReadOnlyRole(role),true,role);}
 // No role = a service caller that authenticates with its own secret key; the route checks it.
@@ -75,6 +75,8 @@ const OWN_PROTECTION={
  'parent/activities/route.ts':'a parent answers for her own children only (the child must be on her own grant); the gateway keeps every other role out of /api/parent/',
  'parent/absence/file/route.ts':'a parent attaches a file to her own notice only; the gateway keeps every other role out of /api/parent/',
  'parent/push/route.ts':'a parent registers and removes her own phone for notifications only; the gateway keeps every other role out of /api/parent/',
+ 'bus/route.ts':'the bus staff\'s own API: the route serves bus staff only (checked inside), the crew only on the buses they crew, and the operator only on his own school\'s buses; every step is a row written for the signed school',
+ 'bus-device/route.ts':'a reader fixed in a bus: no session, the device key (checked against its hash) identifies it, and it can only send a child\'s card for the open trip of its own bus',
  'absence-officer/route.ts':'the one write the absence officer has: the route serves the absence officer only (checked inside), only today and only until 10:00 Riyadh time, and only the three attendance statuses; the gateway keeps every other role out and the officer in',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',
  'visit/route.ts':'public visitor form, no session: only a school\'s secret link opens it, and it only ever adds one waiting request (rate-limited per visitor address and per school, browser origin checked); it reads no school records (scripts/test-visitor-portal.mjs)',

@@ -134,9 +134,9 @@ try {
 
   // ---- 5. the code that is not run here (routes and screens) ----------------------------------------------------------------------
   const profile = read('app/api/account/profile/route.ts');
-  ok(profile.includes("STAFF={deputy:'وكيل شؤون الطلاب',manager:'مدير المدرسة',absence_officer:'مسؤول الغياب'}") && !profile.includes('khotwa_manager_accounts'), 'the profile route serves the three staff roles');
+  ok(profile.includes("STAFF={deputy:'وكيل شؤون الطلاب',manager:'مدير المدرسة',absence_officer:'مسؤول الغياب',bus_staff:'طاقم النقل المدرسي'}") && !profile.includes('khotwa_manager_accounts'), 'the profile route serves the staff roles');
   ok(profile.includes("z.literal('name'),fullName:NAME") && /UPDATE "\$\{tableName\(row\.school_id,'settings'\)\}" SET value=\? WHERE id=\? AND value=\?/.test(profile), 'the name can be changed, and the school\'s signature name follows it');
-  ok(profile.includes("if(user.role!=='absence_officer')"), 'an absence officer\'s name is not a signature name');
+  ok(profile.includes("if(user.role==='deputy'||user.role==='manager')"), 'only the agent\'s and the manager\'s names are signature names (not the absence officer\'s or the bus staff\'s)');
   ok(!read('lib/account-profile.ts').includes('khotwa_manager_accounts'), 'the manager can confirm a new e-mail too');
   ok(read('lib/change-log.ts').includes("'/api/account/profile:name'") && !read('lib/change-log.ts').includes('account-requests'), 'the change log names the name change, and no deletion requests');
   ok(!read('lib/app-diagnostics.ts').includes('deletion'), 'the server health check expects no deletion-request table');
@@ -146,7 +146,7 @@ try {
   ok(!read('app/api/fushati/route.ts').includes('markDeletionDone'), 'and so is the cafeteria\'s');
   const page = read('app/account/page.tsx');
   ok(page.includes('href="/account/data"') && page.includes("send('name'"), '«حسابي» links to the data download and edits the name');
-  ok(page.includes("const HOME: Record<string, string> = {deputy: '/', manager: '/manager', absence_officer: '/absence'}"), 'and goes back to each role\'s own home');
+  ok(page.includes("const HOME: Record<string, string> = {deputy: '/', manager: '/manager', absence_officer: '/absence', bus_staff: '/bus'}"), 'and goes back to each role\'s own home');
   for (const file of ['app/manager/school-manager-dashboard.tsx', 'app/absence/absence-officer.tsx']) ok(read(file).includes('href="/account"'), `${file} links to «حسابي»`);
   ok(read('app/parent/parent-portal.tsx').includes("href: '/account/data'"), 'the parent portal menu has the data download');
   ok(read('app/fushati/fushati-dashboard.tsx').includes('href="/account/data" download'), 'the cafeteria dashboard has the data download');
@@ -158,7 +158,7 @@ try {
   }
   // The cafeteria dashboard keeps the administrator's own «delete this user» action (its confirmation says «حذف الحساب»), but no self-service link.
   ok(!read('app/fushati/fushati-dashboard.tsx').includes('account/delete') && !read('app/fushati/fushati-dashboard.tsx').includes("'Delete account'"), 'app/fushati/fushati-dashboard.tsx: no «delete account» link');
-  ok(read('scripts/test-role-matrix.mjs').includes("'/account': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer']") && !read('scripts/test-role-matrix.mjs').includes('account-requests'), 'the role matrix expects the same');
+  ok(read('scripts/test-role-matrix.mjs').includes("'/account': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer', 'busStaff']") && !read('scripts/test-role-matrix.mjs').includes('account-requests'), 'the role matrix expects the same');
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

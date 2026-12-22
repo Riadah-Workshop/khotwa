@@ -49,7 +49,13 @@ const migrationStatements = MIGRATIONS.flatMap((file) => fs.readFileSync(path.jo
  */
 /** The id of a school's seeded absence officer (a UUID, as real accounts have). */
 export const officerId = (school) => `a0ff1ce0-0000-4000-8000-00000000000${school.key === 'a' ? 1 : 2}`;
-export async function createHarness({officers = false} = {}) {
+/**
+ * `bus: true` also creates the school's bus staff in each school: an operator, a driver and an escort (sessions.bus.operator.a / .driver.a / .escort.a).
+ * Off by default for the same reason as the officers: the many tests that count accounts and sessions are not changed by it.
+ */
+export const BUS_KINDS = ['operator', 'driver', 'escort'];
+export const busStaffId = (school, kind) => `b05b05b0-${school.key === 'a' ? '000a' : '000b'}-4000-8000-${String(BUS_KINDS.indexOf(kind) + 1).padStart(12, '0')}`;
+export async function createHarness({officers = false, bus = false} = {}) {
   const requestStore = new AsyncLocalStorage();
   const env = {};
   const modules = new Map();
@@ -165,14 +171,17 @@ export async function createHarness({officers = false} = {}) {
   }
 
   // ---- accounts and sessions ----------------------------------------------------------------------
-  const addAccount = async (id, schoolId, email, manager, officer = false) => {
+  const addAccount = async (id, schoolId, email, manager, officer = false, busKind = '') => {
     await DB.prepare("INSERT INTO khotwa_accounts(id,school_id,email,full_name,role,password_hash,active,session_version,created_at,activated_at) VALUES(?,?,?,?,'deputy',?,1,1,?,?)").bind(id, schoolId, email, `Account ${id}`, passwordHash, now, now).run();
     if (manager) await DB.prepare('INSERT INTO khotwa_manager_accounts(account_id) VALUES(?)').bind(id).run();
     if (officer) await DB.prepare("INSERT INTO khotwa_absence_officer_accounts(account_id,school_id,granted_by,granted_by_name,granted_at) VALUES(?,?,'seed','Seed',?)").bind(id, schoolId, now).run();
+    if (busKind) await DB.prepare("INSERT INTO khotwa_bus_accounts(account_id,school_id,kind,granted_by,granted_by_name,granted_at) VALUES(?,?,?,'seed','Seed',?)").bind(id, schoolId, busKind, now).run();
   };
   for (const school of SCHOOLS) await addAccount(`deputy-${school.key}`, school.id, `deputy-${school.key}@example.com`, false);
   for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) await addAccount(`manager-${school.key}`, school.id, `manager-${school.key}@example.com`, true);
   if (officers) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) await addAccount(officerId(school), school.id, `officer-${school.key}@example.com`, false, true); // a UUID, like every account the site makes
+
+  if (bus) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) for (const kind of BUS_KINDS) await addAccount(busStaffId(school, kind), school.id, `bus-${kind}-${school.key}@example.com`, false, false, kind);
 
   const phones = {a: `05${schoolByKey.a.digits}`, b: `05${schoolByKey.b.digits}`, ab: SHARED_PARENT_PHONE};
   const memberships = {a: [schoolByKey.a], b: [schoolByKey.b], ab: [schoolByKey.a, schoolByKey.b]};
@@ -190,10 +199,11 @@ export async function createHarness({officers = false} = {}) {
     return cookie.split(';')[0];
   }
 
-  const sessions = {deputy: {}, manager: {}, officer: {}, admin: {}, parent: {}};
+  const sessions = {deputy: {}, manager: {}, officer: {}, bus: {operator: {}, driver: {}, escort: {}}, admin: {}, parent: {}};
   for (const school of SCHOOLS) sessions.deputy[school.key] = await login('/login', {email: `deputy-${school.key}@example.com`, password: PASSWORD});
   for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.manager[school.key] = await login('/manager-login', {email: `manager-${school.key}@example.com`, password: PASSWORD});
   if (officers) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.officer[school.key] = await login('/login', {email: `officer-${school.key}@example.com`, password: PASSWORD});
+  if (bus) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) for (const kind of BUS_KINDS) sessions.bus[kind][school.key] = await login('/login', {email: `bus-${kind}-${school.key}@example.com`, password: PASSWORD});
   sessions.admin.default = await login('/admin-login', {email: ADMIN_EMAIL, password: PASSWORD});
   for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.admin[school.key] = (await gateway.adminSwitchCookie(SESSION_SECRET, ADMIN_EMAIL, school.id)).split(';')[0];
   for (const [who, phone] of Object.entries(phones)) sessions.parent[who] = await login('/parent-login', {phone, password: PASSWORD});
@@ -206,6 +216,7 @@ export async function createHarness({officers = false} = {}) {
     for (const school of SCHOOLS) sessions.deputy[school.key] = await login('/login', {email: `deputy-${school.key}@example.com`, password: PASSWORD});
     for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.manager[school.key] = await login('/manager-login', {email: `manager-${school.key}@example.com`, password: PASSWORD});
     if (officers) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.officer[school.key] = await login('/login', {email: `officer-${school.key}@example.com`, password: PASSWORD});
+    if (bus) for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) for (const kind of BUS_KINDS) sessions.bus[kind][school.key] = await login('/login', {email: `bus-${kind}-${school.key}@example.com`, password: PASSWORD});
     sessions.admin.default = await login('/admin-login', {email: ADMIN_EMAIL, password: PASSWORD});
     for (const school of SCHOOLS.filter((entry) => entry.id !== 'default')) sessions.admin[school.key] = (await gateway.adminSwitchCookie(SESSION_SECRET, ADMIN_EMAIL, school.id)).split(';')[0];
     for (const [who, phone] of Object.entries(phones)) sessions.parent[who] = await login('/parent-login', {phone, password: PASSWORD});

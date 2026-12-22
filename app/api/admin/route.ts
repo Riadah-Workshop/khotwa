@@ -13,6 +13,9 @@ import {validSaudiLocation} from '../../../lib/saudi-locations';
 import {SCHOOL_STAGES} from '../../../lib/school-stages';
 import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
+import {busKindOf,busStaffIds} from '../../../lib/bus-account';
+import {eraseSchoolBus} from '../../../lib/bus-setup';
+import {KIND_POSITION} from '../../../lib/bus-rules';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
 import {deleteSchoolStatements,parentFileKeys} from '../../../lib/parent-data';
@@ -43,6 +46,9 @@ export async function GET(){
   // An absence officer is a school account with a row in its own mapping table; the admin console shows its role as such.
   const officers=await absenceOfficerIds(db);
   for(const account of accounts.results)if(officers.has(account.id))account.role='absence_officer';
+  // So is a bus account (an operator, a driver, an escort): a row in khotwa_bus_accounts (docs/SCHOOL-BUS.md).
+  const busStaff=await busStaffIds(db);
+  for(const account of accounts.results)if(busStaff.has(account.id))account.role='bus_staff';
   // Which accounts are locked out of signing in just now (five wrong passwords in a quarter of an hour); the console offers to lift it.
   const locked=new Set((await db.prepare('SELECT id FROM khotwa_login_limits WHERE blocked_until>?').bind(Date.now()).all<{id:string}>()).results.map(r=>r.id));
   for(const account of accounts.results)account.signInLocked=staffLockKeys(account.email).some(key=>locked.has(key));
@@ -127,7 +133,10 @@ export async function POST(req:Request){
    const role=await db.prepare('SELECT EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=?) AS is_manager').bind(v.id).first<{is_manager:number}>();
    const key=role?.is_manager?'principal':'deputy';
    // An absence officer's name is not the school's signature name: the settings below are left alone, and the officer's school follows the account.
-   const officer=await isAbsenceOfficer(db,v.id);
+   // The same for a bus account; it also stays in its school (its crew rows, buses and routes belong to that school): it is deleted and made again instead.
+   const busKind=await busKindOf(db,v.id);
+   if(busKind&&previous?.school_id&&previous.school_id!==v.schoolId)return json({error:'لا يُنقل حساب النقل المدرسي إلى مدرسة أخرى. احذفه وأنشئ حسابًا جديدًا في المدرسة الأخرى.'},409);
+   const officer=await isAbsenceOfficer(db,v.id)||busKind!==null;
    const result=await db.prepare('UPDATE khotwa_accounts SET school_id=?,full_name=?,active=?,session_version=session_version+1 WHERE id=?').bind(v.schoolId,v.fullName,v.active?1:0,v.id).run();
    if(result.meta.changes&&officer)await db.prepare('UPDATE khotwa_absence_officer_accounts SET school_id=? WHERE account_id=?').bind(v.schoolId,v.id).run();
    if(result.meta.changes&&!officer){
@@ -146,7 +155,8 @@ export async function POST(req:Request){
    if(!account)return json({error:'حساب الوكيل غير موجود أو غير مفعّل'},404);
    // A reset invitation does not reveal or replace the current password until
    // the deputy follows the link, when previous sessions are revoked.
-   const delivery=await issueDeputyInvite(db,env,account,undefined,account.is_manager?'manager':await isAbsenceOfficer(db,account.id)?'absence_officer':'deputy');
+   const busKind=account.is_manager?null:await busKindOf(db,account.id);
+   const delivery=await issueDeputyInvite(db,env,account,undefined,account.is_manager?'manager':await isAbsenceOfficer(db,account.id)?'absence_officer':busKind?'bus_staff':'deputy',busKind?KIND_POSITION[busKind]:undefined);
    return json({ok:true,invitationStatus:delivery.status,invitationErrorCode:delivery.errorCode||null});
   }
   // Lift the sign-in lock: a school account by its id, or any account (a parent's mobile, cafeteria staff's mobile, national ID or e-mail) by what
@@ -171,13 +181,15 @@ export async function POST(req:Request){
    if(!row)return json({error:'الحساب غير موجود'},404);
    if(row.email!==v.confirmEmail)return json({error:'يجب تأكيد البريد الإلكتروني المطابق للحساب'},400);
    const role=await db.prepare('SELECT 1 AS is_manager FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id).first();
-   const officer=await isAbsenceOfficer(db,v.id);
+   const busStaffAccount=await busKindOf(db,v.id)!==null;
+   const officer=await isAbsenceOfficer(db,v.id)||busStaffAccount;
    const completeAudit=await deletionAudit(db,'delete-account','global',v.id);
    await db.batch([
     db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id),
     ...(officer?[db.prepare('DELETE FROM khotwa_absence_officer_accounts WHERE account_id=?').bind(v.id)]:[]),
+    ...(busStaffAccount?[db.prepare('DELETE FROM khotwa_bus_crew WHERE account_id=?').bind(v.id),db.prepare('DELETE FROM khotwa_bus_accounts WHERE account_id=?').bind(v.id)]:[]),
     db.prepare('DELETE FROM khotwa_accounts WHERE id=?').bind(v.id)
    ]);
    // The school's signature names (Student Affairs, principal) are not an absence officer's to remove.
@@ -235,6 +247,8 @@ export async function POST(req:Request){
    await db.batch([db.prepare('DELETE FROM khotwa_visit_events WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visits WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_visitor_portals WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_leave_requests WHERE school_id=?').bind(v.schoolId),...deleteSchoolStatements(db,v.schoolId)]);
    // Who added each student and the 30-day copies of deleted students go with the school (docs/STUDENT-DELETE.md).
    await db.batch([db.prepare('DELETE FROM khotwa_student_origins WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_student_trash WHERE school_id=?').bind(v.schoolId)]);
+   // The school's buses, trips and boardings go with it: they are records about its children (docs/SCHOOL-BUS.md).
+   await db.batch([...eraseSchoolBus(db,v.schoolId),db.prepare('DELETE FROM khotwa_bus_accounts WHERE school_id=?').bind(v.schoolId)]);
    const accounts=(await db.prepare('SELECT id FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId).all<{id:string}>()).results;
    for(const account of accounts){await db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(account.id).run();if(await isAbsenceOfficer(db,account.id))await db.prepare('DELETE FROM khotwa_absence_officer_accounts WHERE account_id=?').bind(account.id).run();}
    await db.batch([db.prepare("DELETE FROM khotwa_notifications WHERE kind='student' AND school_id=?").bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_memberships WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_users WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_schools WHERE id=?').bind(v.schoolId)]);
