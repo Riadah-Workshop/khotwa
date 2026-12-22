@@ -580,6 +580,219 @@ try {
     }
   });
 
+  // ---- 5b. Where the bus is, where a child is picked up, and the parent's excuse ------------------------------------------------------------
+
+  const T1 = '2026-12-23T04:00:00Z'; // Wednesday 23 December 2026, 07:00 in Riyadh
+  const T1_MS = Date.parse(T1);
+  setClock(T1);
+  await renewSessions();
+  const driverId = busStaffId(A, 'driver');
+  const jsonOf = (answer, what) => { assert.ok(answer.json, `${what}: ${answer.status} ${answer.text}`); return answer.json; };
+  const live = {};
+
+  await check('a new bus with a route, two stops and three children, for the morning of the excuses', async () => {
+    live.bus = jsonOf(await bus(op(), {op: 'save-bus', name: 'باص الموقع', plate: 'ح ك 1234', capacity: 20}), 'bus').id;
+    assert.equal((await bus(op(), {op: 'set-crew', busId: live.bus, accountIds: [driverId]})).status, 200);
+    live.route = jsonOf(await bus(op(), {op: 'save-route', busId: live.bus, name: 'مسار الموقع', direction: 'to_school', plannedStart: '06:30'}), 'route').id;
+    live.s1 = jsonOf(await bus(op(), {op: 'save-stop', routeId: live.route, name: 'محطة أولى', plannedTime: '06:40'}), 'stop 1').id;
+    live.s2 = jsonOf(await bus(op(), {op: 'save-stop', routeId: live.route, name: 'محطة ثانية', plannedTime: '06:50'}), 'stop 2').id;
+    for (const [studentId, stopId] of [[seededId, live.s1], [sharedId, live.s1], ['bus-sara', live.s2]]) {
+      assert.equal((await bus(op(), {op: 'set-rider', routeId: live.route, stopId, studentId})).status, 200, studentId);
+    }
+    const cards = (await bus(op(), {op: 'cards', routeId: live.route})).json.cards;
+    live.code = Object.fromEntries(cards.map((card) => [card.studentId, card.code]));
+    assert.equal(Object.keys(live.code).length, 3);
+  });
+
+  await check('an absence excuse from the parent reaches the operator, the driver and Student Affairs by name and day only, and the school\'s other side sees none of it', async () => {
+    const made = await call(sessions.parent.a, '/api/parent/absence', {method: 'POST', body: {op: 'create', schoolId: A.id, studentId: seededId, from: '2026-12-23', to: '2026-12-24', kind: 'sick', note: 'ملاحظة خاصة بالمدرسة'}});
+    assert.equal(made.status, 200, made.text);
+    const asked = {operator: await call(op(), '/api/bus'), driver: await call(driver(), '/api/bus'), school: await call(sessions.deputy.a, '/api/bus-school?absences=1')};
+    for (const [who, answer] of Object.entries(asked)) {
+      const everyone = who === 'school' ? answer.json.absences : answer.json.absences.list;
+      // The child rides other routes too (the first sections): his excuse is on each of them, and on the new bus.
+      assert.ok(everyone.every((row) => row.studentId === seededId && row.days.join() === '2026-12-23,2026-12-24'), who);
+      const list = everyone.filter((row) => row.busName === 'باص الموقع');
+      assert.deepEqual(list.map((row) => [row.studentId, row.busName, row.days]), [[seededId, 'باص الموقع', ['2026-12-23', '2026-12-24']]], who);
+      assert.deepEqual(Object.keys(list[0]).sort(), ['busName', 'days', 'direction', 'name', 'routeName', 'stopName', 'studentId'], `${who}: names and days, never the reason`);
+      assert.ok(!answer.text.includes('sick') && !answer.text.includes('ملاحظة خاصة'), `${who}: no reason`);
+    }
+    assert.deepEqual([asked.operator.json.absences.today, asked.operator.json.absences.next], ['2026-12-23', '2026-12-24']);
+    assert.deepEqual((await call(sessions.bus.operator.b, '/api/bus')).json.absences.list, []);
+    assert.deepEqual((await call(sessions.deputy.b, '/api/bus-school?absences=1')).json.absences, []);
+  });
+
+  await check('the trip starts with the excused child already «not riding», written by the system, and the count is not complete until the others are on', async () => {
+    const started = await bus(driver(), {op: 'start', routeId: live.route});
+    assert.equal(started.status, 200, started.text);
+    live.trip = started.json.trip.id;
+    const trip = started.json.trip;
+    const row = trip.riders.find((rider) => rider.studentId === seededId);
+    assert.deepEqual([row.status, trip.counts.riders, trip.counts.skipped, trip.counts.pending, trip.allAccounted], ['skipped', 3, 1, 2, false]);
+    const written = await one("SELECT method, kind, actor_id, reason FROM khotwa_bus_events WHERE trip_id = ? AND student_id = ?", live.trip, seededId);
+    assert.deepEqual([written.method, written.kind, written.actor_id], ['system', 'skip', 'system']);
+    assert.match(written.reason, /^absent: /);
+    // The parent is not sent a notice for it: his own excuse is what he did.
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_notices WHERE event_id IN (SELECT id FROM khotwa_bus_events WHERE trip_id = ? AND student_id = ?)', live.trip, seededId)).n, 0);
+  });
+
+  await check('an excuse sent after the trip began marks the child, and taking the excuse back expects him again; a driver\'s own «not riding» is never taken back', async () => {
+    const made = await call(sessions.parent.ab, '/api/parent/absence', {method: 'POST', body: {op: 'create', schoolId: A.id, studentId: sharedId, from: '2026-12-23', to: '2026-12-23', kind: 'family', note: ''}});
+    assert.equal(made.status, 200, made.text);
+    let trip = (await call(driver(), `/api/bus?trip=${live.trip}`)).json.trip;
+    assert.equal(trip.riders.find((rider) => rider.studentId === sharedId).status, 'skipped');
+    assert.deepEqual([trip.counts.skipped, trip.counts.pending], [2, 1]);
+    const cancelled = await call(sessions.parent.ab, '/api/parent/absence', {method: 'POST', body: {op: 'cancel', id: made.json.id}});
+    assert.equal(cancelled.status, 200, cancelled.text);
+    trip = (await call(driver(), `/api/bus?trip=${live.trip}`)).json.trip;
+    assert.equal(trip.riders.find((rider) => rider.studentId === sharedId).status, 'pending', 'the excuse was taken back, so he is expected again');
+    assert.deepEqual(trip.log.filter((line) => line.studentId === sharedId).map((line) => [line.kind, line.method]), [['void', 'system'], ['skip', 'system']]);
+    // The driver writes «not riding» himself for sara; a parent's excuse that comes and goes for another child leaves it alone.
+    assert.equal((await bus(driver(), {op: 'skip', tripId: live.trip, studentId: 'bus-sara', reason: 'with_parent', requestId: rid()})).status, 200);
+    const again = await call(sessions.parent.ab, '/api/parent/absence', {method: 'POST', body: {op: 'create', schoolId: A.id, studentId: sharedId, from: '2026-12-23', to: '2026-12-23', kind: 'family', note: ''}});
+    assert.equal(again.status, 200, again.text);
+    await call(sessions.parent.ab, '/api/parent/absence', {method: 'POST', body: {op: 'cancel', id: again.json.id}});
+    trip = (await call(driver(), `/api/bus?trip=${live.trip}`)).json.trip;
+    assert.deepEqual([trip.riders.find((rider) => rider.studentId === 'bus-sara').status, trip.riders.find((rider) => rider.studentId === sharedId).status], ['skipped', 'pending']);
+    // A «not riding» row that the driver wrote and a child who came after all: the card boards him.
+    assert.equal((await bus(driver(), {op: 'scan', tripId: live.trip, requestId: rid(), code: live.code['bus-sara'], wish: 'board'})).status, 200);
+  });
+
+  await check('the count is complete when every child on the list has a row, and says so', async () => {
+    let trip = (await call(driver(), `/api/bus?trip=${live.trip}`)).json.trip;
+    assert.equal(trip.allAccounted, false);
+    const last = await bus(driver(), {op: 'scan', tripId: live.trip, requestId: rid(), code: live.code[sharedId], wish: 'board'});
+    assert.equal(last.status, 200, last.text);
+    trip = last.json.trip;
+    assert.deepEqual([trip.counts.pending, trip.counts.onBus, trip.counts.skipped, trip.allAccounted], [0, 2, 1, true]);
+    assert.equal((await call(sessions.deputy.a, `/api/bus-school?trip=${live.trip}`)).json.trip.allAccounted, true);
+  });
+
+  await check('the crew\'s phone sends the bus\'s position: too soon, too vague, wrong place or wrong person is not kept, and nobody else may send one', async () => {
+    const point = {op: 'position', tripId: live.trip, lat: 24.7136, lng: 46.6753, accuracy: 8, speed: 10, heading: 90};
+    const first = await bus(driver(), point);
+    assert.deepEqual([first.status, first.json.kept], [200, true], first.text);
+    assert.deepEqual((await bus(driver(), point)).json, {ok: true, kept: false}, 'the same second again');
+    assert.equal((await bus(driver(), {...point, accuracy: 900})).json.kept, false, 'too vague to put the bus on a street');
+    for (const bad of [{lat: 0, lng: 0}, {lat: 'x', lng: 46}, {lat: 24.7, lng: undefined}, {lat: 91, lng: 46}]) {
+      assert.equal((await bus(driver(), {...point, ...bad})).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await bus(op(), point)).status, 403, 'the operator watches; he does not send');
+    assert.equal((await bus(escort(), point)).status, 403, 'a crew member of another bus');
+    assert.equal((await bus(sessions.bus.driver.b, point)).status, 404, 'a driver of another school');
+    assert.equal((await bus(driver(), {...point, tripId: 'nope-nope'})).status, 404);
+    setClock('2026-12-23T04:00:15Z');
+    assert.equal((await bus(driver(), {...point, lat: 24.7140, lng: 46.6760, speed: 12})).json.kept, true);
+    setClock('2026-12-23T04:00:20Z');
+    assert.equal((await bus(driver(), {...point, lat: 24.7144, lng: 46.6765})).json.kept, true);
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_pings WHERE trip_id = ?', live.trip)).n, 2, 'the trail takes a point every ten seconds at most; the live row is every point');
+    const row = await one('SELECT lat, lng, speed_kmh FROM khotwa_bus_live WHERE trip_id = ?', live.trip);
+    assert.deepEqual([row.lat, row.lng], [24.7144, 46.6765]);
+    // A point that says it was read a quarter of an hour ago is not «now».
+    assert.equal((await bus(driver(), {...point, at: new Date(T1_MS - 15 * 60_000).toISOString()})).json.kept, false);
+  });
+
+  await check('the operator, the crew and Student Affairs see where the bus is, with how old the point is; another school and another bus see nothing', async () => {
+    setClock('2026-12-23T04:00:30Z');
+    for (const [who, answer] of [['operator', await call(op(), '/api/bus?live=1')], ['driver', await call(driver(), '/api/bus?live=1')], ['school', await call(sessions.deputy.a, '/api/bus-school?live=1')]]) {
+      assert.equal(answer.status, 200, who);
+      const mine = answer.json.live.find((entry) => entry.tripId === live.trip);
+      assert.deepEqual([mine.busName, mine.direction, mine.position.lat, mine.position.lng, mine.position.stale], ['باص الموقع', 'to_school', 24.7144, 46.6765, false], who);
+      assert.equal(mine.position.ageSec, 10, who);
+    }
+    assert.ok(!(await call(escort(), '/api/bus?live=1')).json.live.some((entry) => entry.tripId === live.trip), 'a crew member sees only his own buses');
+    assert.deepEqual((await call(sessions.bus.operator.b, '/api/bus?live=1')).json.live, []);
+    assert.deepEqual((await call(sessions.deputy.b, '/api/bus-school?live=1')).json.live, []);
+    setClock('2026-12-23T04:03:30Z');
+    assert.equal((await call(op(), '/api/bus?live=1')).json.live.find((entry) => entry.tripId === live.trip).position.stale, true, 'three minutes without a point is shown as not updating');
+    setClock('2026-12-23T04:00:30Z');
+  });
+
+  await check('the trail of a trip is read by the operator and the bus\'s crew, thinned, and by nobody of another school', async () => {
+    const trail = await call(op(), `/api/bus?trail=${live.trip}`);
+    assert.equal(trail.status, 200, trail.text);
+    assert.deepEqual(trail.json.trail.points.map((p) => [p.lat, p.lng]), [[24.7136, 46.6753], [24.714, 46.676]]);
+    assert.equal((await call(driver(), `/api/bus?trail=${live.trip}`)).status, 200);
+    assert.equal((await call(escort(), `/api/bus?trail=${live.trip}`)).status, 403);
+    assert.equal((await call(sessions.deputy.a, `/api/bus-school?trail=${live.trip}`)).json.trail.total, 2);
+    assert.equal((await call(sessions.bus.operator.b, `/api/bus?trail=${live.trip}`)).status, 404);
+    assert.equal((await call(sessions.deputy.b, `/api/bus-school?trail=${live.trip}`)).status, 404);
+  });
+
+  await check('a parent sees the bus only while his child waits for it or rides it, with no driver in the answer; a child who is not riding sees none', async () => {
+    const before = await call(sessions.parent.ab, '/api/parent/bus');
+    const child = before.json.schools[0].children.find((c) => c.id === sharedId);
+    assert.deepEqual([child.bus.today.state, child.bus.live.busName, child.bus.live.direction, child.bus.live.position.lat, child.bus.live.position.stale], ['on_bus', 'باص الموقع', 'to_school', 24.7144, false]);
+    assert.ok(!before.text.includes(driverId) && !before.text.includes('سائق'), 'nothing about the driver');
+    const excused = (await call(sessions.parent.a, '/api/parent/bus')).json.schools[0].children.find((c) => c.id === seededId);
+    assert.deepEqual([excused.bus.today.state, excused.bus.live], ['not_riding', null], 'his child is not riding, so his parent does not follow the bus');
+    assert.equal((await bus(driver(), {op: 'scan', tripId: live.trip, requestId: rid(), code: live.code[sharedId], wish: 'alight'})).status, 200);
+    const after = (await call(sessions.parent.ab, '/api/parent/bus')).json.schools[0].children.find((c) => c.id === sharedId);
+    assert.deepEqual([after.bus.today.state, after.bus.live], ['off', null], 'once he is off, the bus is none of his parent\'s business');
+  });
+
+  await check('a closed trip shows nowhere, the trail stays for the school, and old trails go after thirty days', async () => {
+    assert.equal((await bus(driver(), {op: 'scan', tripId: live.trip, requestId: rid(), code: live.code['bus-sara'], wish: 'alight'})).status, 200);
+    const tag = (await bus(op(), {op: 'tag', busId: live.bus})).json.code;
+    assert.equal((await bus(driver(), {op: 'rear-check', tripId: live.trip, code: tag})).status, 200);
+    const closed = await bus(driver(), {op: 'close', tripId: live.trip});
+    assert.equal(closed.status, 200, closed.text);
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_live WHERE trip_id = ?', live.trip)).n, 0);
+    assert.ok(!(await call(op(), '/api/bus?live=1')).json.live.some((entry) => entry.tripId === live.trip));
+    assert.equal((await bus(driver(), {op: 'position', tripId: live.trip, lat: 24.7, lng: 46.7})).status, 409, 'a closed trip takes no points');
+    assert.equal((await call(op(), `/api/bus?trail=${live.trip}`)).json.trail.total, 2);
+    await DB.prepare("INSERT INTO khotwa_bus_pings(trip_id, school_id, at, lat, lng) VALUES(?, ?, '2026-10-01T05:00:00.000Z', 24.7, 46.7)").bind(live.trip, A.id).run();
+    const {endLive} = await import('../lib/bus-live.ts');
+    await endLive(DB, A.id, live.trip, T1_MS);
+    assert.equal((await one("SELECT COUNT(*) AS n FROM khotwa_bus_pings WHERE trip_id = ? AND at < '2026-11-01'", live.trip)).n, 0, 'a point of last October is gone');
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_pings WHERE trip_id = ?', live.trip)).n, 2, 'the trip\'s own trail is kept');
+  });
+
+  await check('a parent puts his child\'s pick-up place on the map only after agreeing, only for his own child, and only the operator and that bus\'s crew read it', async () => {
+    const save = (cookie, body) => call(cookie, '/api/parent/bus', {method: 'POST', body: {op: 'save-home', schoolId: A.id, studentId: sharedId, lat: 24.7011, lng: 46.7022, label: 'البيت', consent: true, ...body}});
+    assert.equal((await save(sessions.parent.ab, {consent: false})).json.problem, 'no_consent');
+    assert.equal((await save(sessions.parent.ab, {consent: 'yes'})).json.problem, 'no_consent', 'agreeing is exactly «true»');
+    for (const where of [{lat: 0, lng: 0}, {lat: 24.7, lng: 146.7}, {lat: 'x', lng: 46}, {lat: 24.7, lng: undefined}]) assert.equal((await save(sessions.parent.ab, where)).json.problem, 'bad_place', JSON.stringify(where));
+    assert.equal((await save(sessions.parent.a, {})).status, 404, 'a child that is not his');
+    assert.equal((await save(sessions.parent.b, {})).status, 404, 'a parent of another school');
+    assert.equal((await save(sessions.deputy.a, {})).status, 403);
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_homes')).n, 0, 'nothing was kept by the refusals');
+    const saved = await save(sessions.parent.ab, {lat: 24.701123456, lng: 46.702234567, label: '  البيت   الكبير  '});
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual([saved.json.home.lat, saved.json.home.lng, saved.json.home.label], [24.70112, 46.70223, 'البيت الكبير'], 'rounded to about a metre, label tidied');
+    const kept = await one('SELECT consent_phone, consent_version, consent_at FROM khotwa_bus_homes WHERE school_id = ? AND student_id = ?', A.id, sharedId);
+    assert.ok(kept.consent_phone && kept.consent_version === 1 && kept.consent_at, 'who agreed, to which wording, and when');
+    const page = (await call(sessions.parent.ab, '/api/parent/bus')).json.schools[0].children.find((c) => c.id === sharedId);
+    assert.deepEqual([page.home.lat, page.home.label], [24.70112, 'البيت الكبير']);
+    const seen = (answer) => answer.json.buses.flatMap((b) => b.routes.flatMap((r) => r.riders)).find((rider) => rider.studentId === sharedId);
+    assert.deepEqual([seen(await call(op(), '/api/bus')).home.lat, seen(await call(driver(), '/api/bus')).home.lng], [24.70112, 46.70223]);
+    // The escort crews the first bus, which this child rides too (in the first sections), so he reads it there; a bus the child is not on shows nothing of him.
+    assert.equal(seen(await call(escort(), '/api/bus')).home.lat, 24.70112);
+    // The trip screen gets the places of the children on the trip only while it is open, and only the crew and the operator reach it.
+    const tripStatus = (await one('SELECT status FROM khotwa_bus_trips WHERE id = ?', live.trip)).status;
+    const tripView = (await call(driver(), `/api/bus?trip=${live.trip}`)).json;
+    assert.equal(Object.hasOwn(tripView.homes, sharedId), tripStatus === 'open' && tripView.trip.riders.some((r) => r.studentId === sharedId), 'homes come with an open trip, for its own riders');
+    assert.ok(!JSON.stringify(tripView.homes).includes('consent'), 'only the place and its words, never the consent record');
+    await bus(op(), {op: 'set-crew', busId: live.bus, accountIds: [driverId]});
+    const onlyNewBus = (await call(driver(), '/api/bus')).json.buses.filter((b) => b.id === live.bus);
+    await DB.prepare('DELETE FROM khotwa_bus_crew WHERE account_id = ? AND bus_id <> ?').bind(driverId, live.bus).run();
+    assert.equal(onlyNewBus.length, 1);
+    assert.ok((await call(driver(), '/api/bus')).json.buses.every((b) => b.id === live.bus), 'a driver of one bus reads the children of that bus only');
+    assert.ok(!(await call(sessions.deputy.a, `/api/bus-school?student=${sharedId}`)).text.includes('24.70112'), 'Student Affairs reads boardings, not the place');
+    assert.equal((await call(sessions.parent.b, '/api/parent/bus')).text.includes('24.70112'), false);
+  });
+
+  await check('the parent takes the place away and it is deleted, not hidden', async () => {
+    assert.equal((await call(sessions.parent.a, '/api/parent/bus', {method: 'POST', body: {op: 'remove-home', schoolId: A.id, studentId: sharedId}})).status, 404, 'not his child');
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_homes')).n, 1);
+    assert.equal((await call(sessions.parent.ab, '/api/parent/bus', {method: 'POST', body: {op: 'remove-home', schoolId: A.id, studentId: sharedId}})).status, 200);
+    assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_homes')).n, 0, 'deleted, not hidden');
+    assert.equal((await call(sessions.parent.ab, '/api/parent/bus')).json.schools[0].children.find((c) => c.id === sharedId).home, null);
+    // One place stays for the last check, which deletes the school: it must take the places and the trails with it.
+    await call(sessions.parent.ab, '/api/parent/bus', {method: 'POST', body: {op: 'save-home', schoolId: A.id, studentId: sharedId, lat: 24.7, lng: 46.7, label: '', consent: true}});
+    assert.ok((await one('SELECT COUNT(*) AS n FROM khotwa_bus_pings WHERE school_id = ?', A.id)).n > 0);
+  });
+
   // ---- 6. One school, and the evidence -------------------------------------------------------------------------------------------------------
 
   await check('school b sees nothing of school a and cannot change anything of it', async () => {
@@ -620,7 +833,7 @@ try {
   });
 
   await check('a school that is deleted takes its buses, trips, boardings and notices with it, and nobody else\'s', async () => {
-    const countOf = async (school) => (await Promise.all(['khotwa_buses', 'khotwa_bus_routes', 'khotwa_bus_stops', 'khotwa_bus_riders', 'khotwa_bus_cards', 'khotwa_bus_trips', 'khotwa_bus_events', 'khotwa_bus_notices', 'khotwa_bus_alerts', 'khotwa_bus_devices', 'khotwa_bus_crew']
+    const countOf = async (school) => (await Promise.all(['khotwa_buses', 'khotwa_bus_routes', 'khotwa_bus_stops', 'khotwa_bus_riders', 'khotwa_bus_cards', 'khotwa_bus_trips', 'khotwa_bus_events', 'khotwa_bus_notices', 'khotwa_bus_alerts', 'khotwa_bus_devices', 'khotwa_bus_crew', 'khotwa_bus_live', 'khotwa_bus_pings', 'khotwa_bus_homes']
       .map(async (table) => (await one(`SELECT COUNT(*) AS n FROM ${table} WHERE school_id = ?`, school.id)).n))).reduce((a, b) => a + b, 0);
     await bus(sessions.bus.operator.b, {op: 'save-bus', name: 'باص المدرسة ب', capacity: 10});
     const [a0, b0] = [await countOf(A), await countOf(B)];

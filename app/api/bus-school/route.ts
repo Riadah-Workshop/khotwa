@@ -5,6 +5,9 @@
 //   GET ?trip=<id>         one trip in full: who boarded and left, when, how, the log with every correction
 //   GET ?student=<id>      one child's bus history, newest first (the answer when a parent asks «was he on the bus?»)
 //   GET ?alerts=1          the open alerts and the last settled ones
+//   GET ?live=1            the open trips with where each bus is now (null until its driver's phone sends the first point)
+//   GET ?trail=<id>        where one trip went (thinned points; kept 30 days)
+//   GET ?absences=1        the children who will not ride today and on the next school day because their parent sent an absence excuse (the days only)
 //   POST {op:'resolve-alert', alertId, resolution}   a person read an alert and says what was done
 //
 // The records are never changed from here: a correction is a row that takes an earlier row back, written by the crew or the operator during the trip.
@@ -13,12 +16,14 @@ import {denyReadOnlyWrite, getChatGPTUser, getKhotwaAccess} from '../../chatgpt-
 import {getTenantDb} from '../../../lib/school-tenancy';
 import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
-import {saudiNow} from '../../../lib/school-calendar';
+import {addDays, firstSchoolDay, saudiNow} from '../../../lib/school-calendar';
+import {loadHolidays} from '../../../lib/school-calendar-db';
 import {BUS_PROBLEMS} from '../../../lib/bus-rules';
 import type {BusProblem} from '../../../lib/bus-rules';
 import {idOf, readBody, statusOf, textOf} from '../../../lib/bus-http';
 import {loadAlerts, resolveAlert, studentHistory, tripLines} from '../../../lib/bus-school';
-import {tripView} from '../../../lib/bus-trips';
+import {tripView, upcomingAbsences} from '../../../lib/bus-trips';
+import {liveTrips, trailOf} from '../../../lib/bus-live';
 
 export const dynamic = 'force-dynamic';
 const E = env as unknown as {DB: D1Database; KHOTWA_PUBLIC_ORIGINS?: string};
@@ -51,6 +56,17 @@ export async function GET(request: Request) {
       return json({student: child, history: await studentHistory(E.DB, me.schoolId, child.id, 120)});
     }
     if (url.searchParams.get('alerts')) return json(await loadAlerts(E.DB, me.schoolId, {open: 100, settled: 30}));
+    if (url.searchParams.get('live')) return json({live: await liveTrips(E.DB, me.schoolId, null, nowMs), now: new Date(nowMs).toISOString()});
+    const trailId = url.searchParams.get('trail');
+    if (trailId) {
+      const trail = await trailOf(E.DB, me.schoolId, idOf(trailId));
+      return trail ? json({trail}) : fail('not_found');
+    }
+    if (url.searchParams.get('absences')) {
+      const today = saudiNow(new Date(nowMs)).day;
+      const next = firstSchoolDay(addDays(today, 1), await loadHolidays(E.DB)) ?? addDays(today, 1);
+      return json({today, next, absences: await upcomingAbsences(E.DB, me.schoolId, null, [today, next])});
+    }
     const asked = url.searchParams.get('day') ?? '';
     const today = saudiNow(new Date(nowMs)).day;
     const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;

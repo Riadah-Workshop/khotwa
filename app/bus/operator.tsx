@@ -2,11 +2,13 @@
 // The operator's page («مشغّل النقل المدرسي»): today's trips and the alerts, then the setting-up (buses, routes and children, cards, team). The operator watches and sets up;
 // the driver and the escort run the trips (app/bus/crew-home.tsx), so here a trip can be looked at and corrected but not started, scanned or closed.
 import {useCallback, useState} from 'react';
-import {Bus, Check, Map, QrCode, RefreshCw, Users, X} from 'lucide-react';
+import {Bus, Check, Map, MapPin, QrCode, RefreshCw, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './bus.css';
 import {Badge, Card, Empty, Notice, PageHead, TabPanel, Tabs} from '../ui/kx';
+import AbsenceList from './absence-list';
 import AlertList from './alert-list';
+import LivePanel from './live-panel';
 import BusesTab from './operator-buses';
 import CardsTab from './operator-cards';
 import RoutesTab from './operator-routes';
@@ -21,7 +23,7 @@ import {say, timeText} from '../../lib/bus-client';
 import type {Language} from '../../lib/bus-client';
 import {DIRECTION_LABELS} from '../../lib/bus-rules';
 
-type Tab = 'today' | 'buses' | 'routes' | 'cards' | 'team';
+type Tab = 'today' | 'live' | 'buses' | 'routes' | 'cards' | 'team';
 
 export default function OperatorScreen({home, language, reload}: {home: Home; language: Language; reload: () => void}) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
@@ -62,6 +64,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
 
     <Tabs idPrefix="bus" label={t('أقسام النقل المدرسي', 'School bus sections')} rtl={language === 'ar'} value={tab} onChange={(id) => setTab(id as Tab)} items={[
       {id: 'today', label: t('اليوم', 'Today'), icon: <Bus size={18}/>, tone: 'green', badge: alertCount},
+      {id: 'live', label: t('الخريطة المباشرة', 'Live map'), icon: <MapPin size={18}/>, tone: 'blue'},
       {id: 'buses', label: t('الحافلات', 'Buses'), icon: <Bus size={18}/>, tone: 'blue'},
       {id: 'routes', label: t('المسارات والطلاب', 'Routes and children'), icon: <Map size={18}/>, tone: 'blue'},
       {id: 'cards', label: t('البطاقات', 'Cards'), icon: <QrCode size={18}/>, tone: 'violet'},
@@ -73,6 +76,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
         if (answer.ok) reload();
         return answer.ok ? '' : answer.error;
       }}/>
+      <AbsenceList absences={home.absences} language={language}/>
       {home.buses.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد حافلات بعد. ابدأ من تبويب «الحافلات».', 'No buses yet. Start with the «Buses» tab.')}</Empty>}
       {home.buses.map((bus) => <Card key={bus.id} tone="green" icon={<Bus size={18}/>} title={bus.name} description={bus.crew.map((member) => member.name).join('، ') || t('بلا طاقم', 'no crew')}>
         {bus.routes.length === 0 && <p className="bus-meta">{t('لا مسارات.', 'No routes.')}</p>}
@@ -86,6 +90,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
         </ul>
       </Card>)}
     </TabPanel>
+    <TabPanel idPrefix="bus" id="live" active={tab === 'live'}>{tab === 'live' && <LivePanel language={language} source="bus"/>}</TabPanel>
     <TabPanel idPrefix="bus" id="buses" active={tab === 'buses'}><BusesTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="routes" active={tab === 'routes'}><RoutesTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="cards" active={tab === 'cards'}><CardsTab {...props}/></TabPanel>

@@ -2,11 +2,12 @@
 // «النقل المدرسي» for Student Affairs (docs/SCHOOL-BUS.md): the day's trips with their counts, the alerts nobody has settled, one child's record («was he on the bus?»),
 // and the bus staff accounts. The drivers and the escorts run the trips from their own page (/bus); this is where the school watches and answers a parent.
 import {useEffect, useMemo, useState} from 'react';
-import {AlarmClock, Bus, Check, Mail, Plus, Power, RefreshCw, Search, UserRound, Users, X} from 'lucide-react';
+import {AlarmClock, Bus, Check, Mail, Map, Plus, Power, RefreshCw, Search, UserRound, Users, X} from 'lucide-react';
 import './ui/kx.css';
 import './bus/bus.css';
 import {Badge, Card, Empty, Notice, TabPanel, Tabs} from './ui/kx';
 import AlertList from './bus/alert-list';
+import LivePanel from './bus/live-panel';
 import {schoolGet, schoolPost, staffGet, staffPost} from './bus/bus-api';
 import type {AlertOut, StaffOut, TripOut} from './bus/bus-types';
 import type {HistoryLine, TripLine} from '../lib/bus-school';
@@ -16,7 +17,7 @@ import {DIRECTION_LABELS, reasonText} from '../lib/bus-rules';
 
 type StudentRow = {id: string; name: string; grade: string; classroom: string; active?: number | boolean};
 type Day = {day: string; today: string; trips: TripLine[]; alerts: AlertOut[]};
-type Tab = 'today' | 'child' | 'staff';
+type Tab = 'today' | 'live' | 'child' | 'staff';
 const KIND_TEXT = {operator: {ar: 'مشغّل النقل', en: 'Operator'}, driver: {ar: 'سائق', en: 'Driver'}, escort: {ar: 'مرافق', en: 'Escort'}} as const;
 const METHOD_TEXT: Record<string, {ar: string; en: string}> = {qr: {ar: 'بطاقة QR', en: 'QR card'}, device: {ar: 'جهاز ثابت', en: 'Fixed reader'}, manual: {ar: 'يدويًا', en: 'By hand'}, system: {ar: 'النظام', en: 'System'}};
 
@@ -65,6 +66,7 @@ export default function BusBoardPanel({language, readOnly, students}: {language:
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
     <Tabs idPrefix="busboard" label={t('أقسام النقل المدرسي', 'School bus sections')} rtl={!en} value={tab} onChange={(id) => setTab(id as Tab)} items={[
       {id: 'today', label: t('رحلات اليوم', 'Today\'s trips'), icon: <Bus size={18}/>, tone: 'green', badge: alertCount},
+      {id: 'live', label: t('الخريطة المباشرة', 'Live map'), icon: <Map size={18}/>, tone: 'blue'},
       {id: 'child', label: t('سجل طالب', 'A child\'s record'), icon: <UserRound size={18}/>, tone: 'blue'},
       {id: 'staff', label: t('الحسابات', 'Accounts'), icon: <Users size={18}/>, tone: 'teal'},
     ]}/>
@@ -105,6 +107,7 @@ export default function BusBoardPanel({language, readOnly, students}: {language:
         </li>)}</ul>}
       </Card>}
     </TabPanel>
+    <TabPanel idPrefix="busboard" id="live" active={tab === 'live'}>{tab === 'live' && <LivePanel language={language} source="school"/>}</TabPanel>
     <TabPanel idPrefix="busboard" id="child" active={tab === 'child'}><ChildRecord language={language} students={students}/></TabPanel>
     <TabPanel idPrefix="busboard" id="staff" active={tab === 'staff'}><StaffAccounts language={language} readOnly={readOnly}/></TabPanel>
   </section>;

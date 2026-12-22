@@ -73,6 +73,7 @@ const OWN_PROTECTION={
  'parent/complaints/route.ts':'a parent opens, answers, reads and closes his own children\'s complaints only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
  'parent/child-info/route.ts':'a parent adds, changes and deletes his own children\'s emergency contacts and notes only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
  'parent/activities/route.ts':'a parent answers for her own children only (the child must be on her own grant); the gateway keeps every other role out of /api/parent/',
+ 'parent/bus/route.ts':'a parent puts, changes and removes the pick-up place of his own children only, with his consent in so many words (each child must be on his own grant in a school he is linked to); the route refuses every other role, and the gateway keeps every other role out of /api/parent/',
  'parent/absence/file/route.ts':'a parent attaches a file to her own notice only; the gateway keeps every other role out of /api/parent/',
  'parent/push/route.ts':'a parent registers and removes her own phone for notifications only; the gateway keeps every other role out of /api/parent/',
  'bus/route.ts':'the bus staff\'s own API: the route serves bus staff only (checked inside), the crew only on the buses they crew, and the operator only on his own school\'s buses; every step is a row written for the signed school',

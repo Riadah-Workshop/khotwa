@@ -6,6 +6,7 @@ import {Bus, Check, Play, RefreshCw, X} from 'lucide-react';
 import '../ui/kx.css';
 import './bus.css';
 import {Badge, Card, Empty, Notice, PageHead} from '../ui/kx';
+import AbsenceList from './absence-list';
 import TripPanel from './trip-panel';
 import {busPost} from './bus-api';
 import type {Home} from './bus-types';
@@ -34,6 +35,7 @@ export default function CrewHome({home, language, reload}: {home: Home; language
       description={t('اختر المسار وابدأ الرحلة. تُحفظ كل حركة باسمك ووقتها، ويصل ولي الأمر إشعار عند صعود الطالب ونزوله.', 'Choose the route and start the trip. Every row is saved under your name and time, and the parent is notified when the child gets on and off.')}
       actions={<button type="button" className="kx-btn" onClick={reload}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>}/>
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
+    <AbsenceList absences={home.absences} language={language}/>
     {home.buses.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد حافلة مسندة إليك. اطلب من مشغّل النقل المدرسي إضافتك إلى طاقم حافلة.', 'No bus is assigned to you. Ask the bus operator to add you to a bus crew.')}</Empty>}
     {home.buses.map((bus) => <Card key={bus.id} tone="green" icon={<Bus size={18}/>} title={bus.name} description={[bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`].filter(Boolean).join(' • ')}>
       {!bus.active && <Notice tone="amber" icon={<X size={18}/>}>{t('هذه الحافلة موقوفة.', 'This bus is switched off.')}</Notice>}

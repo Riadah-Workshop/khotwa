@@ -4,6 +4,7 @@ import {clockText, effectiveEvents, isAlertKind, splitFlags, statusesOf} from '.
 import type {AlertKind, BusProblem, Direction, TripEvent} from './bus-rules.ts';
 import {cleanPlainText} from './plain-text.ts';
 import {tripOut, loadTrip} from './bus-trips.ts';
+import {ageSeconds, isStale} from './bus-places.ts';
 
 const idOk = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
 
@@ -92,10 +93,12 @@ export type ParentBusOut = {
   studentId: string;
   assignments: {routeName: string; direction: Direction; busName: string; plate: string; stopName: string; plannedTime: string}[];
   today: {state: 'none' | 'waiting' | 'on_bus' | 'off' | 'not_riding'; lines: {kind: 'board' | 'alight' | 'skip'; at: string; clock: string; busName: string; stopName: string}[]};
+  /** The bus now, only while this child's trip is open and he is waiting for the bus or on it. `position` is null until the driver's phone sends the first point. */
+  live: {direction: Direction; busName: string; position: {lat: number; lng: number; speedKmh: number | null; at: string; ageSec: number; stale: boolean} | null} | null;
 };
 
 /** What one parent sees of one child: where he rides, and today's boardings and leavings in order. Nothing of other children, drivers or other trips. */
-export async function parentBus(db: D1Database, schoolId: string, studentId: string, day: string): Promise<ParentBusOut> {
+export async function parentBus(db: D1Database, schoolId: string, studentId: string, day: string, nowMs: number = Date.now()): Promise<ParentBusOut> {
   const assignments = (await db.prepare(
     `SELECT r.name AS route_name, r.direction, b.name AS bus_name, b.plate, s.name AS stop_name, s.planned_time
        FROM khotwa_bus_riders d JOIN khotwa_bus_routes r ON r.id = d.route_id JOIN khotwa_buses b ON b.id = r.bus_id JOIN khotwa_bus_stops s ON s.id = d.stop_id
@@ -110,8 +113,26 @@ export async function parentBus(db: D1Database, schoolId: string, studentId: str
   const standing = effectiveEvents(events);
   const byId = new Map(rows.map((row) => [row.id, row] as const));
   const last = statusesOf(standing).get(studentId);
+  // The bus is shown to the parent only during the trip of his own child, and only until the child is off the bus or is not riding: he does not follow a bus that has
+  // nothing more to do with him.
+  let live: ParentBusOut['live'] = null;
+  const open = await db.prepare(
+    `SELECT t.id, t.direction, t.bus_name, l.lat, l.lng, l.speed_kmh, l.at
+       FROM khotwa_bus_trip_riders tr JOIN khotwa_bus_trips t ON t.id = tr.trip_id LEFT JOIN khotwa_bus_live l ON l.trip_id = t.id AND l.school_id = t.school_id
+      WHERE tr.student_id = ? AND t.school_id = ? AND t.service_date = ? AND t.status = 'open' ORDER BY t.started_at DESC LIMIT 1`,
+  ).bind(studentId, schoolId, day).first<{id: string; direction: Direction; bus_name: string; lat: number | null; lng: number | null; speed_kmh: number | null; at: string | null}>();
+  if (open) {
+    const own = effectiveEvents(events.filter((_, index) => rows[index].trip_id === open.id));
+    const status = statusesOf(own).get(studentId) ?? 'pending';
+    if (status === 'pending' || status === 'on_bus') {
+      const point = open.lat !== null && open.lng !== null && open.at;
+      const age = point ? ageSeconds(open.at as string, nowMs) : 0;
+      live = {direction: open.direction, busName: open.bus_name, position: point ? {lat: open.lat as number, lng: open.lng as number, speedKmh: open.speed_kmh, at: open.at as string, ageSec: age, stale: isStale(age)} : null};
+    }
+  }
   return {
     studentId,
+    live,
     assignments: assignments.map((row) => ({routeName: row.route_name, direction: row.direction, busName: row.bus_name, plate: row.plate, stopName: row.stop_name, plannedTime: row.planned_time})),
     today: {
       state: last === 'on_bus' ? 'on_bus' : last === 'off' ? 'off' : last === 'skipped' ? 'not_riding' : assignments.length ? 'waiting' : 'none',

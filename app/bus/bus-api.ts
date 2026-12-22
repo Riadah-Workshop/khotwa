@@ -27,9 +27,11 @@ export const schoolPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer
 export const staffGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus-staff', {method: 'GET'});
 export const staffPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus-staff', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 
+export const parentBusPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/parent/bus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+
 export const newRequestId = (): string => globalThis.crypto.randomUUID();
 
-/** The phone's place, once, if the person allows it and it answers soon; otherwise null. A stop's place is captured this one way, never tracked. */
+/** The phone's place, once, if the person allows it and it answers soon; otherwise null. A stop's place and a child's pick-up place are captured this way, once; the bus's own position is sent by bus-tracker.ts while a trip is open. */
 export function currentPlace(): Promise<{lat: number; lng: number} | null> {
   return new Promise((resolve) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) { resolve(null); return; }
