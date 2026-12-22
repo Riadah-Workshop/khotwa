@@ -23,6 +23,7 @@ import {handleAccountData} from './account-data.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
+import {isBusStaff} from './bus-account.ts';
 import type {SchoolRole} from './school-tenancy';
 import {escapeHtml} from './html-escape.ts';
 import {isLegalPath,legalLinks,legalResponse} from './legal-pages.ts';
@@ -65,7 +66,7 @@ async function readToken(secret:string,token:string):Promise<SessionClaims|null>
  const bytes=await signedBytes(secret,token);if(!bytes)return null;
  try{
   const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as SessionClaims;
-  if(!v||!['main_admin','deputy','manager','absence_officer','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||(v.rm!==undefined&&(v.rm!==1||v.role==='main_admin'))||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+sessionSeconds(v))return null;
+  if(!v||!['main_admin','deputy','manager','absence_officer','bus_staff','parent','fushati_admin','fushati_agent'].includes(v.role)||typeof v.e!=='string'||typeof v.uid!=='string'||typeof v.sid!=='string'||!Number.isInteger(v.ver)||!Number.isSafeInteger(v.exp)||(v.rm!==undefined&&(v.rm!==1||v.role==='main_admin'))||v.exp<=Math.floor(Date.now()/1000)||v.exp>Math.floor(Date.now()/1000)+sessionSeconds(v))return null;
   if(v.sid!=='default'&&!/^[a-f0-9]{12}$/.test(v.sid))return null;
   return v;
  }catch{return null;}
@@ -89,7 +90,7 @@ function loginPage(returnTo:string,error=false,english=false,expired=false):Resp
 }
 // The page behind the sign-in: shown only when the details typed open more than one account. Nothing is opened until one is chosen.
 type PortalChoice={index:number;label:string;detail:string};
-const ROLE_LABEL:Record<string,[string,string]>={main_admin:['مدير النظام','System administrator'],deputy:['وكيل شؤون الطلاب','Student Affairs'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],parent:['ولي الأمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
+const ROLE_LABEL:Record<string,[string,string]>={main_admin:['مدير النظام','System administrator'],deputy:['وكيل شؤون الطلاب','Student Affairs'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],bus_staff:['طاقم النقل المدرسي','School transport staff'],parent:['ولي الأمر','Parent'],fushati_admin:['مدير فسحتي','Cafeteria administrator'],fushati_agent:['موظف المقصف','Cafeteria agent']};
 function gatewayPage(choices:PortalChoice[],returnTo:string,english=false,error=false):Response{
  const en=english;
  const t=(ar:string,eng:string)=>en?eng:ar;
@@ -99,7 +100,7 @@ function gatewayPage(choices:PortalChoice[],returnTo:string,english=false,error=
  return new Response(content,{status:error?400:200,headers:htmlHeaders});
 }
 // What the activation page calls the account, by role: the absence officer is not «the agent» (lib/deputy-invites.ts, activationAccount).
-const ACTIVATION_ROLE={deputy:{title:'تفعيل الوكيل',signIn:'تسجيل دخول وكيل شؤون الطلاب',login:'/login'},manager:{title:'تفعيل مدير المدرسة',signIn:'تسجيل دخول مدير المدرسة',login:'/manager-login'},absence_officer:{title:'تفعيل مسؤول الغياب',signIn:'تسجيل دخول مسؤول الغياب',login:'/login'}} as const;
+const ACTIVATION_ROLE={deputy:{title:'تفعيل الوكيل',signIn:'تسجيل دخول وكيل شؤون الطلاب',login:'/login'},manager:{title:'تفعيل مدير المدرسة',signIn:'تسجيل دخول مدير المدرسة',login:'/manager-login'},absence_officer:{title:'تفعيل مسؤول الغياب',signIn:'تسجيل دخول مسؤول الغياب',login:'/login'},bus_staff:{title:'تفعيل حساب النقل المدرسي',signIn:'تسجيل دخول النقل المدرسي',login:'/login'}} as const;
 type ActivationRole=keyof typeof ACTIVATION_ROLE;
 function activationPage(token:string,fullName:string,school:string,error='',success=false,role:ActivationRole='deputy'):Response{
  const label=ACTIVATION_ROLE[role]||ACTIVATION_ROLE.deputy;
@@ -152,7 +153,7 @@ type CafeteriaRow={id:string;email:string;full_name:string;role:string;active:nu
 type ParentRow={phone:string;password_hash:string;session_version:number};
 type SessionAccountRow={email:string;full_name:string;school_id:string;active:number;session_version:number;activated_at:string|null;school_active:number;school_name:string;is_manager:number};
 type AdminInfo={email:string;passwordHash:string;version:number};
-const ROLE_LIST=['main_admin','deputy','manager','absence_officer','parent','fushati_admin','fushati_agent'];
+const ROLE_LIST=['main_admin','deputy','manager','absence_officer','bus_staff','parent','fushati_admin','fushati_agent'];
 const MAX_PORTALS=6;
 const PORTALS_COOKIE='__Host-khotwa_portals';
 const portalsCookie=(token:string)=>`${PORTALS_COOKIE}=${token}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
@@ -188,14 +189,14 @@ async function readPortals(secret:string,token:string):Promise<PortalClaim[]>{
  }catch{return [];}
 }
 /** The page an account opens first. */
-function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='default'?'/admin':c.role==='manager'?'/manager':c.role==='absence_officer'?'/absence':c.role==='parent'?'/parent':c.role==='fushati_admin'?'/fushati/admin':c.role==='fushati_agent'?'/fushati/agent':'/';}
+function homeFor(c:PortalClaim):string{return c.role==='main_admin'&&c.sid==='default'?'/admin':c.role==='manager'?'/manager':c.role==='absence_officer'?'/absence':c.role==='bus_staff'?'/bus':c.role==='parent'?'/parent':c.role==='fushati_admin'?'/fushati/admin':c.role==='fushati_agent'?'/fushati/agent':'/';}
 /** Where to go after signing in: the page asked for when this account may open it, otherwise its own first page. */
 function landing(c:PortalClaim,target:string):string{
  const home=homeFor(c);if(target==='/'||target===home)return home;
  const path=target.split(/[?#]/)[0];
  // Every account's own pages: «تنزيل بياناتي» for all, «حسابي» for the school's staff.
  if(c.role!=='main_admin'&&path==='/account/data')return target;
- if(path==='/account'&&(c.role==='deputy'||c.role==='manager'||c.role==='absence_officer'))return target;
+ if(path==='/account'&&(c.role==='deputy'||c.role==='manager'||c.role==='absence_officer'||c.role==='bus_staff'))return target;
  const own=c.role==='main_admin'?(path==='/admin'||path.startsWith('/admin/')):c.role==='deputy'?!(path==='/admin'||path.startsWith('/admin/')||path.startsWith('/manager')||path.startsWith('/parent')||path.startsWith('/absence')||path.startsWith('/fushati')):path===home;
  return own?target:home;
 }
@@ -216,7 +217,7 @@ function appAccount(c:PortalClaim,name:string|null,school:string|null,mustChange
 }
 /** A parent still on the temporary password the school gave (lib/parent-password.ts): the app then opens its password screen first. */
 async function mustChangeOf(env:AuthEnv,c:PortalClaim):Promise<boolean>{return c.role==='parent'&&!!env.DB&&await parentMustChangePassword(env.DB,c.phone||'');}
-const APP_ROLE_LABEL:Record<string,[string,string]>={deputy:['وكيل شؤون الطلاب','Student Affairs Agent'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],parent:['ولي أمر','Parent'],fushati_admin:['مدير فسحتي','Fushati manager'],fushati_agent:['موظف فسحتي','Fushati staff'],main_admin:['مدير النظام','System administrator']};
+const APP_ROLE_LABEL:Record<string,[string,string]>={deputy:['وكيل شؤون الطلاب','Student Affairs Agent'],manager:['مدير المدرسة','School manager'],absence_officer:['مسؤول الغياب','Absence officer'],bus_staff:['طاقم النقل المدرسي','School transport staff'],parent:['ولي أمر','Parent'],fushati_admin:['مدير فسحتي','Fushati manager'],fushati_agent:['موظف فسحتي','Fushati staff'],main_admin:['مدير النظام','System administrator']};
 type LoginWho={raw:string;email:string;phone:string;agent:string;key:string};
 /** What was typed in the one box, read every way it could be meant: an e-mail, a parent's mobile, a cafeteria agent's mobile or national ID. */
 function loginIdentity(input:string):LoginWho{
@@ -241,7 +242,7 @@ async function findPortals(env:AuthEnv,admin:AdminInfo,who:LoginWho,password:str
     await db.prepare('UPDATE khotwa_accounts SET first_login_at=COALESCE(first_login_at,?) WHERE id=?').bind(new Date().toISOString(),row.id).run();
     // A manager is a manager first; otherwise the account is an absence officer when it has a row in that table, else a Student Affairs Agent.
     // If that cannot be read the sign-in is refused (thrown), never opened as the wrong role.
-    found.push({e:row.email,uid:row.id,role:row.is_manager?'manager':await isAbsenceOfficer(db,row.id)?'absence_officer':'deputy',sid:row.school_id,ver:row.session_version});
+    found.push({e:row.email,uid:row.id,role:row.is_manager?'manager':await isAbsenceOfficer(db,row.id)?'absence_officer':await isBusStaff(db,row.id)?'bus_staff':'deputy',sid:row.school_id,ver:row.session_version});
    }
   });
   await attempt(async()=>{
@@ -271,11 +272,12 @@ async function verifyClaim(env:AuthEnv,claim:PortalClaim,admin:{email:string;ver
    if(claim.sid!=='default'){const r=await env.DB?.prepare('SELECT active FROM khotwa_schools WHERE id=?').bind(claim.sid).first<{active:number}>();if(!r?.active)return bad;}
    return {ok:true,name:null,school:null};
   }
-  if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer'){
+  if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer'||claim.role==='bus_staff'){
    const r=await env.DB?.prepare('SELECT a.email,a.full_name,a.school_id,a.active,a.session_version,a.activated_at,s.active AS school_active,s.name AS school_name,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=?').bind(claim.uid).first<SessionAccountRow>();
    if(!r||!r.active||!r.activated_at||!r.school_active||r.email!==claim.e||r.school_id!==claim.sid||r.session_version!==claim.ver||Boolean(r.is_manager)!==(claim.role==='manager'))return bad;
    // The three kinds of school account share one table; which one this is must still be what the signed claim says.
    if(!r.is_manager&&(await isAbsenceOfficer(env.DB!,claim.uid))!==(claim.role==='absence_officer'))return bad;
+   if(!r.is_manager&&(await isBusStaff(env.DB!,claim.uid))!==(claim.role==='bus_staff'))return bad;
    return {ok:true,name:r.full_name,school:r.school_name};
   }
   if(claim.role==='fushati_admin'||claim.role==='fushati_agent'){
@@ -306,6 +308,8 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/healthz')return {response:Response.json({service:'khotwa',status:'up',auth_revision:AUTH_AUDIT_REVISION},{headers:{'Cache-Control':'no-store'}})};
  // Public webhook access is safe only because the route verifies the Resend Svix signature.
  if(path==='/api/webhooks/resend')return {request:new Request(request,{headers})};
+ // A reader fixed in a school bus sends boardings with its own key, no account: the route checks the key, the bus it belongs to and the rate (app/api/bus-device, docs/SCHOOL-BUS.md).
+ if(path==='/api/bus-device'&&request.method==='POST')return {request:new Request(request,{headers})};
  // The payment provider's call that an invoice was paid: the route checks our own signature in the address and then asks the provider itself (app/api/webhooks/moyasar).
  if(path==='/api/webhooks/moyasar'&&request.method==='POST')return {request:new Request(request,{headers})};
  // The privacy policy and the terms of use: public pages for everybody, signed in or not, and for the app stores (lib/legal-pages.ts).
@@ -526,7 +530,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  // «حسابي»: the school's staff (Student Affairs agent, school manager, absence officer) manage their own account here. It is placed before
  // the walls because it is the person's own account, not school records: the read-only manager may still change their own password.
  if(path==='/account'||path.startsWith('/api/account/')){
-  if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer')return identified();
+  if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer'||claim.role==='bus_staff')return identified();
   const home=claim.role==='main_admin'?'/admin':homeFor(claim);
   return {response:path.startsWith('/api/')?Response.json({error:'School staff accounts only'},{status:403,headers:{'Cache-Control':'no-store'}}):redirect(home)};
  }
@@ -545,6 +549,13 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(claim.role==='absence_officer'){
   if(path==='/')return {response:redirect('/absence')};
   if(!(path==='/absence'||path==='/api/absence-officer'))return {response:path.startsWith('/api/')?Response.json({error:'Absence officer role'},{status:403,headers:{'Cache-Control':'no-store'}}):redirect('/absence')};
+  return identified();
+ }
+ // School bus staff (operator, driver, escort) reach their one page and its own API and nothing else; the page and the API decide what each kind may
+ // do (docs/SCHOOL-BUS.md). A bus account never sees student records, the inbox or the Student Affairs screens.
+ if(claim.role==='bus_staff'){
+  if(path==='/')return {response:redirect('/bus')};
+  if(!(path==='/bus'||path==='/api/bus'||path.startsWith('/api/bus/')))return {response:path.startsWith('/api/')?Response.json({error:'School transport staff role'},{status:403,headers:{'Cache-Control':'no-store'}}):redirect('/bus')};
   return identified();
  }
  // Notifications: every signed-in role has an inbox, the read-only manager and the parent included. The route itself decides who may send.
@@ -568,6 +579,10 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  // The absence officer's page is the officer's alone (the officer is walled in above; everybody else is sent back to their own home).
  if(path==='/absence')return {response:redirect('/')};
  if(path==='/api/absence-officer')return {response:Response.json({error:'Absence officer only'},{status:403,headers:{'Cache-Control':'no-store'}})};
+ // The bus page and its API are the bus staff's alone (walled in above). The school's own side (/api/bus-staff, /api/bus-school) and the parent's
+ // (/api/parent/bus) are decided by their routes and by the parent wall below.
+ if(path==='/bus')return {response:redirect('/')};
+ if(path==='/api/bus'||path.startsWith('/api/bus/'))return {response:Response.json({error:'School transport staff only'},{status:403,headers:{'Cache-Control':'no-store'}})};
  if(claim.role!=='manager'&&(path==='/manager'||path.startsWith('/api/manager/'))&&claim.role!=='main_admin')return {response:path.startsWith('/api/')?Response.json({error:'غير مسموح'},{status:403}):redirect('/')};
  if(claim.role==='parent'){
   if(path==='/' )return {response:redirect('/parent')};

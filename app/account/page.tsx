@@ -8,7 +8,7 @@ import './profile.css';
 type SignIn = {at: string; channel: string};
 type Profile = {email: string; fullName: string; firstLoginAt: string | null; schoolName: string; roleLabel: string; role?: string; passwordSetAt: string | null; recentSignIns: SignIn[]; pendingEmail: string};
 /** Where «العودة» goes: each of the school's staff roles has its own home. */
-const HOME: Record<string, string> = {deputy: '/', manager: '/manager', absence_officer: '/absence'};
+const HOME: Record<string, string> = {deputy: '/', manager: '/manager', absence_officer: '/absence', bus_staff: '/bus'};
 const CHANNEL: Record<string, string> = {web: 'المتصفح', android: 'تطبيق أندرويد', ios: 'تطبيق آيفون'};
 const when = (value: string | null) => {
   if (!value) return '—';

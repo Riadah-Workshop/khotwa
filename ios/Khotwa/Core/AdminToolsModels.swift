@@ -118,7 +118,7 @@ struct ChangeTargets: Codable, Equatable {
 }
 
 enum ChangeLogRules {
-    static let roles = ["main_admin", "manager", "deputy", "absence_officer", "parent", "fushati_admin", "fushati_agent"]
+    static let roles = ["main_admin", "manager", "deputy", "absence_officer", "bus_staff", "parent", "fushati_admin", "fushati_agent"]
     static let pageSize = 100
     static let queryMax = 100
 
@@ -128,6 +128,7 @@ enum ChangeLogRules {
         case "manager": return lang.t("مدير المدرسة", "School manager")
         case "deputy": return lang.t("وكيل شؤون الطلاب", "Student Affairs Agent")
         case "absence_officer": return lang.t("مسؤول الغياب", "Absence officer")
+        case "bus_staff": return lang.t("طاقم النقل المدرسي", "School transport staff")
         case "parent": return lang.t("ولي أمر", "Parent")
         case "fushati_admin": return lang.t("مدير فسحتي", "Fushati manager")
         case "fushati_agent": return lang.t("موظف فسحتي", "Fushati staff")

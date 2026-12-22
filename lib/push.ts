@@ -65,6 +65,14 @@ export function activityPush(notificationId?: string): PushMessage {
 export function complaintPush(notificationId?: string): PushMessage {
   return {title: 'الشكاوى', body: `لديك تحديث على شكوى. ${OPEN}`, kind: 'notice', notificationId};
 }
+/**
+ * A child boarded or left the school bus. It says which, and not who or when: a lock screen names no child (the rule above). The details (the name, the bus, the
+ * stop, the time) are in the inbox. The kind stays «notice» so the app opens the inbox, on the notice itself.
+ */
+export function busPush(event: 'board' | 'alight' | 'correction', notificationId?: string): PushMessage {
+  const what = event === 'board' ? 'صعد أحد أبنائك إلى الحافلة.' : event === 'alight' ? 'نزل أحد أبنائك من الحافلة.' : 'لديك تصحيح على تسجيل الحافلة.';
+  return {title: 'الحافلة المدرسية', body: `${what} ${OPEN}`, kind: 'notice', notificationId};
+}
 export function announcementPush(notificationId?: string): PushMessage {
   return {title: 'إعلان جديد', body: `لديك إعلان جديد من خطوة. ${OPEN}`, kind: 'announcement', notificationId};
 }

@@ -22,6 +22,23 @@ export async function parentChild(schoolId: string, phone: string, studentId: st
   });
 }
 
+/** Every child this parent's own grant names in this school, active, with his number on the record being the parent's (the school's link was shown by the caller). */
+export async function parentChildren(schoolId: string, phone: string, limit = 20): Promise<ParentChild[]> {
+  return runWithSchool({schoolId, role: 'parent', identity: phone}, async () => {
+    const db = getTenantDb();
+    const grant = await db.prepare('SELECT student_ids FROM parent_grants WHERE phone = ? AND enabled = 1').bind(phone).first<{student_ids: string}>();
+    let ids: unknown = [];
+    try { ids = JSON.parse(grant?.student_ids ?? '[]'); } catch { return []; }
+    if (!Array.isArray(ids)) return [];
+    const children: ParentChild[] = [];
+    for (const id of ids.filter((value): value is string => typeof value === 'string').slice(0, limit)) {
+      const child = await db.prepare('SELECT id, name, grade, classroom, phone, active FROM students WHERE id = ?').bind(id).first<ParentChild>();
+      if (child?.active && parentPhone(child.phone) === phone) children.push(child);
+    }
+    return children;
+  });
+}
+
 /** Of these student ids, the ones that are still active students of the signed-in school (a staff route, inside the school's session). */
 export async function activeStudentIds(ids: readonly string[]): Promise<Set<string>> {
   const found = new Set<string>();

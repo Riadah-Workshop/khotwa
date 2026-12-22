@@ -23,10 +23,12 @@ export const CHANGE_PAGE_MAX = 500;
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** Roles the gateway signs in (lib/standalone-auth.ts). A request from anything else is not logged. */
-export const CHANGE_ROLES = ['main_admin', 'manager', 'deputy', 'absence_officer', 'parent', 'fushati_admin', 'fushati_agent'] as const;
+export const CHANGE_ROLES = ['main_admin', 'manager', 'deputy', 'absence_officer', 'bus_staff', 'parent', 'fushati_admin', 'fushati_agent'] as const;
 const KNOWN_ROLES = new Set<string>(CHANGE_ROLES);
 /** Writes that are not changes of the school's data: telemetry from the apps, a phone registering for notifications (every launch), and marking an inbox message as read. */
-const QUIET: Record<string, true | Set<string>> = {'/api/app/report': true, '/api/parent/push': true, '/api/inbox': new Set(['read', 'read-all'])};
+const QUIET: Record<string, true | Set<string>> = {'/api/app/report': true, '/api/parent/push': true, '/api/inbox': new Set(['read', 'read-all']),
+  // The bus: a reader's boardings and the trip's own steps are already kept, row by row and unchangeable, in khotwa_bus_events; the change log keeps the setting-up.
+  '/api/bus-device': true, '/api/bus': new Set(['poll', 'start', 'arrive', 'scan', 'skip', 'void', 'rear-check', 'close', 'place'])};
 /** The only fields read from a request: id-like or short enumerated values. Everything else in a body is ignored. */
 const TARGET_KEYS = ['id', 'studentId', 'caseId', 'accountId', 'userId', 'schoolId', 'cafeteriaId', 'menuId', 'itemId', 'roundId', 'familyId', 'siblingId', 'visitId', 'paperId', 'templateId', 'transferId', 'messageId', 'recordId', 'table', 'key', 'date', 'day', 'status', 'type', 'kind', 'role', 'active', 'stage'];
 const COUNT_KEYS = ['ids', 'studentIds', 'students', 'rows', 'items', 'cases', 'records', 'recipients'];
@@ -246,7 +248,7 @@ export async function listChanges(db: D1Database, filter: ChangeFilter): Promise
 // ---- words ---------------------------------------------------------------------------------------------------------------------------
 export const CHANGE_ROLE_LABEL: Record<string, [string, string]> = {
   main_admin: ['مدير النظام', 'System administrator'], manager: ['مدير المدرسة', 'School manager'], deputy: ['وكيل شؤون الطلاب', 'Student Affairs agent'],
-  absence_officer: ['مسؤول الغياب', 'Absence officer'], parent: ['ولي أمر', 'Parent'], fushati_admin: ['مدير فسحتي', 'Cafeteria administrator'], fushati_agent: ['موظف المقصف', 'Cafeteria agent']
+  absence_officer: ['مسؤول الغياب', 'Absence officer'], bus_staff: ['طاقم النقل المدرسي', 'School transport staff'], parent: ['ولي أمر', 'Parent'], fushati_admin: ['مدير فسحتي', 'Cafeteria administrator'], fushati_agent: ['موظف المقصف', 'Cafeteria agent']
 };
 /** What each route does, and the operations of the routes that take an `op`. A route or operation not listed here is shown by its name. */
 export const CHANGE_ROUTE_LABEL: Record<string, [string, string]> = {
@@ -256,7 +258,7 @@ export const CHANGE_ROUTE_LABEL: Record<string, [string, string]> = {
   '/api/fushati/inventory': ['مخزون المقصف', 'Cafeteria stock'], '/api/fushati/subscription': ['اشتراك المقصف', 'Cafeteria subscription'], '/api/fushati/receipts': ['إيصالات التحويل', 'Transfer receipts'], '/api/fushati/topup': ['الشحن الإلكتروني', 'Online top-up'],
   '/api/inbox': ['الإشعارات', 'Notifications'], '/api/parents': ['حسابات أولياء الأمور', 'Parent accounts'], '/api/parent/password': ['كلمة مرور ولي الأمر', 'Parent password'],
   '/api/parent/leave': ['استئذان ولي الأمر', 'Parent leave request'], '/api/parent/absence': ['عذر غياب ولي الأمر', 'Parent absence excuse'], '/api/parent/absence/file': ['مرفق إبلاغ الغياب', 'Absence notice attachment'], '/api/absence-notices': ['إبلاغات الغياب', 'Absence notices'], '/api/parent/activities': ['رد ولي الأمر على الأنشطة', 'Parent activity answer'], '/api/activity-offers': ['موافقات الأنشطة', 'Activity approvals'], '/api/parent/child-info': ['جهات الطوارئ وملاحظات ولي الأمر', 'Parent emergency contacts and notes'], '/api/child-info': ['ملاحظات الأسر', 'Family notes'], '/api/parent/complaints': ['شكاوى ولي الأمر', 'Parent complaints'], '/api/complaints': ['الشكاوى', 'Complaints'], '/api/parent/push': ['إشعارات هاتف ولي الأمر', 'Parent phone notifications'], '/api/leave': ['الاستئذان', 'Leave requests'], '/api/absence-officer': ['تحضير مسؤول الغياب', 'Absence officer roll'],
-  '/api/absence-officers': ['مسؤولو الغياب', 'Absence officers'], '/api/attendance-report': ['تقويم الحضور', 'Attendance calendar'], '/api/siblings': ['الإخوة', 'Siblings'],
+  '/api/absence-officers': ['مسؤولو الغياب', 'Absence officers'], '/api/bus': ['النقل المدرسي', 'School transport'], '/api/bus-staff': ['حسابات النقل المدرسي', 'School transport accounts'], '/api/bus-school': ['متابعة النقل المدرسي', 'School transport follow-up'], '/api/bus-device': ['قارئ الحافلة', 'Bus reader'], '/api/attendance-report': ['تقويم الحضور', 'Attendance calendar'], '/api/siblings': ['الإخوة', 'Siblings'],
   '/api/student-care': ['رعاية الطلاب', 'Student care'], '/api/student-care/import': ['استيراد الرعاية', 'Care import'], '/api/student-import': ['استيراد الطلاب', 'Student import'],
   '/api/student-movements': ['حركة الطلاب', 'Student movements'], '/api/school-work': ['أعمال المدرسة', 'School work'], '/api/reply-templates': ['قوالب الرد', 'Reply templates'],
   '/api/platform-papers': ['أوراق المنصة', 'Platform papers'], '/api/compatibility': ['سجل التوافق', 'Compatibility log'], '/api/evidence-file': ['مرفقات الشواهد', 'Evidence files'],

@@ -80,7 +80,7 @@ struct AccountView: View {
             // creates and switches off accounts.
             if account.kind != .mainAdmin {
                 Section {
-                    if [.deputy, .manager, .absenceOfficer].contains(account.kind) {
+                    if [.deputy, .manager, .absenceOfficer, .busStaff].contains(account.kind) {
                         Link(destination: webPage("account")) {
                             Label(lang.t("الاسم والبريد وكلمة المرور", "Name, e-mail and password"), systemImage: "person.text.rectangle")
                         }

@@ -33,6 +33,7 @@ const ACTORS = {
   deputyDefault: (s) => s.deputy.default,
   manager: (s) => s.manager.a,
   absenceOfficer: (s) => s.officer.a,
+  busStaff: (s) => s.bus.operator.a,
   parent: (s) => s.parent.a,
   fushatiAdmin: (s) => s.fushatiAdmin,
   fushatiAgent: (s) => s.fushatiAgent,
@@ -56,7 +57,7 @@ POLICY['/api/admin/fushati'] = ['admin', 'adminInSchool'];
 POLICY['/api/admin/holidays'] = ['admin', 'adminInSchool']; // the school holidays (the platform administrator only; checked in test-leave-requests.mjs)
 POLICY['/api/admin/diagnostics'] = ['admin', 'adminInSchool'];
 POLICY['/api/trip-cleanup'] = ['admin', 'adminInSchool'];
-POLICY['/api/account/profile'] = ['deputy', 'deputyDefault', 'manager', 'absenceOfficer']; // «حسابي»: the school's staff manage their own account (the manager too: it is his own account, not school records)
+POLICY['/api/account/profile'] = ['deputy', 'deputyDefault', 'manager', 'absenceOfficer', 'busStaff']; // «حسابي»: the school's staff manage their own account (the manager too: it is his own account, not school records)
 POLICY['/api/manager/overview'] = ['admin', 'adminInSchool', 'manager']; // managers: GET only (checked below)
 POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
@@ -83,7 +84,7 @@ POLICY['/api/fushati/inventory'] = ['admin', 'adminInSchool', 'parent', 'fushati
 POLICY['/api/fushati/reports'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // parents pass the gateway and are refused by the route (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/backup'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // only the system administrator is served; the route refuses everyone else (checked in test-cafeteria-reports.mjs)
 POLICY['/api/fushati/subscription'] = ['admin', 'adminInSchool', 'parent', 'fushatiAdmin', 'fushatiAgent']; // cafeteria agents and parents pass the gateway and are refused by the route; only the cafeteria administrator and the system administrator are served (checked in test-cafeteria-subscription.mjs)
-POLICY['/api/inbox'] = EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'); // every signed-in role has an inbox, never anonymous; the route decides who may send, withdraw or see what was sent (checked in test-notifications.mjs)
+POLICY['/api/inbox'] = EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer' && actor !== 'busStaff'); // every signed-in role has an inbox, never anonymous; the route decides who may send, withdraw or see what was sent (checked in test-notifications.mjs)
 POLICY['/api/app/version'] = EVERYONE; // public GET: the app asks which version is current before anybody signs in (nothing private in the answer)
 POLICY['/api/app/report'] = STAFF; // GET follows the usual rules; the POST that matters is below
 POLICY['/api/webhooks/moyasar'] = STAFF; // only the POST is public (below); a GET is an ordinary request, so the usual role rules apply
@@ -91,6 +92,11 @@ POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the sess
 POLICY['/api/visits'] = STAFF; // the school's own Visitors screen: the Student Affairs Agent and the administrator
 POLICY['/api/absence-officer'] = ['absenceOfficer']; // the absence officer's own API, and nobody else's (checked in test-absence-officer.mjs)
 POLICY['/api/absence-officers'] = STAFF; // Student Affairs gives and takes away the permission; the administrator does it from /api/admin (checked in test-absence-officer.mjs)
+POLICY['/api/bus'] = ['busStaff']; // the bus staff's own API (operator, driver, escort), and nobody else's (checked in test-bus-routes.mjs)
+POLICY['/api/bus-staff'] = STAFF; // Student Affairs and the administrator make the operator, drivers and escorts (checked in test-bus-routes.mjs)
+POLICY['/api/bus-school'] = STAFF; // what the school sees of its buses: trips, alerts, a child's history (checked in test-bus-routes.mjs)
+POLICY['/api/bus-device'] = STAFF; // only the POST is public (below): a reader fixed in a bus sends with its own key, the route checks the key (checked in test-bus-routes.mjs)
+POLICY['/api/parent/bus'] = ['parent']; // a parent's view of his children's bus (checked in test-bus-routes.mjs)
 POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the school's QR code; the route checks the secret link, the browser origin and rate limits (scripts/test-visitor-portal.mjs)
 // Routes whose POST differs from their GET.
 //   /api/app/report   every signed-in role, the read-only manager included, may send a problem report (never anonymous)
@@ -100,9 +106,10 @@ POLICY['/api/visit'] = EVERYONE; // public: the form a visitor reaches from the 
 const WRITE_POLICY = {
   '/api/app/report': EVERYONE.filter((actor) => actor !== 'anonymous'),
   '/api/app/version': STAFF,
+  '/api/bus-device': EVERYONE, // the reader's call: no session, the route checks the device key (checked in test-bus-routes.mjs)
   '/api/webhooks/moyasar': EVERYONE, // the payment provider's call: no session, the route verifies the signature in its address and then asks the provider itself (checked in test-online-topup.mjs)
-  '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
-  '/api/account/profile': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer'], // a person's own password, e-mail and name, the read-only manager included
+  '/api/inbox': EVERYONE.filter((actor) => actor !== 'anonymous' && actor !== 'absenceOfficer' && actor !== 'busStaff'), // the read-only manager reads his inbox and marks notices read; sending is checked inside the route
+  '/api/account/profile': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer', 'busStaff'], // a person's own password, e-mail and name, the read-only manager included
 };
 const PUBLIC_ROUTES = new Set(['/api/webhooks/resend', '/api/visit']); // no session, so no role rule (not even the manager's read-only rule) applies
 // -----------------------------------------------------------------------------------------------------
@@ -113,7 +120,8 @@ const PAGES = {
   '/parent': ['parent'],
   '/parent/password': ['parent'], // the parent's password change (lib/parent-password.ts); the only page while a temporary password is in use
   '/absence': ['absenceOfficer'],
-  '/account': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer'],
+  '/account': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer', 'busStaff'],
+  '/bus': ['busStaff'],
   '/fushati/admin': ['admin', 'adminInSchool', 'fushatiAdmin'],
   '/fushati/agent': ['admin', 'adminInSchool', 'fushatiAgent'],
 };
@@ -123,7 +131,7 @@ assert.deepEqual(unclassified, [], `API route(s) ${unclassified.join(', ')} are 
 const gone = Object.keys(POLICY).filter((route) => !ROUTES.includes(route));
 assert.deepEqual(gone, [], `access policy names route(s) that no longer exist: ${gone.join(', ')}`);
 
-const harness = await createHarness({officers: true});
+const harness = await createHarness({officers: true, bus: true});
 try {
   const {sessions, gate} = harness;
   let checks = 0;

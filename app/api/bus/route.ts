@@ -1,0 +1,362 @@
+// The bus staff's API (docs/SCHOOL-BUS.md): the operator who sets the buses up and watches them, and the driver and the escort who run the trips.
+//
+//   GET                       today for this account: its buses with their routes, stops, riders and crew, and each route's trip of today (the operator also gets the
+//                             devices, the staff and the open alerts)
+//   GET ?trip=<id>            one trip as it stands now (riders and their status, who is due a check, what blocks closing, the log); also tells waiting parents
+//   POST {op: ...}            the trip's steps (start, arrive, scan, manual, skip, void, rear-check, close, place, find), all for the crew; the operator may also
+//                             enter, skip or take back a row; and the operator's own setting-up (buses, crew, routes, stops, riders, readers, cards, staff, alerts)
+//
+// Only bus staff sign in to this route (the gateway keeps every other role out and the staff in). The school is the signed session's, never the request's.
+// A driver or an escort reaches only the buses they crew; the operator reaches every bus of the school and cannot start, scan or close a trip.
+import {env} from 'cloudflare:workers';
+import {getChatGPTUser, getKhotwaAccess} from '../../chatgpt-auth';
+import {getTenantDb} from '../../../lib/school-tenancy';
+import {trustedBrowserOrigin} from '../../../lib/request-origin';
+import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
+import {saudiNow} from '../../../lib/school-calendar';
+import {activeStudentIds} from '../../../lib/parent-child';
+import {busKindOf} from '../../../lib/bus-account';
+import {BUS_LIMITS, BUS_PROBLEMS, KIND_LABELS, eventReason, isScanWish, runsTrips} from '../../../lib/bus-rules';
+import type {BusKind, BusProblem} from '../../../lib/bus-rules';
+import {cardCode, readCode, tagCode} from '../../../lib/bus-card';
+import {idOf, numberOf, readBody, requestIdOf, resolveCard, statusOf, textOf} from '../../../lib/bus-http';
+import {
+  addDevice, busesOfCrew, cardNonces, deleteBus, deleteRoute, deleteStop, loadSetup, orderStops, removeRider, renewRearTag, replaceCard, revokeDevice, saveBus, saveRoute, saveStop, setCrew, setRider,
+  setStopPlace,
+} from '../../../lib/bus-setup';
+import {arriveAtStop, closeTrip, openTripsOf, recordRearCheck, recordScan, recordSkip, startTrip, tripView, voidEvent} from '../../../lib/bus-trips';
+import type {Actor, Written} from '../../../lib/bus-trips';
+import {sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
+import {loadAlerts, resolveAlert} from '../../../lib/bus-school';
+import {createBusAccount, resendBusInvite, setBusStaffActive} from '../../../lib/bus-staff';
+import type {StaffEnv} from '../../../lib/bus-staff';
+import type {PushEnv} from '../../../lib/push';
+
+export const dynamic = 'force-dynamic';
+const E = env as unknown as StaffEnv & PushEnv & {DB: D1Database; KHOTWA_SESSION_SECRET?: string; KHOTWA_PUBLIC_ORIGINS?: string};
+const refuse = problemResponder(json, BUS_PROBLEMS);
+/** A name search needs at least this many letters. */
+const MIN_SEARCH = 3;
+const fail = (problem: BusProblem) => refuse(problem, statusOf(problem));
+
+type Who = {schoolId: string; accountId: string; name: string; kind: BusKind};
+
+async function whoIsAsking(): Promise<Who | null> {
+  const access = await getKhotwaAccess();
+  const user = await getChatGPTUser();
+  if (!access || access.role !== 'bus_staff' || !user) return null;
+  const kind = await busKindOf(E.DB, user.userId);
+  return kind ? {schoolId: access.schoolId, accountId: user.userId, name: user.displayName, kind} : null;
+}
+const actorOf = (who: Who): Actor => ({kind: 'account', id: who.accountId, name: `${who.name} (${KIND_LABELS[who.kind].ar})`});
+
+/** The bus of a trip, and whether it is open, when this account may work on it: the operator on any trip of the school, the crew on their own buses. */
+async function reachTrip(who: Who, tripId: string): Promise<{ok: true; busId: string; open: boolean} | {ok: false; problem: BusProblem}> {
+  if (!tripId) return {ok: false, problem: 'not_found'};
+  const trip = await E.DB.prepare('SELECT bus_id, status FROM khotwa_bus_trips WHERE id = ? AND school_id = ?').bind(tripId, who.schoolId).first<{bus_id: string; status: string}>();
+  if (!trip) return {ok: false, problem: 'not_found'};
+  if (who.kind !== 'operator' && !(await busesOfCrew(E.DB, who.schoolId, who.accountId)).includes(trip.bus_id)) return {ok: false, problem: 'not_crew'};
+  return {ok: true, busId: trip.bus_id, open: trip.status === 'open'};
+}
+
+// ---- reading ---------------------------------------------------------------------------------------------------------------------------
+
+export async function GET(request: Request) {
+  const who = await whoIsAsking();
+  if (!who) return json({error: 'يرجى تسجيل الدخول'}, 401);
+  try {
+    const nowMs = Date.now();
+    const url = new URL(request.url);
+    const tripId = url.searchParams.get('trip');
+    if (tripId) {
+      const reach = await reachTrip(who, idOf(tripId));
+      if (!reach.ok) return fail(reach.problem);
+      // A parent whose notice did not go out is told again while somebody has the trip open.
+      if (reach.open) await sweepNotices(E.DB, E, getTenantDb(), who.schoolId, nowMs);
+      const trip = await tripView(E.DB, who.schoolId, idOf(tripId), nowMs);
+      return trip ? json({trip, now: new Date(nowMs).toISOString()}) : fail('not_found');
+    }
+    const day = saudiNow(new Date(nowMs)).day;
+    const operator = who.kind === 'operator';
+    const mine = operator ? null : await busesOfCrew(E.DB, who.schoolId, who.accountId);
+    const setup = await loadSetup(E.DB, who.schoolId, mine, operator);
+    const marks = setup.buses.map(() => '?').join(',') || "''";
+    const trips = (await E.DB.prepare(`SELECT id, route_id, bus_id, status, started_at, closed_at FROM khotwa_bus_trips WHERE school_id = ? AND service_date = ? AND bus_id IN (${marks})`)
+      .bind(who.schoolId, day, ...setup.buses.map((bus) => bus.id)).all<{id: string; route_id: string; bus_id: string; status: string; started_at: string; closed_at: string}>()).results;
+    const school = (await E.DB.prepare('SELECT name FROM khotwa_schools WHERE id = ?').bind(who.schoolId).first<{name: string}>())?.name ?? '';
+    const buses = setup.buses.map((bus) => ({
+      ...bus,
+      // The readers and the sticker's number are the operator's to see; a driver sees his buses, routes and the children on them.
+      devices: operator ? bus.devices : [],
+      routes: bus.routes.map((route) => {
+        const trip = trips.find((row) => row.route_id === route.id);
+        return {...route, trip: trip ? {id: trip.id, status: trip.status, startedAt: trip.started_at, closedAt: trip.closed_at} : null};
+      }),
+    }));
+    return json({
+      me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind)}, school, day, now: new Date(nowMs).toISOString(), buses,
+      staff: setup.staff, alerts: operator ? (await loadAlerts(E.DB, who.schoolId, {open: 50})).open : [],
+    });
+  } catch (error) {
+    console.error('khotwa_bus_read_failed', error instanceof Error ? error.name : 'unknown');
+    return json({error: 'تعذر تحميل بيانات الباصات', problem: 'busy'}, 503);
+  }
+}
+
+// ---- writing ---------------------------------------------------------------------------------------------------------------------------
+
+type Body = Record<string, unknown>;
+
+/** The answer to a step that wrote a row: the row, and the trip as it now stands. A row that was already written (the same request again) says so. */
+async function answerWritten(who: Who, tripId: string, written: Written, nowMs: number): Promise<Response> {
+  if (!written.ok) return fail(written.problem);
+  // The parent is told after the row is saved; a notice that cannot be sent never fails the scan (the sweep tries again).
+  if (!written.duplicate) await sendBusNotice(E.DB, E, getTenantDb(), {schoolId: who.schoolId, notice: written.notice});
+  return json({ok: true, duplicate: written.duplicate, event: written.event, trip: await tripView(E.DB, who.schoolId, tripId, nowMs)});
+}
+
+/** A child of the school by id: active, and (for the trip's own list) on it. */
+async function schoolStudent(studentId: string): Promise<{id: string; name: string; grade: string; classroom: string} | null> {
+  if (!studentId) return null;
+  return getTenantDb().prepare('SELECT id, name, grade, classroom FROM students WHERE id = ? AND active = 1').bind(studentId).first<{id: string; name: string; grade: string; classroom: string}>();
+}
+
+/** The steps of a trip. `kind` says who may take them: the crew of the bus, or also the operator. */
+async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> {
+  const op = textOf(body.op, 20);
+  const crewOnly = op === 'start' || op === 'arrive' || op === 'scan' || op === 'rear-check' || op === 'close' || op === 'place';
+  if (crewOnly && !runsTrips(who.kind)) return fail('not_allowed');
+  const actor = actorOf(who);
+  const tripId = idOf(body.tripId);
+  const common = {schoolId: who.schoolId, actor, nowMs};
+
+  if (op === 'start') {
+    const routeId = idOf(body.routeId);
+    const route = routeId ? await E.DB.prepare('SELECT bus_id FROM khotwa_bus_routes WHERE id = ? AND school_id = ?').bind(routeId, who.schoolId).first<{bus_id: string}>() : null;
+    if (!route) return fail('not_found');
+    if (!(await busesOfCrew(E.DB, who.schoolId, who.accountId)).includes(route.bus_id)) return fail('not_crew');
+    const started = await startTrip(E.DB, {schoolId: who.schoolId, routeId, actor, day: saudiNow(new Date(nowMs)).day, nowIso: new Date(nowMs).toISOString()});
+    if (!started.ok) return fail(started.problem);
+    return json({ok: true, created: started.created, trip: await tripView(E.DB, who.schoolId, started.tripId, nowMs)});
+  }
+
+  const reach = await reachTrip(who, tripId);
+  if (!reach.ok) return fail(reach.problem);
+
+  if (op === 'arrive') {
+    const stopId = idOf(body.stopId);
+    const lat = numberOf(body.lat);
+    const lng = numberOf(body.lng);
+    const place = lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? {lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5} : null;
+    const done = await arriveAtStop(E.DB, {schoolId: who.schoolId, tripId, stopId, actor, nowIso: new Date(nowMs).toISOString(), place});
+    return done.ok ? json({ok: true, arrivedAt: done.arrivedAt, trip: await tripView(E.DB, who.schoolId, tripId, nowMs)}) : fail(done.problem);
+  }
+
+  if (op === 'scan') {
+    const requestId = requestIdOf(body.requestId);
+    if (!requestId) return fail('bad_input');
+    const wish = body.wish === undefined ? 'toggle' : body.wish;
+    if (!isScanWish(wish)) return fail('bad_input');
+    const card = await resolveCard(E.DB, getTenantDb(), {secret: E.KHOTWA_SESSION_SECRET, schoolId: who.schoolId, text: body.code});
+    if (!card.ok) return fail(card.problem);
+    return answerWritten(who, tripId, await recordScan(E.DB, {...common, tripId, requestId, student: card.student, wish, method: 'qr', deviceAt: body.deviceAt, stopId: idOf(body.stopId) || undefined}), nowMs);
+  }
+
+  if (op === 'manual' || op === 'skip' || op === 'void') {
+    const requestId = requestIdOf(body.requestId);
+    if (!requestId) return fail('bad_input');
+    const reason = eventReason(op === 'manual' ? 'manual' : op === 'skip' ? 'skip' : 'void', body.reason, body.note);
+    if (!reason.ok) return fail(reason.problem);
+    if (op === 'void') return answerWritten(who, tripId, await voidEvent(E.DB, {...common, tripId, requestId, eventId: idOf(body.eventId), reason: reason.reason}), nowMs);
+    const student = await schoolStudent(idOf(body.studentId));
+    if (!student) return fail('no_student');
+    if (op === 'skip') return answerWritten(who, tripId, await recordSkip(E.DB, {...common, tripId, requestId, student, reason: reason.reason}), nowMs);
+    const wish = body.wish === undefined ? 'toggle' : body.wish;
+    if (!isScanWish(wish)) return fail('bad_input');
+    return answerWritten(who, tripId, await recordScan(E.DB, {...common, tripId, requestId, student, wish, method: 'manual', reason: reason.reason, stopId: idOf(body.stopId) || undefined}), nowMs);
+  }
+
+  if (op === 'rear-check') {
+    if (!E.KHOTWA_SESSION_SECRET) return fail('busy');
+    const code = await readCode(E.KHOTWA_SESSION_SECRET, body.code);
+    if (!code || code.type !== 'tag') return fail('bad_code');
+    if (code.schoolId !== who.schoolId) return fail('other_school');
+    const done = await recordRearCheck(E.DB, {schoolId: who.schoolId, tripId, busId: code.busId, version: code.version, actor, nowIso: new Date(nowMs).toISOString()});
+    return done.ok ? json({ok: true, at: done.at, trip: await tripView(E.DB, who.schoolId, tripId, nowMs)}) : fail(done.problem);
+  }
+
+  if (op === 'close') {
+    const done = await closeTrip(E.DB, {schoolId: who.schoolId, tripId, actor, nowMs});
+    if (!done.ok) return json({error: BUS_PROBLEMS[done.problem], problem: done.problem, problems: done.problems ?? [], trip: await tripView(E.DB, who.schoolId, tripId, nowMs)}, statusOf(done.problem));
+    return json({ok: true, trip: done.trip});
+  }
+
+  if (op === 'find') {
+    // A child who is not on the list and has no card: the driver looks him up by name (a few letters, a few results), then enters him by hand with a reason.
+    const query = textOf(body.q, 60).replace(/[%_\\]/g, '').trim();
+    if (query.length < MIN_SEARCH || !reach.open) return json({students: []});
+    const rows = (await getTenantDb().prepare("SELECT id, name, grade, classroom FROM students WHERE active = 1 AND name LIKE ? ORDER BY name LIMIT 8").bind(`%${query}%`).all<{id: string; name: string; grade: string; classroom: string}>()).results;
+    return json({students: rows});
+  }
+
+  if (op === 'place') {
+    const lat = numberOf(body.lat);
+    const lng = numberOf(body.lng);
+    if (lat === undefined || lng === undefined) return fail('bad_input');
+    const stopId = idOf(body.stopId);
+    if (!stopId || !(await E.DB.prepare('SELECT 1 AS yes FROM khotwa_bus_trip_stops WHERE trip_id = ? AND stop_id = ?').bind(tripId, stopId).first())) return fail('not_found');
+    const done = await setStopPlace(E.DB, who.schoolId, stopId, lat, lng);
+    return done.ok ? json({ok: true}) : fail(done.problem);
+  }
+  return refuse('bad_input');
+}
+
+// ---- setting up --------------------------------------------------------------------------------------------------------------------------
+
+/** May this account change this bus's routes and stops: the operator, or the bus's own crew. */
+async function mayTouchBus(who: Who, busId: string): Promise<boolean> {
+  if (!busId) return false;
+  if (who.kind === 'operator') return !!(await E.DB.prepare('SELECT 1 AS yes FROM khotwa_buses WHERE id = ? AND school_id = ?').bind(busId, who.schoolId).first());
+  return (await busesOfCrew(E.DB, who.schoolId, who.accountId)).includes(busId);
+}
+const busOfRoute = async (who: Who, routeId: string): Promise<string> => (routeId ? (await E.DB.prepare('SELECT bus_id FROM khotwa_bus_routes WHERE id = ? AND school_id = ?').bind(routeId, who.schoolId).first<{bus_id: string}>())?.bus_id ?? '' : '');
+const routeOfStop = async (who: Who, stopId: string): Promise<string> => (stopId ? (await E.DB.prepare('SELECT route_id FROM khotwa_bus_stops WHERE id = ? AND school_id = ?').bind(stopId, who.schoolId).first<{route_id: string}>())?.route_id ?? '' : '');
+const done = (result: {ok: true} | {ok: false; problem: BusProblem}, extra: Record<string, unknown> = {}): Response => (result.ok ? json({ok: true, ...extra}) : fail(result.problem));
+
+/**
+ * The stops and the children of a route are the crew's to keep up to date as they drive it (a new stop with its place from the phone, a child put on a stop by
+ * scanning his card there); everything else about the buses is the operator's. Returns null when `op` is not a setting-up step.
+ */
+async function setupStep(who: Who, body: Body): Promise<Response | null> {
+  const op = textOf(body.op, 24);
+  const operator = who.kind === 'operator';
+  const secret = E.KHOTWA_SESSION_SECRET;
+
+  // -- the crew's and the operator's
+  if (op === 'save-stop') {
+    const stopId = idOf(body.id);
+    const routeId = stopId ? await routeOfStop(who, stopId) : idOf(body.routeId);
+    if (!(await mayTouchBus(who, await busOfRoute(who, routeId)))) return fail('not_crew');
+    const saved = await saveStop(E.DB, {schoolId: who.schoolId, id: stopId || undefined, routeId, name: body.name, plannedTime: body.plannedTime, lat: body.lat, lng: body.lng});
+    return saved.ok ? json({ok: true, id: saved.id}) : fail(saved.problem);
+  }
+  if (op === 'order-stops') {
+    const routeId = idOf(body.routeId);
+    if (!(await mayTouchBus(who, await busOfRoute(who, routeId)))) return fail('not_crew');
+    return done(await orderStops(E.DB, who.schoolId, routeId, Array.isArray(body.ids) ? body.ids.slice(0, BUS_LIMITS.stopsPerRoute) : []));
+  }
+  if (op === 'set-rider') {
+    const routeId = idOf(body.routeId);
+    if (!(await mayTouchBus(who, await busOfRoute(who, routeId)))) return fail('not_crew');
+    // The operator picks the child by name (find-student); a driver puts a child on a stop only by scanning his card, so he never browses the school's students.
+    let student: {id: string; name: string; grade: string; classroom: string} | null = null;
+    if (typeof body.code === 'string') {
+      const card = await resolveCard(E.DB, getTenantDb(), {secret, schoolId: who.schoolId, text: body.code});
+      if (!card.ok) return fail(card.problem);
+      student = card.student;
+    } else if (operator) student = await schoolStudent(idOf(body.studentId));
+    if (!student) return fail('no_student');
+    const saved = await setRider(E.DB, {schoolId: who.schoolId, actor: who.accountId, routeId, stopId: idOf(body.stopId), student});
+    return saved.ok ? json({ok: true, id: saved.id, student: {id: student.id, name: student.name}}) : fail(saved.problem);
+  }
+  if (!operator) return null;
+
+  // -- the operator's alone
+  switch (op) {
+    case 'save-bus': {
+      const saved = await saveBus(E.DB, {schoolId: who.schoolId, actor: who.accountId, id: idOf(body.id) || undefined, name: body.name, plate: body.plate, capacity: body.capacity, active: body.active});
+      return saved.ok ? json({ok: true, id: saved.id}) : fail(saved.problem);
+    }
+    case 'delete-bus': return done(await deleteBus(E.DB, who.schoolId, idOf(body.id)));
+    case 'set-crew': return done(await setCrew(E.DB, who.schoolId, idOf(body.busId), Array.isArray(body.accountIds) ? body.accountIds.slice(0, BUS_LIMITS.crewPerBus + 1) : []));
+    case 'tag': case 'renew-rear': {
+      if (!secret) return fail('busy');
+      const busId = idOf(body.busId);
+      if (op === 'renew-rear') {
+        const renewed = await renewRearTag(E.DB, who.schoolId, busId);
+        if (!renewed.ok) return fail(renewed.problem);
+      }
+      const bus = await E.DB.prepare('SELECT rear_version FROM khotwa_buses WHERE id = ? AND school_id = ?').bind(busId, who.schoolId).first<{rear_version: number}>();
+      return bus ? json({ok: true, version: bus.rear_version, code: await tagCode(secret, who.schoolId, busId, bus.rear_version)}) : fail('not_found');
+    }
+    case 'add-device': {
+      const added = await addDevice(E.DB, {schoolId: who.schoolId, actor: who.accountId, busId: idOf(body.busId), name: body.name, mode: body.mode});
+      // The key is shown this once: only its hash is kept.
+      return added.ok ? json({ok: true, id: added.id, key: added.key}) : fail(added.problem);
+    }
+    case 'revoke-device': return done(await revokeDevice(E.DB, who.schoolId, idOf(body.id)));
+    case 'save-route': {
+      const saved = await saveRoute(E.DB, {schoolId: who.schoolId, id: idOf(body.id) || undefined, busId: idOf(body.busId), name: body.name, direction: body.direction, plannedStart: body.plannedStart, active: body.active});
+      return saved.ok ? json({ok: true, id: saved.id}) : fail(saved.problem);
+    }
+    case 'delete-route': return done(await deleteRoute(E.DB, who.schoolId, idOf(body.id)));
+    case 'delete-stop': return done(await deleteStop(E.DB, who.schoolId, idOf(body.id)));
+    case 'remove-rider': return done(await removeRider(E.DB, who.schoolId, idOf(body.id)));
+    case 'find-student': {
+      const query = textOf(body.q, 60).replace(/[%_\\]/g, '').trim();
+      if (query.length < MIN_SEARCH) return json({students: []});
+      const rows = (await getTenantDb().prepare('SELECT id, name, grade, classroom FROM students WHERE active = 1 AND name LIKE ? ORDER BY name LIMIT 10').bind(`%${query}%`).all<{id: string; name: string; grade: string; classroom: string}>()).results;
+      return json({students: rows});
+    }
+    case 'cards': {
+      // The printed cards of a route's riders (or of the children asked for): the code in each is what the QR holds.
+      if (!secret) return fail('busy');
+      const routeId = idOf(body.routeId);
+      const riders = routeId
+        ? (await E.DB.prepare('SELECT student_id, student_name, grade, classroom FROM khotwa_bus_riders WHERE route_id = ? AND school_id = ? ORDER BY student_name LIMIT 100').bind(routeId, who.schoolId).all<{student_id: string; student_name: string; grade: string; classroom: string}>()).results
+        : [];
+      const asked = Array.isArray(body.studentIds) ? body.studentIds.map(idOf).filter(Boolean).slice(0, 100) : [];
+      const extra = asked.length ? [...(await activeStudentIds(asked))] : [];
+      const known = new Set(riders.map((rider) => rider.student_id));
+      for (const id of extra) {
+        if (known.has(id)) continue;
+        const student = await schoolStudent(id);
+        if (student) riders.push({student_id: student.id, student_name: student.name, grade: student.grade, classroom: student.classroom});
+      }
+      const nonces = await cardNonces(E.DB, who.schoolId, riders.map((rider) => rider.student_id));
+      const cards = [];
+      for (const rider of riders) {
+        const card = nonces.get(rider.student_id);
+        if (card && !card.revoked) cards.push({studentId: rider.student_id, name: rider.student_name, grade: rider.grade, classroom: rider.classroom, code: await cardCode(secret, who.schoolId, rider.student_id, card.nonce)});
+      }
+      return json({cards});
+    }
+    case 'replace-card': {
+      const student = await schoolStudent(idOf(body.studentId));
+      if (!student) return fail('no_student');
+      await replaceCard(E.DB, who.schoolId, student.id);
+      return json({ok: true});
+    }
+    case 'create-staff': {
+      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, maker: 'operator', makerName: who.name});
+      return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode}) : fail(created.problem);
+    }
+    case 'resend-staff': {
+      const sent = await resendBusInvite(E.DB, E, {schoolId: who.schoolId, accountId: idOf(body.id), kinds: ['driver', 'escort']});
+      return sent.ok ? json({ok: true, invitationStatus: sent.invitation.status, invitationErrorCode: sent.invitation.errorCode}) : fail(sent.problem);
+    }
+    case 'set-staff-active': return done(await setBusStaffActive(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: ['driver', 'escort']}));
+    case 'resolve-alert': return done(await resolveAlert(E.DB, {schoolId: who.schoolId, alertId: body.alertId, actorId: who.accountId, actorName: `${who.name} (${KIND_LABELS[who.kind].ar})`, resolution: body.resolution}));
+    default: return null;
+  }
+}
+
+const TRIP_OPS = new Set(['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'place']);
+
+export async function POST(request: Request) {
+  // The shared read-only guard is not used here: it turns every role except the administrator and Student Affairs away, and this route is the one write the bus
+  // staff have. The role check below (bus staff, and of a kind that may do the step) is this route's own protection (scripts/test-read-only-access.mjs).
+  const who = await whoIsAsking();
+  if (!who) return json({error: 'يرجى تسجيل الدخول'}, 401);
+  if (!trustedBrowserOrigin(request, E.KHOTWA_PUBLIC_ORIGINS, true)) return json({error: 'طلب غير مسموح'}, 403);
+  const read = await readBody(request);
+  if (!read.ok) return json({error: read.why === 'big' ? 'الطلب كبير جدًا' : 'طلب غير صحيح', problem: 'bad_input'}, read.why === 'big' ? 413 : 400);
+  try {
+    const op = textOf(read.body.op, 24);
+    if (TRIP_OPS.has(op)) return await tripStep(who, read.body, Date.now());
+    return (await setupStep(who, read.body)) ?? refuse('bad_input');
+  } catch (error) {
+    console.error('khotwa_bus_write_failed', error instanceof Error ? error.name : 'unknown');
+    return json({error: BUS_PROBLEMS.busy, problem: 'busy'}, 503);
+  }
+}

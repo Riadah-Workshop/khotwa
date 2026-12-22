@@ -145,6 +145,7 @@ enum AdminLabels {
         switch id {
         case "manager": return lang.t("مدير المدرسة", "School manager")
         case "absence_officer": return lang.t("مسؤول الغياب", "Absence officer")
+        case "bus_staff": return lang.t("طاقم النقل المدرسي", "School transport staff")
         default: return lang.t("وكيل شؤون الطلاب", "Student Affairs Agent")
         }
     }

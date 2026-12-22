@@ -2,12 +2,13 @@ import Foundation
 
 // What the server sends, field for field (docs/IOS-APP.md lists the routes). Everything that may be missing on an older server is optional.
 
-/// The seven kinds of account. The app opens a different home for each (RoleRouter).
+/// The eight kinds of account. The app opens a different home for each (RoleRouter).
 enum AppRole: String {
     case parent
     case manager
     case deputy
     case absenceOfficer = "absence_officer"
+    case busStaff = "bus_staff"
     case fushatiAdmin = "fushati_admin"
     case fushatiAgent = "fushati_agent"
     case mainAdmin = "main_admin"
