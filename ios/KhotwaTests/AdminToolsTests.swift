@@ -67,7 +67,7 @@ final class AdminToolsTests: XCTestCase {
     func testEveryRoleOfTheLogHasWordsInBothLanguages() {
         let arabic = TestLanguage.make(.ar, for: self)
         let english = TestLanguage.make(.en, for: self)
-        XCTAssertEqual(ChangeLogRules.roles.count, 7)
+        XCTAssertEqual(ChangeLogRules.roles.count, 8)
         for role in ChangeLogRules.roles {
             XCTAssertNotEqual(ChangeLogRules.roleName(role, arabic), role, role)
             XCTAssertNotEqual(ChangeLogRules.roleName(role, arabic), ChangeLogRules.roleName(role, english), role)
