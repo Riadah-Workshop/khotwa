@@ -90,6 +90,9 @@ struct BusTodayScreen: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let home = store.home {
                         summary(home)
+                        if let absences = home.absences {
+                            BusAbsencesCard(today: absences.today, next: absences.next, rows: absences.list)
+                        }
                         if home.buses.isEmpty {
                             EmptyState(
                                 icon: "bus",
@@ -232,6 +235,29 @@ struct BusAlertsScreen: View {
             .alert(lang.t("تعذر إتمام الإجراء", "Could not do that"), isPresented: Binding(get: { store.actionError != nil && !showTrip }, set: { if !$0 { store.actionError = nil } })) {
                 Button(lang.t("حسنًا", "OK"), role: .cancel) {}
             } message: { Text(store.actionError ?? "") }
+        }
+    }
+}
+
+/// The operator's «الخريطة»: where every open trip's bus is now (the phone of its driver sends it while the trip is open).
+struct BusLiveScreen: View {
+    @EnvironmentObject private var lang: LanguageStore
+    let showAccount: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                BusLiveSection(path: "/api/bus").padding(18)
+            }
+            .background(Brand.page.ignoresSafeArea())
+            .navigationTitle(lang.t("الخريطة المباشرة", "Live map"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { showAccount() } label: { Image(systemName: "person.crop.circle") }
+                        .accessibilityLabel(lang.t("حسابي", "Account"))
+                }
+            }
         }
     }
 }

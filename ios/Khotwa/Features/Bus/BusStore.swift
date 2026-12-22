@@ -13,8 +13,10 @@ struct BusRouteEntry: Identifiable, Equatable {
 /// «not riding» says why, and a lost answer must never be guessed).
 @MainActor
 final class BusStore: RemoteStore {
-    @Published var home: BusHomeData?
-    @Published var trip: BusTrip?
+    @Published var home: BusHomeData? { didSet { syncTracking() } }
+    @Published var trip: BusTrip? { didSet { syncTracking() } }
+    /// The places of the children still to be picked up on the open trip, by child (set by the crew's own read of the trip).
+    @Published var tripHomes: [String: BusPlace] = [:]
     /// The line a form or a scan sheet shows when its step was refused (the alert is for the page behind them).
     @Published var stepError: String?
     /// True while one step is on its way; a second one waits.
@@ -28,6 +30,10 @@ final class BusStore: RemoteStore {
     private var flushing = false
     /// Where a trip is read from: the staff's own route, or (for Student Affairs, who only reads) the school's.
     var basePath = "/api/bus"
+    /// Sends the bus's position while the trip the crew runs is open (BusTracker.swift). Made when first needed, on the main actor.
+    lazy var tracker = BusTracker()
+    /// True once the tracker was made and asked to follow a trip, so a copy of this store that never sends does not start location services.
+    private var tracking = false
 
     override func describe(_ error: APIError) -> String {
         if case .rejected(let text, let problem) = error, let said = BusText.problem(problem, serverText: text, lang) { return said }
@@ -35,6 +41,25 @@ final class BusStore: RemoteStore {
     }
 
     var me: BusMe? { home?.me }
+
+    /// The phone follows the open trip on screen, or else the first open trip of today on the crew's own routes; the operator's and Student Affairs'
+    /// copies of this store never send a position.
+    private func syncTracking() {
+        guard basePath == "/api/bus", home?.me.runsTrips == true else {
+            if tracking {
+                tracker.follow(tripId: "")
+                tracking = false
+            }
+            return
+        }
+        tracking = true
+        if let open = trip, open.isOpen {
+            tracker.follow(tripId: open.id)
+            return
+        }
+        let running = home?.buses.flatMap { $0.routes }.compactMap { $0.trip }.first(where: { $0.isOpen })
+        tracker.follow(tripId: running?.id ?? "")
+    }
 
     func route(id: String) -> BusRouteInfo? {
         home?.buses.flatMap { $0.routes }.first(where: { $0.id == id })
@@ -63,7 +88,10 @@ final class BusStore: RemoteStore {
 
     func openTrip(_ id: String) async {
         guard !working else { return }
-        if let answer = await run({ try await api.get(BusTripAnswer.self, basePath, query: [URLQueryItem(name: "trip", value: id)]) }) { trip = answer.trip }
+        if let answer = await run({ try await api.get(BusTripAnswer.self, basePath, query: [URLQueryItem(name: "trip", value: id)]) }) {
+            trip = answer.trip
+            tripHomes = answer.homes ?? [:]
+        }
     }
 
     /// The open trip as it stands now (the server also works out who is due a reminder and tries again the notices that did not go out).
@@ -71,12 +99,14 @@ final class BusStore: RemoteStore {
         guard !working, let id = trip?.id else { return }
         if let answer = await run({ try await api.get(BusTripAnswer.self, basePath, query: [URLQueryItem(name: "trip", value: id)]) }) {
             if let fresh = answer.trip { trip = fresh }
+            tripHomes = answer.homes ?? [:]
         }
         loadError = nil
     }
 
     func leaveTrip() {
         trip = nil
+        tripHomes = [:]
         found = []
         stepError = nil
     }
@@ -222,6 +252,9 @@ final class BusStore: RemoteStore {
         working = false
         if let closed = answer {
             if let fresh = closed.trip { trip = fresh }
+            // The day's routes say the trip is closed now, so the phone stops sending the bus's position.
+            if let home = await run({ try await api.get(BusHomeData.self, "/api/bus") }) { self.home = home }
+            loadError = nil
             return true
         }
         if let failure = lastFailure, case .rejected(_, let problem) = failure, problem == "cannot_close" {

@@ -129,12 +129,20 @@ struct BusRiderRow: View {
     @EnvironmentObject private var lang: LanguageStore
     let rider: BusTripRider
     var tappable = false
+    /// The parent put this child's pick-up place on the map (shown for a child still to be picked up).
+    var hasPlace = false
 
     var body: some View {
         HStack(spacing: 12) {
             Avatar(name: rider.name, size: 38)
             VStack(alignment: .leading, spacing: 2) {
-                Text(rider.name).font(.subheadline.weight(.semibold))
+                HStack(spacing: 4) {
+                    Text(rider.name).font(.subheadline.weight(.semibold))
+                    if hasPlace {
+                        Image(systemName: "mappin.circle.fill").font(.footnote).foregroundColor(Tone.violet.ink)
+                            .accessibilityLabel(lang.t("مكان الصعود محدد", "Pick-up place set"))
+                    }
+                }
                 Text(rider.grade + " • " + rider.classroom).font(.footnote).foregroundColor(.secondary)
             }
             Spacer(minLength: 6)
@@ -179,5 +187,44 @@ struct BusLogLine: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// The open trip on a map: the stops that have a place, the places of the children still to be picked up (as their parents put them), and where the phone is.
+struct BusTripMap: View {
+    @EnvironmentObject private var lang: LanguageStore
+    @ObservedObject var tracker: BusTracker
+    let trip: BusTrip
+    let homes: [String: BusPlace]
+
+    private var pins: [BusMapPin] {
+        var out: [BusMapPin] = []
+        for stop in trip.stops {
+            if let lat = stop.lat, let lng = stop.lng {
+                out.append(BusMapPin(id: "stop-" + stop.id, kind: .stop, title: stop.name, latitude: lat, longitude: lng))
+            }
+        }
+        for rider in trip.riders where rider.status == "pending" {
+            if let place = homes[rider.studentId] {
+                out.append(BusMapPin(id: "home-" + rider.studentId, kind: .home, title: rider.name, latitude: place.lat, longitude: place.lng))
+            }
+        }
+        if let lat = tracker.latitude, let lng = tracker.longitude {
+            out.append(BusMapPin(id: "me", kind: .bus, title: lang.t("أنت هنا", "You are here"), latitude: lat, longitude: lng))
+        }
+        return out
+    }
+
+    var body: some View {
+        if !pins.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(title: lang.t("الخريطة", "Map"))
+                BusMapView(pins: pins)
+                Text(lang.t("المحطات، وأماكن الطلاب الذين لم يصعدوا بعد كما حدّدها أولياء أمورهم، وموقعك.", "The stops, the places of the children not yet picked up as their parents set them, and where you are."))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+            .card()
+        }
     }
 }

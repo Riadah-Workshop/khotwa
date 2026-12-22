@@ -14,6 +14,9 @@ struct BusCrewHome: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let home = store.home {
                         greeting(home)
+                        if let absences = home.absences {
+                            BusAbsencesCard(today: absences.today, next: absences.next, rows: absences.list)
+                        }
                         if store.routes.isEmpty {
                             EmptyState(
                                 icon: "bus",

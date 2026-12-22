@@ -145,7 +145,7 @@ for it and keeps the screen awake while it does; the iPhone app sends it too. Th
 point at most every 10 seconds (`khotwa_bus_pings`). Rules: the trip must be open and the school's; a point sooner than 4 seconds after the last, vaguer than 300 m
 or older than 5 minutes is dropped without an error; a position more than 2 minutes old is shown as «لا يتحدّث» (not updating), and a trip with no point yet says so,
 so the office learns the same minute that a phone is not sending. Closing the trip deletes the live row; trail points older than 30 days are deleted whenever a trip
-closes. A bus phone with the screen locked stops sending on the website (a browser limit); the iPhone app is the answer to that.
+closes. A bus phone with the screen locked stops sending on the website (a browser limit); the iPhone app keeps sending (`BusTracker`: «While using the app» permission and the `location` background mode, with iOS's blue bar), and it stops when the server says the trip is closed.
 
 * Who sees it: the operator (all buses) and the crew (their own) on `GET /api/bus?live=1`, Student Affairs / main admin on `GET /api/bus-school?live=1`, and the parent
   only while **his own child is waiting for or on that open trip** (`ParentBusOut.live`): not after the child got off, not for a child who is not riding, and
@@ -162,6 +162,12 @@ ownership of the child is checked in the school he is linked to. The driver's tr
 (`syncAbsences`: a system `skip` event «عذر غياب من ولي الأمر», method `system`), when the trip starts and whenever an excuse is sent, changed, cancelled or ends; when an
 excuse stops covering the day the system row is voided, and a skip the driver wrote himself is never touched. The operator, the drivers and Student Affairs see a list «لن يركبوا
 اليوم / غدًا» (the next school day, holidays skipped): **names, bus, stop and days only, never the kind or the parent's words**.
+
+**On the iPhone** (`ios/Khotwa/Features/Bus/`): the driver's trip screen has `BusTracker` (CoreLocation; only the crew's own store follows a trip, never the operator's or Student Affairs'),
+the green «every child is accounted for» line with one short vibration, the trip map (`BusMapView`, Apple Maps: stops, the places of children still to be picked up, «you are here») and a
+«directions to his pick-up place» action; the operator has a «الخريطة» tab (`BusLiveSection`) and the day's absences; Student Affairs has the live list and absences on its bus screen; a parent
+has the live bus card while his child waits or rides, and «مكان صعود ابني» (`BusHomeSheet`: a pin in the middle of the map, «use my position», the same consent words as the website, removal). The
+permission text is in `ios/project.yml` (`NSLocationWhenInUseUsageDescription`, `UIBackgroundModes: [location]`).
 
 **«تم حصر جميع الطلاب».** `TripOut.allAccounted` is true when the trip is open, has riders and no child is still waiting; the driver's screen shows a banner.
 
@@ -187,7 +193,7 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
   transport manager on the website, drawing the route again when absences change, the driver's route map in the app, and a draggable Google pin for parents. The route and the
   times are computed by a routing service with traffic data (Google Maps); the AI model only writes the advice in words. The Google Maps and AI keys are put into Coolify by
   the owner, never in chat, an issue or a pull request.
-* A bus phone sending with the screen off on the website (the iPhone app is planned for it).
+* A bus phone sending with the screen off on the website (a browser limit). The iPhone app keeps sending with the screen locked (see below); there is no Android app.
 * Face recognition (deferred on purpose).
 * A scheduler: the three-minute check and the retry of notices run when an app reads the trip.
 * Manager's read-only summary; «skip with a notice to the parent».

@@ -116,6 +116,14 @@ enum BusText {
         }
     }
 
+    /// «5 min ago»: how long ago a position was sent (lib/bus-places.ts agoText says the same).
+    static func ago(_ seconds: Int, _ lang: LanguageStore) -> String {
+        if seconds < 15 { return lang.t("الآن", "now") }
+        if seconds < 90 { return lang.t("قبل \(seconds) ث", "\(seconds) s ago") }
+        let minutes = Int((Double(seconds) / 60).rounded())
+        return lang.t("قبل \(minutes) د", "\(minutes) min ago")
+    }
+
     /// What a refused step says, in the language chosen. The server's own Arabic sentence is shown in Arabic; in English the reason code is told in English.
     static func problem(_ code: String?, serverText: String?, _ lang: LanguageStore) -> String? {
         if lang.language.isArabic { return serverText }
@@ -147,6 +155,8 @@ enum BusText {
         case "cannot_void": return "This row cannot be taken back."
         case "too_fast": return "Too many requests. Try again in a moment."
         case "cannot_close": return "The trip cannot be closed before its conditions are met."
+        case "no_consent": return "The parent's agreement is needed to save the place."
+        case "bad_place": return "The place is not valid. Choose it on the map inside Saudi Arabia."
         default: return serverText
         }
     }
