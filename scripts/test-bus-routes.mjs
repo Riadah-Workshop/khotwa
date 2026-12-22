@@ -670,8 +670,9 @@ try {
 
   await check('the crew\'s phone sends the bus\'s position: too soon, too vague, wrong place or wrong person is not kept, and nobody else may send one', async () => {
     const point = {op: 'position', tripId: live.trip, lat: 24.7136, lng: 46.6753, accuracy: 8, speed: 10, heading: 90};
-    // The harness clock keeps running in real time after it is set, so a slow machine would move the times between steps: each point's time is set just before it is sent.
-    setClock('2026-12-23T04:00:00Z');
+    // The harness clock keeps running in real time after it is set, so a slow machine would move the times between steps: each point's time is set just before it is sent, after the
+    // sessions were renewed at 04:00:00 (a clock set back before that would make the sessions «not yet valid»).
+    setClock('2026-12-23T04:00:05Z');
     const first = await bus(driver(), point);
     assert.deepEqual([first.status, first.json.kept], [200, true], first.text);
     assert.deepEqual((await bus(driver(), point)).json, {ok: true, kept: false}, 'the same second again');
@@ -683,9 +684,9 @@ try {
     assert.equal((await bus(escort(), point)).status, 403, 'a crew member of another bus');
     assert.equal((await bus(sessions.bus.driver.b, point)).status, 404, 'a driver of another school');
     assert.equal((await bus(driver(), {...point, tripId: 'nope-nope'})).status, 404);
-    setClock('2026-12-23T04:00:12Z');
+    setClock('2026-12-23T04:00:17Z');
     assert.equal((await bus(driver(), {...point, lat: 24.7140, lng: 46.6760, speed: 12})).json.kept, true);
-    setClock('2026-12-23T04:00:20Z');
+    setClock('2026-12-23T04:00:25Z');
     assert.equal((await bus(driver(), {...point, lat: 24.7144, lng: 46.6765})).json.kept, true);
     assert.equal((await one('SELECT COUNT(*) AS n FROM khotwa_bus_pings WHERE trip_id = ?', live.trip)).n, 2, 'the trail takes a point every ten seconds at most; the live row is every point');
     const row = await one('SELECT lat, lng, speed_kmh FROM khotwa_bus_live WHERE trip_id = ?', live.trip);
@@ -695,19 +696,19 @@ try {
   });
 
   await check('the operator, the crew and Student Affairs see where the bus is, with how old the point is; another school and another bus see nothing', async () => {
-    setClock('2026-12-23T04:00:30Z');
+    setClock('2026-12-23T04:00:35Z');
     for (const [who, answer] of [['operator', await call(op(), '/api/bus?live=1')], ['driver', await call(driver(), '/api/bus?live=1')], ['school', await call(sessions.deputy.a, '/api/bus-school?live=1')]]) {
       assert.equal(answer.status, 200, who);
       const mine = answer.json.live.find((entry) => entry.tripId === live.trip);
       assert.deepEqual([mine.busName, mine.direction, mine.position.lat, mine.position.lng, mine.position.stale], ['باص الموقع', 'to_school', 24.7144, 46.6765, false], who);
-      assert.equal(mine.position.ageSec, 10, who);
+      assert.ok(mine.position.ageSec >= 10 && mine.position.ageSec <= 13, `${who}: the point is ten seconds old (a slow machine adds a little): ${mine.position.ageSec}`);
     }
     assert.ok(!(await call(escort(), '/api/bus?live=1')).json.live.some((entry) => entry.tripId === live.trip), 'a crew member sees only his own buses');
     assert.deepEqual((await call(sessions.bus.operator.b, '/api/bus?live=1')).json.live, []);
     assert.deepEqual((await call(sessions.deputy.b, '/api/bus-school?live=1')).json.live, []);
-    setClock('2026-12-23T04:03:30Z');
+    setClock('2026-12-23T04:03:35Z');
     assert.equal((await call(op(), '/api/bus?live=1')).json.live.find((entry) => entry.tripId === live.trip).position.stale, true, 'three minutes without a point is shown as not updating');
-    setClock('2026-12-23T04:00:30Z');
+    setClock('2026-12-23T04:00:35Z');
   });
 
   await check('the trail of a trip is read by the operator and the bus\'s crew, thinned, and by nobody of another school', async () => {
