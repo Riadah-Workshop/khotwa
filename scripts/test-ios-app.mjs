@@ -250,12 +250,21 @@ const serverFor = {
   StudentReportCards: ['app/api/student-report/route.ts'],
   BusMe: ['app/api/bus/route.ts'],
   BusStopInfo: ['lib/bus-setup.ts'],
-  BusRiderInfo: ['lib/bus-setup.ts'],
+  BusRiderInfo: ['lib/bus-setup.ts', 'app/api/bus/route.ts'],
   BusTripRef: ['app/api/bus/route.ts'],
   BusRouteInfo: ['lib/bus-setup.ts', 'app/api/bus/route.ts'],
   BusCrewRef: ['lib/bus-setup.ts'],
   BusInfo: ['lib/bus-setup.ts'],
   BusAlert: ['lib/bus-school.ts'],
+  BusPlace: ['lib/bus-homes.ts'],
+  BusLivePosition: ['lib/bus-live.ts'],
+  BusLiveTrip: ['lib/bus-live.ts'],
+  BusLiveAnswer: ['app/api/bus/route.ts'],
+  BusAbsenceRow: ['lib/bus-trips.ts'],
+  BusAbsences: ['app/api/bus/route.ts'],
+  BusSchoolAbsences: ['app/api/bus-school/route.ts'],
+  BusPosted: ['app/api/bus/route.ts'],
+  ParentBusLive: ['lib/bus-school.ts'],
   BusHomeData: ['app/api/bus/route.ts'],
   BusTripStop: ['lib/bus-trips.ts'],
   BusTripRider: ['lib/bus-trips.ts'],
@@ -1531,7 +1540,7 @@ else {
 
   // The steps the app sends: each one is a step the route reads, and none is one of the operator's setting-up steps.
   const sent = [...new Set([...(store + staffBus).matchAll(/BusCall\(op: "([a-z-]+)"/g)].map((match) => match[1]))];
-  const allowed = ['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'save-stop', 'set-rider', 'resolve-alert'];
+  const allowed = ['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'save-stop', 'set-rider', 'resolve-alert', 'position'];
   ok(sent.length >= 10, 'the app sends the trip\'s steps: ' + sent.join(', '));
   for (const op of sent) {
     ok(allowed.includes(op), 'the app only sends steps a driver or a person at the school may take (' + op + ')');
@@ -1574,6 +1583,43 @@ else {
   ok(/StaffBusScreen\(\)/.test(read('ios/Khotwa/Features/Staff/StaffMoreScreen.swift')), 'Student Affairs finds the school bus under «More»');
   ok(/حافلة المدرسة/.test(read('ios/project.yml')) && /school bus/.test(read('ios/project.yml')), 'the camera permission text names the school bus in both languages');
   ok(!/\bconfirm\(|\bprompt\(/.test(read('ios/Khotwa/Features/Bus/BusTripScreen.swift')), 'no browser-style dialogs');
+
+  // Live position, pick-up places and absences (docs/SCHOOL-BUS.md, «Live position, pick-up places and absences»).
+  const tracker = read('ios/Khotwa/Features/Bus/BusTracker.swift');
+  const places = read('lib/bus-places.ts');
+  const liveLib = read('lib/bus-live.ts');
+  const parentRoute = read('app/api/parent/bus/route.ts');
+  const liveSection = read('ios/Khotwa/Features/Bus/BusLiveSection.swift');
+  const parentStore = read('ios/Khotwa/Features/Parent/ChildBusSection.swift');
+  const homeSheet = read('ios/Khotwa/Features/Parent/BusHomeSheet.swift');
+  const project = read('ios/project.yml');
+  // The position the phone sends is what the route reads, and it is sent as often as the website's tracker (the server drops anything sooner than 4 seconds).
+  ok(/op: "position"/.test(tracker) && route.includes("op === 'position'"), 'the phone sends the bus\'s position the way the route reads it');
+  for (const field of ['lat', 'lng', 'speed', 'heading', 'accuracy', 'at']) ok(route.includes('body.' + field) && new RegExp('\\b' + field + ': ').test(tracker), 'the position step carries ' + field + ' on both sides');
+  const everySeconds = Number(/LIVE = \{[\s\S]*?sendEverySec: (\d+)/.exec(places)?.[1]);
+  ok(everySeconds === 10 && new RegExp('everySeconds: TimeInterval = ' + everySeconds + '\\b').test(tracker), 'the phone sends every ' + everySeconds + ' seconds, as the website does');
+  ok(Number(/minGapMs: (\d+)/.exec(places)?.[1]) <= everySeconds * 1000, 'the server accepts a point at least as often as the phone sends one');
+  for (const code of ['trip_closed', 'not_found', 'not_crew', 'not_allowed']) ok(tracker.includes('"' + code + '"') && rules.includes(code + ':'), 'the tracker stops when the server says ' + code);
+  ok(/UIBackgroundModes: \[location\]/.test(project) && /NSLocationWhenInUseUsageDescription:/.test(project) && tracker.includes('"UIBackgroundModes"') && tracker.includes('modes.contains("location")'), 'the background mode is declared, and used only when it is');
+  ok(!/NSLocationAlways/.test(project) && !tracker.includes('requestAlwaysAuthorization'), 'the app asks for «while using the app» only');
+  ok(/لإرسال مكان حافلة المدرسة/.test(project) && /school bus's position/.test(project), 'the location permission text names the school bus in both languages');
+  // The crew's phone sends a position only for a trip it runs, never from Student Affairs' or the operator's copy of the store.
+  ok(store.includes('basePath == "/api/bus", home?.me.runsTrips == true') && store.includes('tracker.follow(tripId: "")'), 'only the crew follows a trip');
+  // What is read: the open trips, the absences and the places.
+  ok(route.includes("searchParams.get('live')") && schoolRoute.includes("searchParams.get('live')") && schoolRoute.includes("searchParams.get('absences')"), 'the routes serve the live list and the absences');
+  ok(liveSection.includes('name: "live"') && liveSection.includes('name: "absences"') && liveSection.includes('"/api/bus-school"') === false && staffBus.includes('BusLiveSection(path: "/api/bus-school", withAbsences: true)'), 'Student Affairs asks for the live list and the absences from the school route');
+  ok(read('ios/Khotwa/Features/Bus/BusOperatorScreens.swift').includes('BusLiveSection(path: "/api/bus")'), 'the operator asks the staff route');
+  ok(!/home|homes/.test(schoolRoute.replace(/homeRoom|home:|homePage/g, '')) && !/homes/.test(staffBus), 'Student Affairs reads no pick-up place');
+  // The parent's place: the steps, the agreement in so many words, and the same words as on the website.
+  for (const op of ['save-home', 'remove-home']) ok(parentRoute.includes("'" + op + "'") && parentStore.includes('op: "' + op + '"'), 'the parent\'s step ' + op + ' is read by the route');
+  ok(parentRoute.includes('/api/parent/bus') || parentStore.includes('"/api/parent/bus"'), 'the parent\'s place goes to the parent\'s bus route');
+  ok(parentStore.includes('consent: true') && read('lib/bus-homes.ts').includes('input.consent !== true'), 'the app sends the agreement and the server requires it');
+  const webCard = read('app/parent/bus-home-card.tsx');
+  const consentAr = 'أوافق على حفظ موقع ركوب ابني ومشاركته مع مشغّل النقل المدرسي وسائق حافلته فقط، ويمكنني حذفه في أي وقت.';
+  ok(webCard.includes(consentAr) && homeSheet.includes(consentAr), 'the parent agrees to the same words on the website and in the app');
+  ok(/HOME_LABEL_MAX = 40/.test(places) && homeSheet.includes('text.count > 40'), 'a place\'s description is 40 letters at most on both sides');
+  ok(/ageSec < 15/.test(places) && /ageSec < 90/.test(places) && /seconds < 15/.test(logic) && /seconds < 90/.test(logic), '«how long ago» is worded at the same limits on both sides');
+  ok(/staleSec: 120/.test(places) && liveLib.includes('isStale'), 'the server decides when a position is stale; the app only shows it');
 }
 
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

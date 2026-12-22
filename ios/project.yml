@@ -53,6 +53,10 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: "تستخدم خطوة الكاميرا لمسح باركود بطاقة الطالب لتسجيل حضوره في شؤون الطلاب، ولمسح بطاقة الطالب وباركود المنتجات في المقصف، ولتسجيل صعود الطالب ونزوله في حافلة المدرسة. لا تُلتقط صور ولا تُحفظ. Khotwa uses the camera to scan the barcode on a student's card to record attendance in Student Affairs, and to scan the student's card and product barcodes at the cafeteria, and to record a child getting on and off the school bus. No pictures are taken or saved."
+        # Where the school bus is: the driver's phone sends it while a trip is open (docs/SCHOOL-BUS.md). «While using the app» is enough: the `location` background
+        # mode lets the phone keep sending when the screen locks, and iOS shows the blue bar that says so. A parent's «use my position» for a pick-up place uses it too.
+        NSLocationWhenInUseUsageDescription: "تستخدم خطوة موقع هاتفك لإرسال مكان حافلة المدرسة إلى المدرسة وأولياء الأمور أثناء الرحلة فقط، ولتحديد مكان صعود ابنك على الخريطة عند طلبك ذلك. لا يُرسل الموقع بعد انتهاء الرحلة. Khotwa uses your phone's location to send the school bus's position to the school and the parents during a trip only, and to mark your child's pick-up place on the map when you ask. Nothing is sent after the trip ends."
+        UIBackgroundModes: [location]
         NSFaceIDUsageDescription: "تستخدم خطوة بصمة الوجه لفتح حسابك المحفوظ بسرعة وأمان. Khotwa uses Face ID to open your saved account quickly and safely."
         KhotwaHost: $(KHOTWA_HOST)
   KhotwaTests:

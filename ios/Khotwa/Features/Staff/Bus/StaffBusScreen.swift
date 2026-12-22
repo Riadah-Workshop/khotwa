@@ -78,6 +78,7 @@ struct StaffBusScreen: View {
     }
 
     @ViewBuilder private func content(_ day: BusSchoolDay) -> some View {
+        BusLiveSection(path: "/api/bus-school", withAbsences: true)
         if !day.alerts.isEmpty {
             SectionHeader(title: lang.t("تنبيهات مفتوحة", "Open alerts"), detail: String(day.alerts.count))
             ForEach(day.alerts) { alert in

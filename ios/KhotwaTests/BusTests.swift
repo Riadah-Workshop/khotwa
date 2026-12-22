@@ -1,3 +1,4 @@
+import MapKit
 import XCTest
 @testable import Khotwa
 
@@ -215,6 +216,93 @@ final class BusTests: XCTestCase {
         let sent = (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         XCTAssertEqual(Set(sent.keys), ["op", "tripId", "requestId", "code", "wish"])
         XCTAssertEqual(sent["op"] as? String, "scan")
+    }
+
+    // MARK: Live position, pick-up places and absences
+
+    func testTheLivePositionTheHomesAndTheAbsencesDecode() throws {
+        let live = try decode(BusLiveAnswer.self, #"""
+        {"live":[{"tripId":"t1","busId":"b1","busName":"الحافلة ١","routeName":"مسار الشمال","direction":"to_school","startedAt":"2026-12-22T03:30:00.000Z",
+          "position":{"lat":24.7136,"lng":46.6753,"speedKmh":42.5,"heading":90,"accuracyM":8,"at":"2026-12-22T03:41:00.000Z","ageSec":12,"stale":false}},
+         {"tripId":"t2","busId":"b2","busName":"الحافلة ٢","routeName":"مسار الجنوب","direction":"from_school","startedAt":"2026-12-22T10:30:00.000Z","position":null}]}
+        """#)
+        XCTAssertEqual(live.live.count, 2)
+        XCTAssertEqual(live.live.first?.position?.lat, 24.7136)
+        XCTAssertEqual(live.live.first?.position?.stale, false)
+        XCTAssertNil(live.live.last?.position, "a trip whose phone has not sent a point yet has no position")
+
+        let withHomes = try decode(BusTripAnswer.self, #"{"trip":null,"homes":{"b":{"lat":24.70112,"lng":46.70223,"label":"البيت"}}}"#)
+        XCTAssertEqual(withHomes.homes?["b"]?.label, "البيت")
+        let without = try decode(BusTripAnswer.self, #"{"trip":null}"#)
+        XCTAssertNil(without.homes, "Student Affairs is not sent the places")
+
+        let absences = try decode(BusAbsences.self, #"""
+        {"today":"2026-12-22","next":"2026-12-23","list":[{"studentId":"a","name":"أحمد علي","busName":"ب","routeName":"م","direction":"to_school","stopName":"س","days":["2026-12-23"]}]}
+        """#)
+        XCTAssertEqual(absences.list.first?.days, ["2026-12-23"])
+        let school = try decode(BusSchoolAbsences.self, #"{"today":"2026-12-22","next":"2026-12-23","absences":[]}"#)
+        XCTAssertEqual(school.next, "2026-12-23")
+
+        let parent = try decode(ParentBusAnswer.self, #"""
+        {"day":"2026-12-22","schools":[{"id":"sc","name":"مدرسة","children":[{"id":"a","name":"أحمد","grade":"الأول","classroom":"أ",
+          "bus":{"studentId":"a","assignments":[],"today":{"state":"waiting","lines":[]},
+                 "live":{"direction":"to_school","busName":"ب","position":{"lat":24.7,"lng":46.7,"speedKmh":null,"at":"2026-12-22T03:41:00.000Z","ageSec":200,"stale":true}}},
+          "cardCode":"","home":{"lat":24.70112,"lng":46.70223,"label":"البيت"}}]}]}
+        """#)
+        let child = parent.schools.first?.children.first
+        XCTAssertEqual(child?.bus.live?.position?.stale, true)
+        XCTAssertNil(child?.bus.live?.position?.speedKmh)
+        XCTAssertEqual(child?.home?.label, "البيت")
+    }
+
+    func testATripTellsWhenEveryChildIsAccountedFor() throws {
+        XCTAssertFalse(try trip().isAllAccounted, "an older answer without the flag is not «all counted»")
+        let counted = try decode(BusTrip.self, BusTests.tripJSON.replacingOccurrences(of: #""log":["#, with: #""allAccounted":true,"log":["#))
+        XCTAssertTrue(counted.isAllAccounted)
+    }
+
+    func testThePositionStepSendsItsFieldsAndOnlyThose() throws {
+        let data = try JSONEncoder().encode(BusCall(op: "position", tripId: "t1", lat: 24.7136, lng: 46.6753, speed: 11.5, accuracy: 8, at: "2026-12-22T03:41:00.000Z"))
+        let sent = (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        XCTAssertEqual(Set(sent.keys), ["op", "tripId", "lat", "lng", "speed", "accuracy", "at"], "a heading the phone does not know is left out, not sent as a number")
+        XCTAssertEqual(sent["lat"] as? Double, 24.7136)
+    }
+
+    func testAParentsPlaceCarriesHisAgreementAndTakingItAwayDoesNot() throws {
+        let save = try JSONEncoder().encode(ParentHomeCall(op: "save-home", schoolId: "sc", studentId: "a", lat: 24.70112, lng: 46.70223, label: "البيت", consent: true))
+        let saved = (try JSONSerialization.jsonObject(with: save) as? [String: Any]) ?? [:]
+        XCTAssertEqual(Set(saved.keys), ["op", "schoolId", "studentId", "lat", "lng", "label", "consent"])
+        XCTAssertEqual(saved["consent"] as? Bool, true)
+        let remove = try JSONEncoder().encode(ParentHomeCall(op: "remove-home", schoolId: "sc", studentId: "a"))
+        let removed = (try JSONSerialization.jsonObject(with: remove) as? [String: Any]) ?? [:]
+        XCTAssertEqual(Set(removed.keys), ["op", "schoolId", "studentId"])
+    }
+
+    func testHowLongAgoIsToldInBothLanguages() {
+        let arabic = TestLanguage.make(.ar, for: self)
+        XCTAssertEqual(BusText.ago(5, arabic), "الآن")
+        XCTAssertEqual(BusText.ago(40, arabic), "قبل 40 ث")
+        XCTAssertEqual(BusText.ago(200, arabic), "قبل 3 د")
+        let english = TestLanguage.make(.en, for: self)
+        XCTAssertEqual(BusText.ago(5, english), "now")
+        XCTAssertEqual(BusText.ago(40, english), "40 s ago")
+        XCTAssertEqual(BusText.ago(200, english), "3 min ago")
+        XCTAssertEqual(BusText.problem("no_consent", serverText: nil, english), "The parent's agreement is needed to save the place.")
+    }
+
+    func testTheMapShowsEveryPinAndKnowsWhenOneIsOutside() {
+        let one = [BusMapPin(id: "a", kind: .bus, title: "", latitude: 24.7, longitude: 46.7)]
+        let region = BusMapMath.region(for: one)
+        XCTAssertEqual(region.center.latitude, 24.7, accuracy: 0.000001)
+        XCTAssertGreaterThanOrEqual(region.span.latitudeDelta, 0.006, "one pin is not shown from the sky")
+        let two = one + [BusMapPin(id: "b", kind: .home, title: "", latitude: 24.8, longitude: 46.9)]
+        let both = BusMapMath.region(for: two)
+        XCTAssertEqual(both.center.latitude, 24.75, accuracy: 0.000001)
+        XCTAssertTrue(BusMapMath.contains(both, latitude: 24.7, longitude: 46.7))
+        XCTAssertTrue(BusMapMath.contains(both, latitude: 24.8, longitude: 46.9))
+        XCTAssertFalse(BusMapMath.contains(both, latitude: 25.5, longitude: 46.8))
+        XCTAssertEqual(BusMapMath.region(for: []).center.latitude, BusMapMath.fallback.center.latitude, "nothing to show: Riyadh")
+        XCTAssertNotNil(BusMapLinks.directions(latitude: 24.70112, longitude: 46.70223))
     }
 
     // MARK: The store

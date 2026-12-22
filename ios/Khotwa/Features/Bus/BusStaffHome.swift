@@ -59,6 +59,8 @@ struct BusStaffHome: View {
         TabView {
             BusTodayScreen(store: store, showAccount: { showAccount = true })
                 .tabItem { Label(lang.t("اليوم", "Today"), systemImage: "bus.fill") }
+            BusLiveScreen(showAccount: { showAccount = true })
+                .tabItem { Label(lang.t("الخريطة", "Live map"), systemImage: "map.fill") }
             BusAlertsScreen(store: store, showAccount: { showAccount = true })
                 .tabItem { Label(lang.t("التنبيهات", "Alerts"), systemImage: "exclamationmark.triangle.fill") }
                 .badge(store.home?.alerts.count ?? 0)

@@ -4,12 +4,50 @@ import SwiftUI
 @MainActor
 final class ParentBusStore: RemoteStore {
     @Published var answer: ParentBusAnswer?
+    /// True while a pick-up place is being saved or taken away.
+    @Published var saving = false
+
+    override func describe(_ error: APIError) -> String {
+        if case .rejected(let text, let problem) = error, let said = BusText.problem(problem, serverText: text, lang) { return said }
+        return super.describe(error)
+    }
 
     func load() async {
         loading = true
         loadError = nil
         defer { loading = false }
         if let value = await run({ try await api.get(ParentBusAnswer.self, "/api/parent/bus") }) { answer = value }
+    }
+
+    /// The school the child's bus record is listed under (a parent may have children in several schools).
+    func schoolId(for child: Child) -> String? {
+        guard let schools = answer?.schools else { return nil }
+        if let id = child.schoolId, schools.contains(where: { $0.id == id }) { return id }
+        return schools.first(where: { $0.children.contains(where: { $0.id == child.id }) })?.id
+    }
+
+    /// Puts the child's pick-up place on the map. The parent's consent is sent with it, in so many words: the server refuses a save without it.
+    func saveHome(child: Child, latitude: Double, longitude: Double, label: String) async -> Bool {
+        guard !saving, let schoolId = schoolId(for: child) else { return false }
+        saving = true
+        defer { saving = false }
+        actionError = nil
+        let body = ParentHomeCall(op: "save-home", schoolId: schoolId, studentId: child.id, lat: latitude, lng: longitude, label: label.trimmed, consent: true)
+        guard await run(asAction: true, { try await api.post(BusDone.self, "/api/parent/bus", body: body) }) != nil else { return false }
+        await load()
+        return true
+    }
+
+    /// Takes the pick-up place away (the server deletes it).
+    func removeHome(child: Child) async -> Bool {
+        guard !saving, let schoolId = schoolId(for: child) else { return false }
+        saving = true
+        defer { saving = false }
+        actionError = nil
+        let body = ParentHomeCall(op: "remove-home", schoolId: schoolId, studentId: child.id)
+        guard await run(asAction: true, { try await api.post(BusDone.self, "/api/parent/bus", body: body) }) != nil else { return false }
+        await load()
+        return true
     }
 
     /// The child's bus record: the school's list is searched by the child's own school when the account has several.
@@ -26,9 +64,12 @@ final class ParentBusStore: RemoteStore {
 struct ChildBusSection: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var lang: LanguageStore
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     let child: Child
     @StateObject private var store = ParentBusStore()
     @State private var showCard = false
+    @State private var placing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -50,6 +91,21 @@ struct ChildBusSection: View {
             store.attach(session: session, lang: lang)
             showCard = false
             await store.load()
+            // While the bus is on its way the position is asked again every ten seconds; while the child waits for a trip to start, once a minute, so the card
+            // appears by itself.
+            while !Task.isCancelled {
+                let record = store.record(for: child)
+                let seconds: UInt64 = record?.bus.live != nil ? 10 : (record?.bus.today.state == "waiting" ? 60 : 0)
+                if seconds == 0 { break }
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+                if Task.isCancelled { break }
+                if scenePhase == .active { await store.load() }
+            }
+        }
+        .sheet(isPresented: $placing) {
+            if let record = store.record(for: child) {
+                BusHomeSheet(store: store, child: child, record: record).environmentObject(lang)
+            }
         }
     }
 
@@ -67,6 +123,7 @@ struct ChildBusSection: View {
                 .accessibilityLabel(lang.t("تحديث", "Refresh"))
         }
         .card()
+        if let live = record.bus.live { liveCard(live, record) }
         SectionHeader(title: lang.t("تسجيلات اليوم", "Today's records"))
         if record.bus.today.lines.isEmpty {
             Text(lang.t("لا تسجيلات اليوم بعد", "Nothing recorded yet today")).font(.footnote).foregroundColor(.secondary)
@@ -83,7 +140,63 @@ struct ChildBusSection: View {
         ForEach(Array(record.bus.assignments.enumerated()), id: \.offset) { entry in
             assignment(entry.element)
         }
+        placeCard(record)
         if !record.cardCode.isEmpty { cardBlock(record) }
+    }
+
+    /// Where the bus is now: shown only while the child's own trip is open and he is waiting for the bus or on it (the server sends nothing else).
+    private func liveCard(_ live: ParentBusLive, _ record: ParentBusChild) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(lang.t("أين الحافلة الآن", "Where the bus is now"), systemImage: "location.fill").font(.headline)
+                Spacer()
+                if let position = live.position {
+                    Pill(text: position.stale ? lang.t("لا يتحدّث • ", "Not updating • ") + BusText.ago(position.ageSec, lang) : BusText.ago(position.ageSec, lang), tone: position.stale ? .amber : .green)
+                }
+            }
+            if let position = live.position {
+                BusMapView(pins: livePins(live, position, record))
+                if let url = BusMapLinks.show(latitude: position.lat, longitude: position.lng) {
+                    Button { openURL(url) } label: { Label(lang.t("فتح موقع الحافلة في الخرائط", "Open the bus in Maps"), systemImage: "map") }
+                        .buttonStyle(SoftButtonStyle(tone: .blue))
+                }
+            } else {
+                Text(lang.t("بدأت الرحلة ولم يصل موقع الحافلة بعد.", "The trip has started; the bus has not reported its position yet."))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+            Text(lang.t("يظهر الموقع أثناء الرحلة فقط ولا يُحفظ لك.", "The position shows during the trip only and is not kept for you."))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .card()
+    }
+
+    private func livePins(_ live: ParentBusLive, _ position: BusLivePosition, _ record: ParentBusChild) -> [BusMapPin] {
+        var pins = [BusMapPin(id: "bus", kind: position.stale ? .busStale : .bus, title: live.busName, latitude: position.lat, longitude: position.lng)]
+        if let home = record.home {
+            pins.append(BusMapPin(id: "home", kind: .home, title: home.label.isEmpty ? record.name : home.label, latitude: home.lat, longitude: home.lng))
+        }
+        return pins
+    }
+
+    /// «مكان صعود ابني»: the place the parent put on the map, which only the operator and the driver of the child's own bus see.
+    private func placeCard(_ record: ParentBusChild) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader(title: lang.t("مكان صعود ابني", "My child's pick-up place"))
+            if let home = record.home {
+                BusMapView(pins: [BusMapPin(id: "home", kind: .home, title: home.label.isEmpty ? record.name : home.label, latitude: home.lat, longitude: home.lng)], height: 180)
+            } else {
+                Text(lang.t("لم تحدّد مكانًا بعد. اختياري، ويساعد السائق على الوصول إلى ابنك بأقرب طريق.", "No place chosen yet. It is optional, and helps the driver reach your child by the best way."))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+            Button { placing = true } label: {
+                Label(record.home == nil ? lang.t("تحديد المكان على الخريطة", "Choose the place on the map") : lang.t("تغيير المكان أو حذفه", "Change or remove the place"), systemImage: "mappin.and.ellipse")
+            }
+            .buttonStyle(SoftButtonStyle(tone: .violet))
+        }
+        .card()
     }
 
     private func assignment(_ item: ParentBusAssignment) -> some View {

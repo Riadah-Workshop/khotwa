@@ -6,6 +6,7 @@ import SwiftUI
 struct BusTripScreen: View {
     @EnvironmentObject private var lang: LanguageStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @ObservedObject var store: BusStore
     var canRun = true
     /// Student Affairs: opens what the bus kept about one child (the rows are not pressed otherwise when nothing can be run).
@@ -55,6 +56,10 @@ struct BusTripScreen: View {
                 await store.refreshTrip()
             }
         }
+        // When the last child is counted the phone buzzes once (and the green line says so): the driver is told without looking at the screen.
+        .onChange(of: store.trip?.isAllAccounted == true) { counted in
+            if counted && canRun { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        }
         .alert(lang.t("تعذر إتمام الإجراء", "Could not do that"), isPresented: Binding(get: { store.actionError != nil }, set: { if !$0 { store.actionError = nil } })) {
             Button(lang.t("حسنًا", "OK"), role: .cancel) {}
         } message: { Text(store.actionError ?? "") }
@@ -94,6 +99,9 @@ struct BusTripScreen: View {
             } else {
                 Button(lang.t("سجّل صعوده يدويًا", "Record that he got on, by hand")) { reasonTarget = enterTarget(studentId: rider.studentId, name: rider.name, wish: "board") }
             }
+            if rider.status == "pending", let place = store.tripHomes[rider.studentId], let url = BusMapLinks.directions(latitude: place.lat, longitude: place.lng) {
+                Button(lang.t("الاتجاهات إلى مكان صعوده", "Directions to his pick-up place")) { openURL(url) }
+            }
             if rider.status != "skipped" {
                 Button(lang.t("لا يركب اليوم", "Not riding today")) { reasonTarget = skipTarget(rider) }
             }
@@ -125,16 +133,30 @@ struct BusTripScreen: View {
                 tone: .red
             ) { store.droppedScans = 0 }
         }
+        if canRun && trip.isOpen { BusTrackerNotice(tracker: store.tracker) }
+        if trip.isOpen && trip.isAllAccounted {
+            AlertStrip(text: allCountedText(trip), icon: "checkmark.circle.fill", tone: .green)
+        }
         if trip.isOpen {
             ForEach(trip.due) { due in
                 AlertStrip(text: dueText(due), icon: "bell.badge.fill", tone: .red)
             }
             if canRun { actions(trip) }
+            if canRun { BusTripMap(tracker: store.tracker, trip: trip, homes: store.tripHomes) }
         }
         ForEach(BusGroups.byStop(trip)) { group in stopSection(trip, group) }
         logCard(trip)
         if canRun && trip.isOpen { closeCard(trip) }
         if !trip.isOpen { closedCard(trip) }
+    }
+
+    /// «Every child is accounted for»: the last child was counted (on the bus, got off, or marked not riding).
+    private func allCountedText(_ trip: BusTrip) -> String {
+        let counted = trip.counts.onBus + trip.counts.off
+        let skipped = trip.counts.skipped
+        let ar = "تم حصر جميع الطلاب: \(counted) من \(trip.counts.riders)" + (skipped > 0 ? "، و\(skipped) لا يركبون اليوم" : "")
+        let en = "Every child is accounted for: \(counted) of \(trip.counts.riders)" + (skipped > 0 ? ", \(skipped) not riding today" : "")
+        return lang.t(ar, en)
     }
 
     private func dueText(_ due: BusDue) -> String {
@@ -209,11 +231,11 @@ struct BusTripScreen: View {
             }
             ForEach(group.riders) { rider in
                 if trip.isOpen && canRun {
-                    Button { picked = rider } label: { BusRiderRow(rider: rider, tappable: true) }.buttonStyle(.plain)
+                    Button { picked = rider } label: { BusRiderRow(rider: rider, tappable: true, hasPlace: rider.status == "pending" && store.tripHomes[rider.studentId] != nil) }.buttonStyle(.plain)
                 } else if let inspect = inspect {
-                    Button { inspect(rider) } label: { BusRiderRow(rider: rider, tappable: true) }.buttonStyle(.plain)
+                    Button { inspect(rider) } label: { BusRiderRow(rider: rider, tappable: true, hasPlace: rider.status == "pending" && store.tripHomes[rider.studentId] != nil) }.buttonStyle(.plain)
                 } else {
-                    BusRiderRow(rider: rider)
+                    BusRiderRow(rider: rider, hasPlace: rider.status == "pending" && store.tripHomes[rider.studentId] != nil)
                 }
                 if rider.id != group.riders.last?.id { Divider() }
             }

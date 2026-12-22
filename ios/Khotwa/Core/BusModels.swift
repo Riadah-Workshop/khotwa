@@ -4,6 +4,68 @@ import Foundation
 // who is on the bus, what a scan answers, what Student Affairs and a parent see. Field for field; scripts/test-ios-app.mjs checks each one
 // against the routes. Everything the app only sends is a plain Encodable at the end of the file.
 
+// MARK: Where a child is picked up, and where a bus is now (docs/SCHOOL-BUS.md, «Live position, pick-up places and absences»)
+
+/// The place a parent put on the map for his child. Only the operator and the crew of the child's own bus (and the parent) are sent it.
+struct BusPlace: Decodable, Equatable {
+    let lat: Double
+    let lng: Double
+    let label: String
+}
+
+/// Where a bus was at its last point, and how long ago: a position older than two minutes is `stale` and is shown as «not updating».
+struct BusLivePosition: Decodable, Equatable {
+    let lat: Double
+    let lng: Double
+    let speedKmh: Double?
+    let at: String
+    let ageSec: Int
+    let stale: Bool
+}
+
+/// An open trip with where its bus is (nil until the driver's phone sends the first point).
+struct BusLiveTrip: Decodable, Equatable, Identifiable {
+    let tripId: String
+    let busId: String
+    let busName: String
+    let routeName: String
+    let direction: String
+    let startedAt: String
+    let position: BusLivePosition?
+
+    var id: String { tripId }
+}
+
+struct BusLiveAnswer: Decodable, Equatable {
+    let live: [BusLiveTrip]
+}
+
+/// A child who will not ride today or on the next school day because his parent sent an absence excuse: the days only, never the reason.
+struct BusAbsenceRow: Decodable, Equatable, Identifiable {
+    let studentId: String
+    let name: String
+    let busName: String
+    let routeName: String
+    let direction: String
+    let stopName: String
+    let days: [String]
+
+    var id: String { studentId + "|" + routeName + "|" + direction }
+}
+
+struct BusAbsences: Decodable, Equatable {
+    let today: String
+    let next: String
+    let list: [BusAbsenceRow]
+}
+
+/// GET /api/bus-school?absences=1
+struct BusSchoolAbsences: Decodable, Equatable {
+    let today: String
+    let next: String
+    let absences: [BusAbsenceRow]
+}
+
 // MARK: The day of bus staff (GET /api/bus)
 
 struct BusMe: Decodable, Equatable {
@@ -32,6 +94,7 @@ struct BusRiderInfo: Decodable, Equatable, Identifiable {
     let grade: String
     let classroom: String
     let stopId: String
+    let home: BusPlace?
 }
 
 /// The trip of today on a route, when there is one.
@@ -92,6 +155,7 @@ struct BusHomeData: Decodable, Equatable {
     let now: String
     let buses: [BusInfo]
     let alerts: [BusAlert]
+    let absences: BusAbsences?
 }
 
 // MARK: One trip (GET /api/bus?trip=)
@@ -190,14 +254,19 @@ struct BusTrip: Decodable, Equatable, Identifiable {
     let due: [BusDue]
     let problems: [BusCloseProblem]
     let log: [BusLogRow]
+    /// True while the trip is open and no child is still waiting: every child is on the bus, got off, or is not riding.
+    let allAccounted: Bool?
 
     var isOpen: Bool { status == "open" }
+    var isAllAccounted: Bool { allAccounted == true }
 }
 
 // MARK: What the steps answer
 
 struct BusTripAnswer: Decodable, Equatable {
     let trip: BusTrip?
+    /// The places of the children still to be picked up, by child (only for the crew and the operator, only while the trip is open).
+    let homes: [String: BusPlace]?
 }
 
 /// A row that was written (a scan, a hand entry, a «not riding», a taken-back row), and the trip as it now stands.
@@ -345,10 +414,18 @@ struct ParentBusToday: Decodable, Equatable {
     let lines: [ParentBusLine]
 }
 
+/// Where the bus is, shown only while the child's own trip is open and he is waiting for it or on it.
+struct ParentBusLive: Decodable, Equatable {
+    let direction: String
+    let busName: String
+    let position: BusLivePosition?
+}
+
 struct ParentBusInfo: Decodable, Equatable {
     let studentId: String
     let assignments: [ParentBusAssignment]
     let today: ParentBusToday
+    let live: ParentBusLive?
 }
 
 struct ParentBusChild: Decodable, Equatable, Identifiable {
@@ -358,6 +435,7 @@ struct ParentBusChild: Decodable, Equatable, Identifiable {
     let classroom: String
     let bus: ParentBusInfo
     let cardCode: String
+    let home: BusPlace?
 }
 
 struct ParentBusSchool: Decodable, Equatable, Identifiable {
@@ -392,4 +470,28 @@ struct BusCall: Encodable {
     var name: String? = nil
     var alertId: String? = nil
     var resolution: String? = nil
+    // The bus's position (op: "position"), sent by the driver's phone while a trip is open.
+    var lat: Double? = nil
+    var lng: Double? = nil
+    var speed: Double? = nil
+    var heading: Double? = nil
+    var accuracy: Double? = nil
+    var at: String? = nil
+}
+
+/// What the position step answers.
+struct BusPosted: Decodable, Equatable {
+    let ok: Bool
+    let kept: Bool?
+}
+
+/// A parent puts a child's pick-up place on the map, or takes it away (POST /api/parent/bus). The consent is sent in so many words: the server refuses a save without it.
+struct ParentHomeCall: Encodable {
+    var op: String
+    var schoolId: String
+    var studentId: String
+    var lat: Double? = nil
+    var lng: Double? = nil
+    var label: String? = nil
+    var consent: Bool? = nil
 }
