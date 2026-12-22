@@ -37,3 +37,5 @@
 .parent-skeleton{height:96px;border-radius:16px;background:linear-gradient(90deg,#e8eeeb,#f4f7f6,#e8eeeb);background-size:200% 100%;animation:parent-shimmer 1.4s linear infinite}
 @keyframes parent-shimmer{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.parent-skeleton{animation:none}}
+.parent-qr{display:grid;gap:12px;justify-items:center}
+.parent-qr img{border:1px solid #cfd8d3;border-radius:14px;background:#fff;padding:6px}

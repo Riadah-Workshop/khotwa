@@ -1,0 +1,346 @@
+'use client';
+// One trip of a bus, as the people on it and the office see it (docs/SCHOOL-BUS.md). The driver and the escort run it: arrive at a stop, scan the children's cards with the
+// camera, enter a child by hand with a reason when the card or the camera fails, scan the sticker behind the bus, close. The operator sees the same trip and may enter, skip
+// or take back a row, but cannot start, scan or close (`canRun` is false). A scan made with no signal is kept on the phone and sent when the signal returns.
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {AlarmClock, Check, Flag, MapPin, RefreshCw, ScanLine, Search, ShieldCheck, Undo2, UserPlus, WifiOff, X} from 'lucide-react';
+import '../ui/kx.css';
+import './bus.css';
+import {Badge, Card, Empty, Notice, Stat} from '../ui/kx';
+import {useAsk} from '../ui/ask';
+import BusScanner from './bus-scanner';
+import {busGet, busPost, currentPlace, newRequestId} from './bus-api';
+import type {TripOut} from './bus-types';
+import {
+  CLOSE_PROBLEM_LABELS, DUE_LABELS, QUEUE_KEY, STATUS_LABELS, STATUS_TONE, WISH_LABELS, addToQueue, dropFromQueue, eventText, groupByStop, headCounts, nextStop, readQueue, say, scanSummary, splitStale, timeText,
+  writeQueue,
+} from '../../lib/bus-client';
+import type {Language, QueuedScan} from '../../lib/bus-client';
+import {DIRECTION_LABELS, MANUAL_REASONS, REASON_LABELS, SKIP_REASONS, VOID_REASONS, reasonText} from '../../lib/bus-rules';
+import type {ScanWish} from '../../lib/bus-rules';
+
+type Written = {trip: TripOut; duplicate?: boolean; event: {kind: 'board' | 'alight' | 'skip' | 'void'; studentName: string; stopName: string}};
+type Form = {kind: 'manual' | 'skip' | 'void'; title: string; studentId: string; eventId: string; wish: 'board' | 'alight'};
+type Found = {id: string; name: string; grade: string; classroom: string};
+type Line = {tone: 'green' | 'amber' | 'red'; text: string};
+
+const loadQueue = (): QueuedScan[] => { try { return readQueue(localStorage.getItem(QUEUE_KEY)); } catch { return []; } };
+const saveQueue = (queue: readonly QueuedScan[]) => { try { localStorage.setItem(QUEUE_KEY, writeQueue(queue)); } catch { /* storage blocked: the scans stay in memory only */ } };
+const buzz = (pattern: number | number[]) => { try { navigator.vibrate?.(pattern); } catch { /* not every phone vibrates */ } };
+
+export default function TripPanel({tripId, language, canRun, onBack}: {tripId: string; language: Language; canRun: boolean; onBack: () => void}) {
+  const en = language === 'en';
+  const t = (ar: string, english: string) => (en ? english : ar);
+  const {ask, node: askNode} = useAsk();
+  const [trip, setTrip] = useState<TripOut | null>(null);
+  const [tick, setTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [wish, setWish] = useState<ScanWish>('toggle');
+  const [line, setLine] = useState<Line | null>(null);
+  const [placing, setPlacing] = useState('');
+  const [form, setForm] = useState<Form | null>(null);
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [stopName, setStopName] = useState('');
+  const [queued, setQueued] = useState(0);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const flushing = useRef(false);
+  const open = trip?.status === 'open';
+
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+
+  // The trip, asked again every twenty seconds while it is open: the three-minute reminders are worked out from the clock when it is read, and a colleague's rows show up.
+  useEffect(() => {
+    let live = true;
+    busGet<{trip: TripOut}>(`?trip=${encodeURIComponent(tripId)}`).then((answer) => {
+      if (!live) return;
+      if (answer.json?.trip) { setTrip(answer.json.trip); setLoadError(''); } else setLoadError(answer.network ? t('لا يوجد اتصال. تُعرض آخر بيانات وصلت.', 'No connection. The last data received is shown.') : answer.error);
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+    // The wording depends on the language only; changing it must not re-ask the server.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripId, tick]);
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setTick((n) => n + 1); }, 20_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  /** One scan to the server: sent (and counted), kept (no signal), or refused (said so, not kept). */
+  const sendScan = useCallback(async (item: QueuedScan): Promise<{state: 'sent'; written: Written} | {state: 'kept'} | {state: 'refused'; message: string}> => {
+    const answer = await busPost<Written>({op: 'scan', tripId: item.tripId, code: item.code, wish: item.wish, requestId: item.requestId, deviceAt: item.deviceAt, ...(item.stopId ? {stopId: item.stopId} : {})});
+    if (answer.network) return {state: 'kept'};
+    if (answer.ok && answer.json) return {state: 'sent', written: answer.json};
+    return {state: 'refused', message: answer.error};
+  }, []);
+
+  /** Send what the phone kept while it had no signal, oldest first; stop at the first lost connection. */
+  const flush = useCallback(async () => {
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      const all = loadQueue();
+      if (!all.length) { setQueued(0); return; }
+      const {fresh, stale} = splitStale(all, Date.now());
+      let remaining = all;
+      const notes: string[] = [];
+      for (const item of stale) { remaining = dropFromQueue(remaining, item.requestId); notes.push(t('تجاوز مسح محفوظ عمره يومًا فلم يُرسل.', 'A saved scan was more than a day old and was not sent.')); }
+      for (const item of fresh) {
+        const outcome = await sendScan(item);
+        if (outcome.state === 'kept') break;
+        remaining = dropFromQueue(remaining, item.requestId);
+        if (outcome.state === 'refused') notes.push(outcome.message);
+        else if (item.tripId === tripId) setTrip(outcome.written.trip);
+      }
+      saveQueue(remaining);
+      setQueued(remaining.length);
+      if (notes.length) setRejected((previous) => [...previous, ...notes].slice(-5));
+    } finally {
+      flushing.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendScan, tripId]);
+  useEffect(() => {
+    void Promise.resolve().then(flush);
+  }, [flush, tick]);
+  useEffect(() => {
+    const online = () => { void flush(); };
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, [flush]);
+
+  /** A step of the trip that is not a scan; shows the answer or the reason it was refused. */
+  async function step(body: Record<string, unknown>, id: string, done?: string): Promise<Written | null> {
+    setBusy(id); setError('');
+    const answer = await busPost<Written & {trip: TripOut}>({tripId, ...body});
+    setBusy('');
+    if (answer.json?.trip) setTrip(answer.json.trip);
+    if (!answer.ok) { setError(answer.network ? t('لا يوجد اتصال. حاول عند عودة الإنترنت.', 'No connection. Try again when the signal returns.') : answer.error); return null; }
+    if (done) setLine({tone: 'green', text: done});
+    return answer.json;
+  }
+
+  // ---- scanning -----------------------------------------------------------------------------------------------------------------------------
+
+  async function handleCode(code: string) {
+    if (!trip || !open) return;
+    if (placing) {
+      const answer = await busPost<{student: {name: string}}>({op: 'set-rider', routeId: trip.routeId, stopId: placing, code});
+      if (answer.ok && answer.json) { setLine({tone: 'green', text: t(`أُضيف ${answer.json.student.name} إلى المحطة. يظهر في رحلات الغد.`, `${answer.json.student.name} was put on the stop. He shows in tomorrow's trips.`)}); buzz(60); } else { setLine({tone: 'red', text: answer.error}); buzz([200, 100, 200]); }
+      return;
+    }
+    if (code.startsWith('KR1.')) {
+      const done = await step({op: 'rear-check', code}, 'rear');
+      if (done) { setLine({tone: 'green', text: t('تم مسح ملصق مؤخرة الحافلة.', 'The sticker behind the bus was scanned.')}); buzz(60); } else buzz([200, 100, 200]);
+      return;
+    }
+    const item: QueuedScan = {requestId: newRequestId(), tripId, code, wish, stopId: '', deviceAt: new Date().toISOString()};
+    const outcome = await sendScan(item);
+    if (outcome.state === 'kept') {
+      const next = addToQueue(loadQueue(), item);
+      saveQueue(next);
+      setQueued(next.length);
+      setLine({tone: 'amber', text: t('لا يوجد اتصال: حُفظ المسح على الهاتف وسيُرسل عند عودة الإنترنت.', 'No connection: the scan is kept on the phone and will be sent when the signal returns.')});
+      buzz([80, 60, 80]);
+    } else if (outcome.state === 'sent') {
+      setTrip(outcome.written.trip);
+      setLine({tone: outcome.written.duplicate ? 'amber' : 'green', text: scanSummary({duplicate: outcome.written.duplicate, event: outcome.written.event}, language)});
+      buzz(outcome.written.duplicate ? [60, 40, 60] : 60);
+    } else {
+      setLine({tone: 'red', text: outcome.message});
+      buzz([200, 100, 200]);
+    }
+  }
+  // One scan is finished before the next starts, so two children shown at the door one after the other are written in the order they came.
+  const onCode = (code: string) => { chain.current = chain.current.then(() => handleCode(code)); };
+
+  // ---- the steps ----------------------------------------------------------------------------------------------------------------------------
+
+  async function arrive(stop: TripOut['stops'][number]) {
+    // A stop's place is taken once, from the phone, the first time the bus reaches it; after that nothing about where the bus is is asked.
+    const place = stop.lat === null ? await currentPlace() : null;
+    await step({op: 'arrive', stopId: stop.id, ...(place ?? {})}, `arrive-${stop.id}`, t(`وصلت الحافلة إلى ${stop.name}.`, `The bus reached ${stop.name}.`));
+  }
+  function startForm(next: Form) { setForm(next); setReason(''); setNote(''); setError(''); }
+  async function submitForm() {
+    if (!form) return;
+    const body = form.kind === 'void'
+      ? {op: 'void', eventId: form.eventId, reason, note}
+      : {op: form.kind, studentId: form.studentId, reason, note, ...(form.kind === 'manual' ? {wish: form.wish} : {})};
+    const done = await step({...body, requestId: newRequestId()}, 'form', t('تم الحفظ.', 'Saved.'));
+    if (done) setForm(null);
+  }
+  async function closeTrip() {
+    const answer = await busPost<{trip: TripOut}>({op: 'close', tripId});
+    if (answer.json?.trip) setTrip(answer.json.trip);
+    if (!answer.ok) { setError(answer.error); buzz([200, 100, 200]); return; }
+    setLine({tone: 'green', text: t('أُغلقت الرحلة.', 'The trip is closed.')});
+    onBack();
+  }
+  async function search() {
+    const answer = await busPost<{students: Found[]}>({op: 'find', tripId, q: query});
+    setFound(answer.json?.students ?? []);
+    if (!answer.ok) setError(answer.error);
+  }
+  async function addStop() {
+    if (!trip || !stopName.trim()) return;
+    const place = await currentPlace();
+    const answer = await busPost<{id: string}>({op: 'save-stop', routeId: trip.routeId, name: stopName, plannedTime: '', ...(place ?? {})});
+    if (answer.ok) { setStopName(''); setLine({tone: 'green', text: t('أُضيفت المحطة إلى المسار. تظهر في رحلات الغد.', 'The stop was added to the route. It shows in tomorrow\'s trips.')}); } else setError(answer.error);
+  }
+
+  const groups = useMemo(() => (trip ? groupByStop(trip) : []), [trip]);
+  const counts = trip ? headCounts(trip) : null;
+  const upcoming = trip ? nextStop(trip) : null;
+  const dueIds = useMemo(() => new Set((trip?.due ?? []).map((item) => item.studentId)), [trip]);
+  const reasons: readonly string[] = form?.kind === 'skip' ? SKIP_REASONS : form?.kind === 'void' ? VOID_REASONS : MANUAL_REASONS;
+  const formReady = !!reason && (reason !== 'other' || note.trim().length >= 3);
+
+  if (!trip) {
+    return <>
+      <button type="button" className="kx-btn" onClick={onBack}><X size={18}/><span className="kx-btn-text">{t('رجوع', 'Back')}</span></button>
+      {loading ? <Empty icon={<RefreshCw size={24}/>}>{t('جارٍ تحميل الرحلة…', 'Loading the trip…')}</Empty> : <Notice tone="red" icon={<X size={18}/>} role="alert">{loadError || t('تعذر تحميل الرحلة.', 'Could not load the trip.')}</Notice>}
+    </>;
+  }
+
+  return <>
+    {askNode}
+    <div className="kx-btn-row no-print">
+      <button type="button" className="kx-btn" onClick={onBack}><X size={18}/><span className="kx-btn-text">{t('رجوع', 'Back')}</span></button>
+      <button type="button" className="kx-btn" onClick={reload} disabled={loading}><RefreshCw size={18} className={loading ? 'kx-spin' : undefined}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>
+      <Badge tone={open ? 'green' : 'slate'}>{open ? t('الرحلة مفتوحة', 'Open') : t('أُغلقت', 'Closed')}</Badge>
+      <Badge tone="blue">{say(DIRECTION_LABELS[trip.direction], language)}</Badge>
+    </div>
+    <Card tone="green" icon={<Flag size={18}/>} title={`${trip.busName} • ${trip.routeName}`}
+      description={t(`بدأت ${timeText(trip.startedAt)} بواسطة ${trip.startedByName}`, `Started ${timeText(trip.startedAt)} by ${trip.startedByName}`)}>
+      {counts && <div className="kx-grid cols-4 keep-2">
+        <Stat icon={<Check size={22}/>} tone="green" label={t('في الحافلة', 'On the bus')} value={counts.onBus}/>
+        <Stat icon={<AlarmClock size={22}/>} tone="amber" label={t('لم يصعدوا', 'Not on yet')} value={counts.pending}/>
+        <Stat icon={<MapPin size={22}/>} tone="blue" label={t('نزلوا', 'Got off')} value={counts.off}/>
+        <Stat icon={<UserPlus size={22}/>} tone="slate" label={t('لا يركبون اليوم', 'Not riding')} value={counts.skipped}/>
+      </div>}
+    </Card>
+
+    {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
+    {loadError && <Notice tone="amber" icon={<WifiOff size={18}/>} role="status">{loadError}</Notice>}
+    {queued > 0 && <Notice tone="amber" icon={<WifiOff size={18}/>} role="status">{t(`${queued} تسجيلات محفوظة على الهاتف بانتظار الاتصال. لا تغلق الصفحة.`, `${queued} scans are kept on the phone waiting for a signal. Do not close the page.`)}</Notice>}
+    {rejected.map((message, index) => <Notice key={`${index}-${message}`} tone="red" icon={<X size={18}/>} role="alert">{message}</Notice>)}
+
+    {open && trip.due.length > 0 && <Notice tone="amber" icon={<AlarmClock size={18}/>} title={t('نبّه هؤلاء الطلاب', 'Remind these children')} role="status">
+      <ul className="bus-list">
+        {trip.due.map((item) => <li key={item.studentId} className="bus-row" data-due="true">
+          <div><span className="bus-name">{item.name}</span><span className="bus-sub">{item.stopName} • {say(DUE_LABELS[item.need], language)}</span></div>
+          <div className="bus-actions">
+            <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'manual', title: item.name, studentId: item.studentId, eventId: '', wish: item.need})}><Check size={16}/><span className="kx-btn-text">{item.need === 'board' ? t('دخول يدوي', 'Enter by hand') : t('نزول يدوي', 'Leave by hand')}</span></button>
+            {item.need === 'board' && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'skip', title: item.name, studentId: item.studentId, eventId: '', wish: 'board'})}><X size={16}/><span className="kx-btn-text">{t('لا يركب اليوم', 'Not riding today')}</span></button>}
+          </div>
+        </li>)}
+      </ul>
+    </Notice>}
+
+    {form && <Card tone="amber" icon={<ShieldCheck size={18}/>} title={form.title}
+      description={form.kind === 'void' ? t('إلغاء تسجيل خاطئ. يبقى الأصل في السجل مع علامة الإلغاء.', 'Take a wrong row back. The original stays in the log, marked.') : form.kind === 'skip' ? t('لا يركب اليوم: يحلّ محل المسح ليُغلق كشف الرحلة.', 'Not riding today: takes the place of a scan so the trip can close.') : t('تسجيل يدوي: يصل ولي الأمر الإشعار نفسه، ويُسجَّل السبب باسمك.', 'Entered by hand: the parent gets the same notice, and the reason is recorded under your name.')}>
+      <div className="bus-form">
+        <label className="kx-field">{t('السبب', 'Reason')}
+          <select className="kx-select" value={reason} onChange={(event) => setReason(event.target.value)}>
+            <option value="">{t('اختر السبب', 'Choose the reason')}</option>
+            {reasons.map((code) => <option key={code} value={code}>{say(REASON_LABELS[code], language)}</option>)}
+          </select>
+        </label>
+        {reason === 'other' && <label className="kx-field">{t('اكتب السبب (ثلاثة أحرف على الأقل)', 'Write the reason (three letters at least)')}<input className="kx-input" value={note} maxLength={120} onChange={(event) => setNote(event.target.value)}/></label>}
+        <div className="kx-btn-row">
+          <button type="button" className="kx-btn is-solid" disabled={!formReady || !!busy} onClick={() => { void submitForm(); }}><Check size={18}/><span className="kx-btn-text">{t('حفظ', 'Save')}</span></button>
+          <button type="button" className="kx-btn" onClick={() => setForm(null)}><X size={18}/><span className="kx-btn-text">{t('إلغاء', 'Cancel')}</span></button>
+        </div>
+      </div>
+    </Card>}
+
+    {canRun && open && <Card tone="blue" icon={<ScanLine size={18}/>} title={placing ? t('أضف طالبًا إلى المحطة', 'Put a child on the stop') : t('امسح البطاقة', 'Scan the card')}
+      description={placing ? t('امسح بطاقة الطالب ليُضاف إلى هذه المحطة في المسار.', 'Scan the child\'s card to put him on this stop of the route.') : t('وجّه الكاميرا إلى رمز QR على بطاقة الطالب. في آخر الرحلة امسح الملصق خلف الحافلة.', 'Point the camera at the QR on the child\'s card. At the end, scan the sticker behind the bus.')}>
+      {!placing && <div className="bus-seg" role="group" aria-label={t('نوع المسح', 'Kind of scan')}>
+        {(['toggle', 'board', 'alight'] as const).map((value) => <button key={value} type="button" className="kx-btn" aria-pressed={wish === value} onClick={() => setWish(value)}>{say(WISH_LABELS[value], language)}</button>)}
+      </div>}
+      <BusScanner language={language} onCode={onCode} paused={false} hint={t('يقرأ البطاقة وملصق المؤخرة تلقائيًا.', 'Reads the card and the sticker behind the bus by itself.')}/>
+      {placing && <button type="button" className="kx-btn" onClick={() => setPlacing('')}><X size={18}/><span className="kx-btn-text">{t('إنهاء الإضافة', 'Stop adding')}</span></button>}
+      {line && <p className="bus-result" data-tone={line.tone} role="status" aria-live="polite">{line.text}</p>}
+    </Card>}
+    {!(canRun && open) && line && <p className="bus-result" data-tone={line.tone} role="status" aria-live="polite">{line.text}</p>}
+
+    {groups.map((group) => {
+      const stop = trip.stops.find((entry) => entry.id === group.stopId);
+      const title = group.stopId === '#extras' ? t('طلاب ليسوا على القائمة', 'Children not on the list') : group.stopId === '' ? t('محطة لم تعد في المسار', 'A stop no longer on the route') : group.name;
+      return <section key={group.stopId || 'loose'} aria-label={title}>
+        <div className="bus-stophead">
+          <span>{title}{stop?.arrivedAt && <span className="bus-sub">{t('وصلت', 'Reached')} {timeText(stop.arrivedAt)}</span>}</span>
+          {canRun && open && stop && <span className="kx-btn-row">
+            {!stop.arrivedAt && <button type="button" className="kx-btn is-small" data-tone={upcoming?.id === stop.id ? 'green' : undefined} disabled={!!busy} onClick={() => { void arrive(stop); }}><MapPin size={16}/><span className="kx-btn-text">{t('وصلنا', 'We arrived')}</span></button>}
+            <button type="button" className="kx-btn is-small" onClick={() => setPlacing(stop.id)}><UserPlus size={16}/><span className="kx-btn-text">{t('أضف طالبًا', 'Add a child')}</span></button>
+          </span>}
+        </div>
+        {group.riders.length === 0 ? <p className="bus-meta">{t('لا طلاب على هذه المحطة.', 'No children on this stop.')}</p> : <ul className="bus-list">
+          {group.riders.map((rider) => <li key={rider.studentId} className="bus-row" data-status={rider.status} data-due={dueIds.has(rider.studentId)}>
+            <div><span className="bus-name">{rider.name}</span><span className="bus-sub">{rider.grade} / {rider.classroom}{rider.lastAt && ` • ${timeText(rider.lastAt)}`}{rider.method === 'manual' && ` • ${t('يدويًا', 'by hand')}`}{!rider.onList && ` • ${t('ليس على القائمة', 'not on the list')}`}</span></div>
+            <div className="bus-actions">
+              <Badge tone={STATUS_TONE[rider.status]}>{say(STATUS_LABELS[rider.status], language)}</Badge>
+              {open && (rider.status === 'pending' || rider.status === 'off') && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'manual', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'board'})}><Check size={16}/><span className="kx-btn-text">{t('صعود يدوي', 'Board by hand')}</span></button>}
+              {open && rider.status === 'on_bus' && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'manual', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'alight'})}><Check size={16}/><span className="kx-btn-text">{t('نزول يدوي', 'Leave by hand')}</span></button>}
+              {open && rider.status === 'pending' && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'skip', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'board'})}><X size={16}/><span className="kx-btn-text">{t('لا يركب اليوم', 'Not riding')}</span></button>}
+            </div>
+          </li>)}
+        </ul>}
+      </section>;
+    })}
+
+    {open && <Card tone="slate" icon={<Search size={18}/>} title={t('طالب بلا بطاقة وليس على القائمة', 'A child with no card who is not on the list')}
+      description={t('ابحث بثلاثة أحرف من الاسم ثم أدخله يدويًا بسبب.', 'Search with three letters of the name, then enter him by hand with a reason.')}>
+      <form className="bus-scanner-box" onSubmit={(event) => { event.preventDefault(); void search(); }}>
+        <label className="kx-field">{t('اسم الطالب', 'Child\'s name')}<input className="kx-input" value={query} onChange={(event) => { setQuery(event.target.value); setFound(null); }} maxLength={60}/></label>
+        <button className="kx-btn" disabled={query.trim().length < 3}><Search size={18}/><span className="kx-btn-text">{t('بحث', 'Search')}</span></button>
+      </form>
+      {found && (found.length === 0 ? <p className="bus-meta">{t('لا نتائج.', 'No results.')}</p> : <ul className="bus-list">
+        {found.map((child) => <li key={child.id} className="bus-row">
+          <div><span className="bus-name">{child.name}</span><span className="bus-sub">{child.grade} / {child.classroom}</span></div>
+          <div className="bus-actions"><button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'manual', title: child.name, studentId: child.id, eventId: '', wish: 'board'})}><Check size={16}/><span className="kx-btn-text">{t('إدخال يدوي', 'Enter by hand')}</span></button></div>
+        </li>)}
+      </ul>)}
+    </Card>}
+
+    {canRun && open && <Card tone="slate" icon={<MapPin size={18}/>} title={t('محطة جديدة في المسار', 'A new stop on the route')}
+      description={t('تُسجَّل مرة واحدة بموقع هاتفك الحالي (إن سمحت به). لا يوجد تتبع للحافلة.', 'Recorded once with your phone\'s position (if you allow it). The bus is not tracked.')}>
+      <form className="bus-scanner-box" onSubmit={(event) => { event.preventDefault(); void addStop(); }}>
+        <label className="kx-field">{t('اسم المحطة', 'Stop name')}<input className="kx-input" value={stopName} onChange={(event) => setStopName(event.target.value)} maxLength={60}/></label>
+        <button className="kx-btn" disabled={stopName.trim().length < 2}><MapPin size={18}/><span className="kx-btn-text">{t('إضافة', 'Add')}</span></button>
+      </form>
+    </Card>}
+
+    {canRun && open && <Card tone={trip.rearCheckAt ? 'green' : 'amber'} icon={<ShieldCheck size={18}/>} title={t('فحص مؤخرة الحافلة', 'Check behind the bus')}
+      description={t('عند نهاية الرحلة امشِ إلى مؤخرة الحافلة وتأكد أنها خالية، ثم امسح الملصق المثبّت هناك بنفس الكاميرا.', 'At the end of the trip walk to the back of the bus, make sure it is empty, then scan the sticker fixed there with the same camera.')}>
+      <Badge tone={trip.rearCheckAt ? 'green' : 'amber'}>{trip.rearCheckAt ? t(`مُسح الساعة ${timeText(trip.rearCheckAt)}`, `Scanned at ${timeText(trip.rearCheckAt)}`) : t('لم يُمسح بعد', 'Not scanned yet')}</Badge>
+    </Card>}
+
+    {trip.log.length > 0 && <Card tone="slate" icon={<AlarmClock size={18}/>} title={t('سجل الرحلة', 'Trip log')} description={t('كل صف يبقى في السجل؛ التصحيح يضيف صفًا جديدًا ولا يمحو القديم.', 'Every row stays in the log; a correction adds a row and never erases the old one.')}>
+      <ul className="bus-list">
+        {trip.log.slice(0, 14).map((row) => <li key={row.id} className="bus-row" data-status={row.voided ? 'skipped' : undefined}>
+          <div>
+            <span className="bus-name">{eventText(row, language)}{row.voided && ` (${t('أُلغي', 'taken back')})`}</span>
+            <span className="bus-sub">{timeText(row.at)} • {row.actorName}{row.method === 'manual' && row.reason ? ` • ${reasonText(row.reason, en)}` : ''}{row.flags.includes('late_upload') ? ` • ${t('وصل متأخرًا', 'sent late')}` : ''}{row.flags.includes('not_on_route') ? ` • ${t('ليس على القائمة', 'not on the list')}` : ''}</span>
+          </div>
+          {open && !row.voided && row.kind !== 'void' && <div className="bus-actions"><button type="button" className="kx-btn is-small" onClick={() => ask({message: t(`إلغاء تسجيل «${eventText(row, language)}»؟`, `Take back "${eventText(row, language)}"?`), yes: t('نعم، ألغِ', 'Yes, take it back'), no: t('لا', 'No'), danger: true, run: () => startForm({kind: 'void', title: eventText(row, language), studentId: row.studentId, eventId: row.id, wish: 'board'})})}><Undo2 size={16}/><span className="kx-btn-text">{t('تراجع', 'Take back')}</span></button></div>}
+        </li>)}
+      </ul>
+    </Card>}
+
+    {canRun && open && <Card tone={trip.problems.length ? 'amber' : 'green'} icon={<Flag size={18}/>} title={t('إغلاق الرحلة', 'Close the trip')}
+      description={t('لا تُغلق الرحلة قبل أن يخلو الباص، ويُحسب كل طالب (صعد ونزل أو لا يركب اليوم)، ويُمسح ملصق المؤخرة بعد آخر تغيير.', 'The trip does not close until the bus is empty, every child is accounted for (got on and off, or not riding today) and the sticker behind the bus was scanned after the last change.')}>
+      {trip.problems.map((problem) => <Notice key={problem.code} tone="amber" icon={<AlarmClock size={18}/>} title={say(CLOSE_PROBLEM_LABELS[problem.code], language)}>
+        {problem.students.length > 0 && <span>{problem.students.map((child) => child.name).join('، ')}</span>}
+      </Notice>)}
+      <button type="button" className="kx-btn is-solid" data-tone="green" disabled={!!busy || trip.problems.length > 0} onClick={() => { void closeTrip(); }}><Flag size={18}/><span className="kx-btn-text">{t('إغلاق الرحلة', 'Close the trip')}</span></button>
+    </Card>}
+  </>;
+}

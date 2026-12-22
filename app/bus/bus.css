@@ -1,0 +1,48 @@
+/* The school bus pages. Layout and colours come from app/ui/kx.css; only what is specific to the buses is here. */
+.bus-scanner{display:grid;gap:10px}
+.bus-scanner-row{display:grid;gap:10px}
+.bus-scanner-box{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.bus-video{inline-size:100%;max-block-size:46vh;border-radius:16px;background:#101816;object-fit:cover}
+.bus-meta{margin:0;color:var(--kx-muted);font-size:13.5px;overflow-wrap:anywhere}
+.bus-problem{margin:0;color:#9a2020;font-weight:700;font-size:14px}
+.bus-result{margin:0;padding:10px 12px;border-radius:12px;font-weight:800;font-size:16px;border:1px solid var(--kx-slate-line,#d7dee4);background:var(--kx-card,#fff)}
+.bus-result[data-tone="green"]{border-color:var(--kx-green-line,#b4dcc3);background:var(--kx-green-bg,#eef8f1)}
+.bus-result[data-tone="amber"]{border-color:var(--kx-amber-line,#ecd29a);background:var(--kx-amber-bg,#fff7e3)}
+.bus-result[data-tone="red"]{border-color:var(--kx-red-line,#e9b4b4);background:var(--kx-red-bg,#fdf1f1)}
+.bus-seg{display:flex;gap:6px;flex-wrap:wrap}
+.bus-seg .kx-btn{flex:1 1 0;min-block-size:44px}
+.bus-seg .kx-btn[aria-pressed="true"]{box-shadow:inset 0 0 0 2px currentColor;font-weight:800}
+.bus-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.bus-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:10px 12px;border:1px solid var(--kx-slate-line,#d7dee4);border-radius:14px;background:var(--kx-card,#fff)}
+.bus-row[data-status="on_bus"]{border-color:var(--kx-green-line,#b4dcc3);background:var(--kx-green-bg,#eef8f1)}
+.bus-row[data-status="skipped"]{border-color:var(--kx-amber-line,#ecd29a);background:var(--kx-amber-bg,#fff7e3)}
+.bus-row[data-due="true"]{border-color:var(--kx-red-line,#e9b4b4);background:var(--kx-red-bg,#fdf1f1)}
+.bus-name{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
+.bus-sub{display:block;font-size:12.5px;color:var(--kx-muted);font-weight:600}
+.bus-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.bus-actions .kx-btn{min-block-size:40px}
+.bus-stophead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:8px 0 2px;font-weight:800}
+.bus-form{display:grid;gap:10px}
+.bus-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}
+.bus-key{margin:0;padding:10px 12px;border-radius:12px;border:2px dashed var(--kx-amber-line,#ecd29a);background:var(--kx-amber-bg,#fff7e3);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;direction:ltr;text-align:left;overflow-wrap:anywhere;user-select:all}
+.bus-chips{display:flex;flex-wrap:wrap;gap:6px}
+.bus-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.bus-qr-card{border:1.5px solid #222;border-radius:12px;padding:10px;display:grid;gap:6px;justify-items:center;text-align:center;break-inside:avoid;background:#fff;color:#111}
+.bus-qr-card img{inline-size:150px;block-size:150px}
+.bus-qr-card strong{font-size:15px}
+.bus-qr-card small{font-size:12px;color:#444}
+.bus-sticker{border:3px solid #111;padding:18px;border-radius:18px;display:grid;gap:8px;justify-items:center;text-align:center;break-inside:avoid;background:#fff;color:#111}
+.bus-sticker img{inline-size:260px;block-size:260px}
+.bus-sticker strong{font-size:22px}
+@media print{
+ .kx-topbar,.kx-page>*:not(.bus-print-area),.no-print{display:none!important}
+ .bus-print-area{display:block!important}
+ .bus-sheet{grid-template-columns:repeat(3,1fr);gap:8mm}
+ .bus-qr-card img{inline-size:38mm;block-size:38mm}
+}
+@media(max-width:560px){
+ .bus-row{grid-template-columns:minmax(0,1fr)}
+ .bus-actions{justify-content:stretch}
+ .bus-actions .kx-btn{flex:1 1 0}
+ .bus-scanner-box{grid-template-columns:minmax(0,1fr)}
+}

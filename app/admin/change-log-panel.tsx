@@ -15,7 +15,7 @@ type Props = {lang: 'ar' | 'en'; active: boolean};
 type Page = {rows: ChangeView[]; next: string | null; total: number; actors: number; schools: {id: string; name: string}[]; retentionDays: number};
 type Range = 'today' | '7' | '30' | 'all' | 'custom';
 
-const ROLE_TONE: Record<string, Tone> = {main_admin: 'violet', manager: 'teal', deputy: 'blue', absence_officer: 'amber', parent: 'slate', fushati_admin: 'green', fushati_agent: 'green'};
+const ROLE_TONE: Record<string, Tone> = {main_admin: 'violet', manager: 'teal', deputy: 'blue', absence_officer: 'amber', bus_staff: 'green', parent: 'slate', fushati_admin: 'green', fushati_agent: 'green'};
 const CHANNEL: Record<string, [string, string]> = {web: ['الموقع', 'Website'], android: ['تطبيق أندرويد', 'Android app'], ios: ['تطبيق آيفون', 'iPhone app']};
 const TARGET_NAME: Record<string, [string, string]> = {
   id: ['المعرّف', 'ID'], studentId: ['الطالب', 'Student'], caseId: ['الحالة', 'Case'], accountId: ['الحساب', 'Account'], userId: ['المستخدم', 'User'], schoolId: ['المدرسة', 'School'],

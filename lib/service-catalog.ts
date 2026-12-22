@@ -17,6 +17,7 @@ export const SERVICE_CATALOG=[
  {id:'class-late',label:'تأخر الحصص',keywords:'إذن دخول حصص طباعة'},
  {id:'repeated-absence',label:'متكررو الغياب',keywords:'تكرار غائب متابعة'},
  {id:'absence-officers',label:'مسؤولو الغياب',keywords:'مسؤول غياب صلاحية حساب تسجيل الغياب نور تقرير نور absence officer permission account noor'},
+ {id:'school-bus',label:'النقل المدرسي',keywords:'حافلة باص نقل سائق مرافق رحلة صعود نزول تنبيه ولي أمر school bus transport driver escort trip boarding'},
  {id:'case',label:'تسجيل حالة',keywords:'استئذان إذن خروج تأخر صباحي مخالفة سلوك إيجابي تعهد تواصل'},
  {id:'batch-cases',label:'تسجيل جماعي',keywords:'مجموعة حالات تأخر طباعة'},
  {id:'today',label:'حالات اليوم',keywords:'يومية اجراءات'},
