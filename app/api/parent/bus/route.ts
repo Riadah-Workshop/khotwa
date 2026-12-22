@@ -25,7 +25,7 @@ export async function GET() {
   if (access?.role !== 'parent' || !access.parentPhone) return json({error: 'غير مصرح'}, 403);
   try {
     const phone = parentPhone(access.parentPhone);
-    const day = saudiNow(new Date()).day;
+    const day = saudiNow(new Date(Date.now())).day;
     const schools = [];
     for (const school of await parentLinkedSchools(E.DB, phone)) {
       const children = [];
