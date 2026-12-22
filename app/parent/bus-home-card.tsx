@@ -33,7 +33,7 @@ export default function BusHomeCard({schoolId, studentId, childName, saved, lang
   const markers: MapMarker[] = saved && !draft ? [{id: 'saved', lat: saved.lat, lng: saved.lng, kind: 'home', label: saved.label || childName}] : [];
 
   const choose = (place: Point) => { setDraft({lat: place.lat, lng: place.lng}); setNotice(null); };
-  const useMyPlace = async () => {
+  const takeMyPlace = async () => {
     setNotice(null);
     const place = await currentPlace();
     if (place) choose(place); else setNotice({tone: 'amber', text: t('تعذر معرفة موقعك. اسمح بالموقع للمتصفح، أو اضغط على الخريطة.', 'Your position is not available. Allow location for the browser, or tap the map.')});
@@ -67,7 +67,7 @@ export default function BusHomeCard({schoolId, studentId, childName, saved, lang
     <OsmMap markers={markers} picked={draft} onPick={choose} height={300} fitKey={`${studentId}|${saved ? 's' : ''}`}
       labels={{map: t('خريطة مكان الصعود، اضغط لتحديد المكان', 'Pick-up map, tap to choose the place'), zoomIn: t('تكبير', 'Zoom in'), zoomOut: t('تصغير', 'Zoom out'), fit: t('عرض الكل', 'Show everything'), attribution: '© OpenStreetMap'}}/>
     <div className="kx-btn-row">
-      <button type="button" className="kx-btn" onClick={() => void useMyPlace()}><MapPin size={18}/><span className="kx-btn-text">{t('استخدم موقعي الحالي', 'Use my position now')}</span></button>
+      <button type="button" className="kx-btn" onClick={() => void takeMyPlace()}><MapPin size={18}/><span className="kx-btn-text">{t('استخدم موقعي الحالي', 'Use my position now')}</span></button>
     </div>
     <label className="kx-field">{t('أو الصق رابط الموقع من الخرائط', 'Or paste a map link')}
       <span className="parent-field-row">
