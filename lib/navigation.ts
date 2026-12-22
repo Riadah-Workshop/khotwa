@@ -2,7 +2,7 @@
 export const WORKSPACE_GROUPS = [
  {id:'home',label:'الرئيسية',description:'ملخص اليوم والمساعد',defaultPage:'home',pages:['home','desk']},
  {id:'students',label:'الطلاب',description:'البحث والملفات والبطاقات',defaultPage:'search',pages:['search','students','student-movements','file-cards','barcodes']},
- {id:'attendance',label:'الحضور والانصراف',description:'الحصر والتأخر والغياب',defaultPage:'attendance',pages:['attendance','attendance-reports','class-late','repeated-absence','absence-officers']},
+ {id:'attendance',label:'الحضور والانصراف',description:'الحصر والتأخر والغياب',defaultPage:'attendance',pages:['attendance','attendance-reports','class-late','repeated-absence','absence-officers','school-bus']},
  {id:'cases',label:'الحالات والمتابعة',description:'تسجيل الحالات ومتابعتها',defaultPage:'case',pages:['case','platform-papers','incidents','batch-cases','today','follow','repeated']},
  {id:'communication',label:'التواصل والزوار',description:'الرسائل والزوار وحسابات الأولياء',defaultPage:'messages',pages:['messages','group-message','notifications','leave-requests','absence-notices','family-notes','complaints','visitors','parents']},
  {id:'activities',label:'الرحلات والأنشطة',description:'موافقات الأولياء بأسماء الطلاب',defaultPage:'activities',pages:['activities']},

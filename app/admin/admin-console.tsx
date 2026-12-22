@@ -20,7 +20,7 @@ import BackupRestore from './backup-restore';
 import AnnouncementComposer from '../inbox/announcement-composer';
 
 type School = {id: string; code: string; name: string; region: string; city: string; stage: string; active: number; studentCount: number; deputyCount: number};
-type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null; signInLocked?: boolean};
+type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer' | 'bus_staff'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null; signInLocked?: boolean};
 type RecordRow = Record<string, string | number | null>;
 type SchoolDraft = {name: string; code: string; region: string; city: string; stage: string};
 type AdminSection = 'overview' | 'schools' | 'users' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'changes' | 'calendar' | 'security';
@@ -149,7 +149,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   const needsAttention = failedInvitations.length + pendingActivation.length + inactiveSchools.length;
   const regionName = (id: string) => saudiRegion(id)?.[side] || '—';
   const cityName = (region: string, city: string) => saudiCity(region, city)?.[side] || '—';
-  const roleName = (role: string) => (role === 'manager' ? t('مدير المدرسة', 'School Manager') : role === 'absence_officer' ? t('مسؤول الغياب', 'Absence officer') : t('وكيل شؤون الطلاب', 'Student Affairs Agent'));
+  const roleName = (role: string) => (role === 'manager' ? t('مدير المدرسة', 'School Manager') : role === 'absence_officer' ? t('مسؤول الغياب', 'Absence officer') : role === 'bus_staff' ? t('النقل المدرسي', 'School bus') : t('وكيل شؤون الطلاب', 'Student Affairs Agent'));
 
   function schoolFields(value: SchoolDraft, change: (next: SchoolDraft) => void, extra?: ReactNode, placeholder?: string, withCode = true) {
     return <div className="kx-form-grid">

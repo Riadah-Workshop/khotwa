@@ -1,0 +1,42 @@
+// The bus screens' calls to /api/bus. Unlike the shared helper it keeps the server's «problem» word and tells a lost connection from an answer, because a scan
+// made without a signal is kept on the phone and one the server refused is not.
+import {isNetworkFailure} from '../../lib/bus-client';
+
+export type BusAnswer<T> = {ok: boolean; status: number; json: T | null; error: string; problem: string; network: boolean};
+
+async function call<T>(url: string, init: RequestInit): Promise<BusAnswer<T>> {
+  try {
+    const response = await fetch(url, {...init, credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json', ...(init.headers ?? {})}});
+    let json: (T & {error?: unknown; problem?: unknown}) | null = null;
+    try { json = (await response.json()) as T & {error?: unknown; problem?: unknown}; } catch { json = null; }
+    const reauth = response.status === 401 || (response.redirected && /login|signin/.test(response.url));
+    return {
+      ok: response.ok && !reauth, status: response.status, json,
+      error: reauth ? 'انتهت جلسة الدخول. سجّل الدخول من جديد.' : typeof json?.error === 'string' ? json.error : response.ok ? '' : 'تعذر تنفيذ الطلب. أعد المحاولة.',
+      problem: typeof json?.problem === 'string' ? json.problem : '', network: false,
+    };
+  } catch (error) {
+    return {ok: false, status: 0, json: null, error: 'لا يوجد اتصال بالإنترنت.', problem: '', network: isNetworkFailure(error)};
+  }
+}
+
+export const busGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/bus${query}`, {method: 'GET'});
+export const busPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+export const schoolGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/bus-school${query}`, {method: 'GET'});
+export const schoolPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus-school', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+export const staffGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus-staff', {method: 'GET'});
+export const staffPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus-staff', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+
+export const newRequestId = (): string => globalThis.crypto.randomUUID();
+
+/** The phone's place, once, if the person allows it and it answers soon; otherwise null. A stop's place is captured this one way, never tracked. */
+export function currentPlace(): Promise<{lat: number; lng: number} | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { resolve(null); return; }
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({lat: position.coords.latitude, lng: position.coords.longitude}),
+      () => resolve(null),
+      {enableHighAccuracy: false, timeout: 5000, maximumAge: 60_000},
+    );
+  });
+}

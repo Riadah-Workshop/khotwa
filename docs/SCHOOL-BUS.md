@@ -10,7 +10,21 @@ Rules (pure, tested): `lib/bus-rules.ts`. Signed codes: `lib/bus-card.ts`. Trip 
 `lib/bus-notify.ts`. Accounts: `lib/bus-staff.ts`, `lib/bus-account.ts`. School side: `lib/bus-school.ts`. Shared HTTP helpers: `lib/bus-http.ts`.
 Routes: `app/api/bus` (bus staff), `app/api/bus-device` (readers), `app/api/bus-staff` and `app/api/bus-school` (Student Affairs), `app/api/parent/bus`
 (parents). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`.
-Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-routes.mjs`, plus the role matrix, the read-only check and the tenancy scan.
+Website screens: `app/bus/` (home `/bus` for the operator, driver and escort: `operator*.tsx`, `crew-home.tsx`, `trip-panel.tsx`, `bus-scanner.tsx`, `print-sheet.tsx`),
+`app/bus-board-panel.tsx` (Student Affairs, «النقل المدرسي»), `app/parent/child-bus.tsx` (parent, «الحافلة»). Pure helpers for the screens (labels, head-counts,
+the offline queue): `lib/bus-client.ts`.
+Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, plus the role matrix, the read-only check and the tenancy scan.
+
+## The screens
+
+* **Operator** (`/bus`): today's trips and alerts; buses (crew, the rear sticker, readers with the key shown once); routes (ordered stops, riders found by name);
+  cards to print (a route, one child, a replacement); the team (create a driver or escort, resend an invitation, switch off).
+* **Driver / escort**: the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone, never followed),
+  scan a card with the camera or type the code, **add by hand** (with a reason, same parent notice), find a child by name only inside the open trip,
+  the log with «take back», and the **close card** that lists what is missing (rear-of-bus sticker, head-count, children not accounted for).
+* **Offline**: scans are kept on the phone (150 at most, 24 hours) and sent when the connection is back, with their own time; hand entries need a connection.
+* **Student Affairs**: the day's trips, alerts (resolve with a note), one trip's evidence, one child's record, and the bus accounts.
+* **Parent**: today's state of the child on the bus, the day's lines, the assignment, and the child's card QR.
 
 ## Who does what
 
@@ -117,7 +131,7 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 1. **Merge, then redeploy** in Coolify: the migrations `0053` and `0054` are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
    `login_stamps`). Nothing is needed in GitHub secrets.
-2. Student Affairs opens the new «النقل المدرسي» section (screens come in the second part of this work), creates the **operator**; the operator creates the
+2. Student Affairs opens the new «النقل المدرسي» section, creates the **operator**; the operator creates the
    buses, drivers and escorts. Invitations are e-mailed like the other staff invitations.
 3. Print each child's card and each bus's sticker. Fix the sticker at the **back** of the bus.
 4. Optional readers: buy the hardware, add each from the operator's screen, and paste the key into the device **once**. The key must never be sent in chat,
@@ -129,4 +143,4 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 * Face recognition (deferred on purpose).
 * A scheduler: the three-minute check and the retry of notices run when an app reads the trip.
 * Manager's read-only summary; «skip with a notice to the parent».
-* The website screens and the iPhone screens (parts two and three; the server, the roles, the gateway and the iOS role are in this part).
+* The iPhone screens (part three): until then bus staff use the website, and the iPhone app shows a notice for the bus role.
