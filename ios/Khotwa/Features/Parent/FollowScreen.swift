@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum FollowSection: Hashable {
-    case attendance, cases, leave, absence, activities, family, complaints, report
+    case attendance, cases, leave, absence, activities, family, complaints, report, bus
 }
 
 /// «المتابعة»: for the chosen child, the attendance calendar, the school's cases, the leave requests, absence notices, trips and activities to
@@ -38,6 +38,7 @@ struct FollowScreen: View {
                         case .family: FamilyInfoSection(store: family, child: child)
                         case .complaints: ComplaintsSection(store: family, child: child)
                         case .report: ChildReportSection(child: child)
+                        case .bus: ChildBusSection(child: child)
                         }
                     }
                 }
@@ -69,6 +70,7 @@ struct FollowScreen: View {
             ChipItem(id: .family, label: lang.t("الطوارئ والملاحظات", "Emergency & notes")),
             ChipItem(id: .complaints, label: lang.t("الشكاوى", "Complaints"), badge: family.unreadComplaints),
             ChipItem(id: .report, label: lang.t("تقرير الطالب", "Student report")),
+            ChipItem(id: .bus, label: lang.t("الحافلة", "School bus")),
         ]
     }
 

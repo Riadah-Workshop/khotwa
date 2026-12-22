@@ -1,0 +1,395 @@
+import Foundation
+
+// The school bus («النقل المدرسي»), as the server sends it (docs/SCHOOL-BUS.md): the day of a driver, an escort or the operator, one trip with
+// who is on the bus, what a scan answers, what Student Affairs and a parent see. Field for field; scripts/test-ios-app.mjs checks each one
+// against the routes. Everything the app only sends is a plain Encodable at the end of the file.
+
+// MARK: The day of bus staff (GET /api/bus)
+
+struct BusMe: Decodable, Equatable {
+    let name: String
+    let kind: String
+    let kindLabel: String
+    let runsTrips: Bool
+
+    var isOperator: Bool { kind == "operator" }
+}
+
+struct BusStopInfo: Decodable, Equatable, Identifiable {
+    let id: String
+    let seq: Int
+    let name: String
+    let plannedTime: String
+    let lat: Double?
+    let lng: Double?
+    let riders: Int
+}
+
+struct BusRiderInfo: Decodable, Equatable, Identifiable {
+    let id: String
+    let studentId: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let stopId: String
+}
+
+/// The trip of today on a route, when there is one.
+struct BusTripRef: Decodable, Equatable {
+    let id: String
+    let status: String
+    let startedAt: String
+    let closedAt: String
+
+    var isOpen: Bool { status == "open" }
+}
+
+struct BusRouteInfo: Decodable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let direction: String
+    let plannedStart: String
+    let active: Bool
+    let stops: [BusStopInfo]
+    let riders: [BusRiderInfo]
+    let trip: BusTripRef?
+}
+
+struct BusCrewRef: Decodable, Equatable {
+    let accountId: String
+    let name: String
+    let kind: String
+}
+
+struct BusInfo: Decodable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let plate: String
+    let capacity: Int
+    let active: Bool
+    let rearVersion: Int
+    let crew: [BusCrewRef]
+    let routes: [BusRouteInfo]
+}
+
+struct BusAlert: Decodable, Equatable, Identifiable {
+    let id: String
+    let tripId: String
+    let kind: String
+    let studentId: String
+    let studentName: String
+    let detail: String
+    let createdAt: String
+    let resolvedAt: String
+    let resolvedByName: String
+    let resolution: String
+}
+
+struct BusHomeData: Decodable, Equatable {
+    let me: BusMe
+    let school: String
+    let day: String
+    let now: String
+    let buses: [BusInfo]
+    let alerts: [BusAlert]
+}
+
+// MARK: One trip (GET /api/bus?trip=)
+
+struct BusTripStop: Decodable, Equatable, Identifiable {
+    let id: String
+    let seq: Int
+    let name: String
+    let arrivedAt: String
+    let riders: Int
+    let lat: Double?
+    let lng: Double?
+}
+
+struct BusTripRider: Decodable, Equatable, Identifiable {
+    let studentId: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let stopId: String
+    let status: String
+    let lastAt: String
+    let method: String
+    let flags: [String]
+    let onList: Bool
+
+    var id: String { studentId }
+}
+
+struct BusCounts: Decodable, Equatable {
+    let riders: Int
+    let pending: Int
+    let onBus: Int
+    let off: Int
+    let skipped: Int
+    let extras: Int
+}
+
+struct BusDue: Decodable, Equatable, Identifiable {
+    let studentId: String
+    let name: String
+    let stopId: String
+    let stopName: String
+    let need: String
+    let since: String
+
+    var id: String { studentId + need }
+}
+
+struct BusStudentRef: Decodable, Equatable, Identifiable {
+    let studentId: String
+    let name: String
+
+    var id: String { studentId }
+}
+
+/// Why the trip cannot be closed yet, and which children it is about.
+struct BusCloseProblem: Decodable, Equatable, Identifiable {
+    let code: String
+    let students: [BusStudentRef]
+
+    var id: String { code }
+}
+
+struct BusLogRow: Decodable, Equatable, Identifiable {
+    let id: String
+    let kind: String
+    let studentId: String
+    let studentName: String
+    let stopName: String
+    let method: String
+    let reason: String
+    let flags: [String]
+    let at: String
+    let actorName: String
+    let voided: Bool
+}
+
+struct BusTrip: Decodable, Equatable, Identifiable {
+    let id: String
+    let busId: String
+    let busName: String
+    let routeId: String
+    let routeName: String
+    let direction: String
+    let date: String
+    let status: String
+    let startedAt: String
+    let startedByName: String
+    let rearCheckAt: String
+    let closedAt: String
+    let closedByName: String
+    let stops: [BusTripStop]
+    let riders: [BusTripRider]
+    let counts: BusCounts
+    let due: [BusDue]
+    let problems: [BusCloseProblem]
+    let log: [BusLogRow]
+
+    var isOpen: Bool { status == "open" }
+}
+
+// MARK: What the steps answer
+
+struct BusTripAnswer: Decodable, Equatable {
+    let trip: BusTrip?
+}
+
+/// A row that was written (a scan, a hand entry, a «not riding», a taken-back row), and the trip as it now stands.
+struct BusEvent: Decodable, Equatable {
+    let id: String
+    let kind: String
+    let studentId: String
+    let studentName: String
+    let stopId: String
+    let stopName: String
+    let method: String
+    let reason: String
+    let flags: [String]
+    let occurredAt: String
+    let actorName: String
+}
+
+struct BusWritten: Decodable, Equatable {
+    let ok: Bool
+    let duplicate: Bool
+    let event: BusEvent
+    let trip: BusTrip?
+}
+
+struct BusStarted: Decodable, Equatable {
+    let ok: Bool
+    let created: Bool
+    let trip: BusTrip?
+}
+
+struct BusArrived: Decodable, Equatable {
+    let ok: Bool
+    let arrivedAt: String
+    let trip: BusTrip?
+}
+
+struct BusRearDone: Decodable, Equatable {
+    let ok: Bool
+    let at: String
+    let trip: BusTrip?
+}
+
+struct BusClosed: Decodable, Equatable {
+    let ok: Bool
+    let trip: BusTrip?
+}
+
+struct BusDone: Decodable, Equatable {
+    let ok: Bool
+}
+
+/// A child found by name inside an open trip (a few letters, a few results).
+struct BusStudent: Decodable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let grade: String
+    let classroom: String
+}
+
+struct BusFound: Decodable, Equatable {
+    let students: [BusStudent]
+}
+
+struct BusRiderSaved: Decodable, Equatable {
+    let ok: Bool
+    let id: String?
+}
+
+struct BusStopSaved: Decodable, Equatable {
+    let ok: Bool
+    let id: String?
+}
+
+// MARK: Student Affairs (GET /api/bus-school)
+
+struct BusTripLine: Decodable, Equatable, Identifiable {
+    let id: String
+    let busName: String
+    let routeName: String
+    let direction: String
+    let status: String
+    let startedAt: String
+    let startedByName: String
+    let closedAt: String
+    let boarded: Int
+    let onBus: Int
+    let pending: Int
+    let skipped: Int
+    let riders: Int
+    let problems: [String]
+
+    var isOpen: Bool { status == "open" }
+}
+
+struct BusSchoolDay: Decodable, Equatable {
+    let day: String
+    let today: String
+    let trips: [BusTripLine]
+    let alerts: [BusAlert]
+}
+
+/// One row of what the bus kept about a child.
+struct BusHistoryRow: Decodable, Equatable, Identifiable {
+    let id: String
+    let day: String
+    let busName: String
+    let routeName: String
+    let direction: String
+    let kind: String
+    let at: String
+    let stopName: String
+    let method: String
+    let reason: String
+    let flags: [String]
+    let actorName: String
+    let voided: Bool
+}
+
+struct BusHistory: Decodable, Equatable {
+    let student: BusStudent
+    let history: [BusHistoryRow]
+}
+
+// MARK: A parent (GET /api/parent/bus)
+
+struct ParentBusAssignment: Decodable, Equatable {
+    let routeName: String
+    let direction: String
+    let busName: String
+    let plate: String
+    let stopName: String
+    let plannedTime: String
+}
+
+struct ParentBusLine: Decodable, Equatable {
+    let kind: String
+    let at: String
+    let clock: String
+    let busName: String
+    let stopName: String
+}
+
+struct ParentBusToday: Decodable, Equatable {
+    let state: String
+    let lines: [ParentBusLine]
+}
+
+struct ParentBusInfo: Decodable, Equatable {
+    let studentId: String
+    let assignments: [ParentBusAssignment]
+    let today: ParentBusToday
+}
+
+struct ParentBusChild: Decodable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let grade: String
+    let classroom: String
+    let bus: ParentBusInfo
+    let cardCode: String
+}
+
+struct ParentBusSchool: Decodable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let children: [ParentBusChild]
+}
+
+struct ParentBusAnswer: Decodable, Equatable {
+    let day: String
+    let schools: [ParentBusSchool]
+}
+
+// MARK: What the app sends
+
+/// Every step of a trip and the few setting-up steps a driver may take is one of these: the operation, and only the fields it needs
+/// (a field left out is not sent).
+struct BusCall: Encodable {
+    var op: String
+    var tripId: String? = nil
+    var routeId: String? = nil
+    var stopId: String? = nil
+    var studentId: String? = nil
+    var eventId: String? = nil
+    var requestId: String? = nil
+    var code: String? = nil
+    var wish: String? = nil
+    var reason: String? = nil
+    var note: String? = nil
+    var q: String? = nil
+    var deviceAt: String? = nil
+    var name: String? = nil
+    var alertId: String? = nil
+    var resolution: String? = nil
+}

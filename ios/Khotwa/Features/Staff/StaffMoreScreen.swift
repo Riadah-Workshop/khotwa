@@ -51,6 +51,11 @@ struct StaffMoreScreen: View {
                         row(lang.t("موافقات الرحلات والأنشطة", "Trip and activity consents"), icon: "bus.fill", tone: .teal, badge: 0)
                     }
                     NavigationLink {
+                        StaffBusScreen()
+                    } label: {
+                        row(lang.t("النقل المدرسي", "School bus"), icon: "bus", tone: .amber, badge: 0)
+                    }
+                    NavigationLink {
                         PapersScreen(store: papers, staff: staff)
                     } label: {
                         row(lang.t("أوراق عدم التفاعل", "Non-interaction papers"), icon: "doc.text.fill", tone: .amber, badge: 0)
