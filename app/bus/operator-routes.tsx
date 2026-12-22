@@ -6,6 +6,7 @@ import {ArrowDown, ArrowUp, Check, Map, MapPin, Plus, Search, Trash2, UserPlus, 
 import {Badge, Card, Empty} from '../ui/kx';
 import {useAsk} from '../ui/ask';
 import {say} from '../../lib/bus-client';
+import {mapLink} from '../../lib/bus-places';
 import {DIRECTION_LABELS} from '../../lib/bus-rules';
 import type {Direction} from '../../lib/bus-rules';
 import {busPost} from './bus-api';
@@ -81,7 +82,7 @@ function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' 
       return here.length > 0 && <div key={stop.id}>
         <p className="bus-meta"><strong>{stop.name}</strong></p>
         <ul className="bus-list">{here.map((rider) => <li key={rider.id} className="bus-row">
-          <div><span className="bus-name">{rider.name}</span><span className="bus-sub">{rider.grade} / {rider.classroom}</span></div>
+          <div><span className="bus-name">{rider.name}</span><span className="bus-sub">{rider.grade} / {rider.classroom} • {rider.home ? <a href={mapLink(rider.home)} target="_blank" rel="noopener noreferrer"><MapPin size={14}/> {rider.home.label || t('مكان الصعود محدد', 'Pick-up place set')}</a> : t('لم يحدد ولي الأمر مكان الصعود', 'The parent has not set a pick-up place')}</span></div>
           <div className="bus-actions"><button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'remove-rider', id: rider.id}, t('أُزيل الطالب من المسار.', 'The child was taken off the route.')); }}><X size={16}/><span className="kx-btn-text">{t('إزالة', 'Remove')}</span></button></div>
         </li>)}</ul>
       </div>;

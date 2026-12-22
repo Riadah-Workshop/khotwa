@@ -21,6 +21,7 @@ import {evidenceFileName, evidenceMime} from '../../../../lib/evidence-files';
 import {ABSENCE_FILE_TYPES, ABSENCE_LIMITS, ABSENCE_PROBLEMS, absenceNote, earliestNoticeDay, isAbsenceKind, lastNoticeDay, noticeAbilities, noticeDaysProblem, noticeFileKey, noticeFileProblem, parentNoticeView} from '../../../../lib/absence-notices';
 import type {NoticeRow} from '../../../../lib/absence-notices';
 import {addDays, saudiNow} from '../../../../lib/school-calendar';
+import {syncAbsences} from '../../../../lib/bus-trips';
 import {loadHolidays} from '../../../../lib/school-calendar-db';
 import {jsonPrivate as json, problemResponder} from '../../../../lib/api-response';
 
@@ -68,6 +69,16 @@ export async function GET() {
     });
   } catch {
     return json({error: 'تعذر تحميل إبلاغات الغياب'}, 503);
+  }
+}
+
+/** The school bus follows the excuse: a child on an open trip today is «not riding» (or expected again when the excuse was taken back). It never fails the excuse. */
+async function followOnBus(schoolId: string, studentId: string): Promise<void> {
+  try {
+    const nowMs = Date.now();
+    await syncAbsences(env.DB!, {schoolId, studentId, day: saudiNow(new Date(nowMs)).day, nowMs});
+  } catch (error) {
+    console.error('khotwa_absence_bus_follow_failed', error instanceof Error ? error.name : 'unknown');
   }
 }
 
@@ -128,12 +139,14 @@ export async function POST(request: Request) {
           .bind(stamp, stamp, row.id, phone).run();
         if (!done.meta.changes) return refuse('finished', 409);
         await dropFile(row.file_key);
+        await followOnBus(row.school_id, row.student_id);
         return json({ok: true, result: 'cancelled'});
       }
       // It has started: the days already gone stay on record, the rest are taken back.
       const done = await env.DB!.prepare("UPDATE khotwa_absence_notices SET to_day = ?, updated_at = ? WHERE id = ? AND parent_phone = ? AND status = 'active' AND from_day < ? AND to_day >= ?")
         .bind(addDays(today, -1), stamp, row.id, phone, today, today).run();
       if (!done.meta.changes) return refuse('finished', 409);
+      await followOnBus(row.school_id, row.student_id);
       return json({ok: true, result: 'ended'});
     }
 
@@ -166,6 +179,7 @@ export async function POST(request: Request) {
       const done = await env.DB!.prepare("UPDATE khotwa_absence_notices SET from_day = ?, to_day = ?, kind = ?, note = ?, seen_at = '', seen_by_name = '', updated_at = ? WHERE id = ? AND parent_phone = ? AND status = 'active' AND from_day > ?")
         .bind(from, to, body.kind, note.text, stamp, row.id, phone, today).run();
       if (!done.meta.changes) return refuse('locked', 409);
+      await followOnBus(row.school_id, row.student_id);
       return json({ok: true, id: row.id});
     }
 
@@ -198,6 +212,7 @@ export async function POST(request: Request) {
        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
     ).bind(id, school.id, child.id, child.name, child.grade, child.classroom, phone, from, to, body.kind, note.text, storedKey, upload ? evidenceFileName(upload.name) : '', upload ? mime : '', upload ? upload.size : 0, stamp, stamp).run();
     storedKey = '';
+    await followOnBus(school.id, child.id);
     return json({ok: true, id});
   } catch (error) {
     await dropFile(storedKey);

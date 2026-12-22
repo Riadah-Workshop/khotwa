@@ -14,14 +14,19 @@ export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
-  kind: 'cafeteria' | 'agent' | 'agent-stale';
+  kind: 'cafeteria' | 'agent' | 'agent-stale' | 'bus' | 'bus-stale' | 'stop' | 'home';
   label: string;
   /** Draws the arrival circle around the marker. */
   radiusM?: number;
 };
 
+/** A line over the map (a bus's trail, a route): the points in order. */
+export type MapPath = {id: string; points: LatLng[]; tone?: 'trail' | 'route'};
+
 export type OsmMapProps = {
   markers: MapMarker[];
+  /** Lines drawn under the markers (the school bus's trail). They are fitted into the first view with the markers. */
+  paths?: MapPath[];
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   /** A point the person chose (shown as a cross-hair marker). */
@@ -38,7 +43,7 @@ type Gesture = {startX: number; startY: number; lastX: number; lastY: number; mo
 
 const TILE_URL = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
-export default function OsmMap({markers, selectedId = null, onSelect, picked = null, onPick, height = 420, fitKey = '', labels}: OsmMapProps) {
+export default function OsmMap({markers, paths = [], selectedId = null, onSelect, picked = null, onPick, height = 420, fitKey = '', labels}: OsmMapProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({w: 0, h: 0});
   const [moved, setMoved] = useState<(View & {key: string}) | null>(null);
@@ -47,6 +52,7 @@ export default function OsmMap({markers, selectedId = null, onSelect, picked = n
   const pinch = useRef<{distance: number} | null>(null);
 
   const points: LatLng[] = markers.map((m) => ({lat: m.lat, lng: m.lng}));
+  for (const path of paths) points.push(...path.points);
   if (picked) points.push(picked);
   const fitted = fitBounds(points, size.w || 600, size.h || height);
   const view: View = moved && moved.key === fitKey ? moved : fitted;
@@ -212,6 +218,13 @@ export default function OsmMap({markers, selectedId = null, onSelect, picked = n
           <img key={tile.key} src={tile.src} alt="" draggable={false} width={TILE_SIZE} height={TILE_SIZE} style={{left: tile.x, top: tile.y}} />
         ))}
       </div>
+      {paths.length > 0 && size.w > 0 && (
+        <svg className="osm-paths" width={size.w} height={size.h} aria-hidden="true">
+          {paths.filter((path) => path.points.length > 1).map((path) => (
+            <polyline key={path.id} className={`osm-path osm-path-${path.tone ?? 'trail'}`} fill="none" points={path.points.map((point) => { const q = at(point); return `${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(' ')} />
+          ))}
+        </svg>
+      )}
       {markers.map((marker) => {
         const p = at(marker);
         const radiusPx = marker.radiusM ? marker.radiusM / metersPerPixel(marker.lat, zoom) : 0;

@@ -55,6 +55,8 @@ export type TripOut = {
   stops: {id: string; seq: number; name: string; arrivedAt: string; riders: number; lat: number | null; lng: number | null}[];
   riders: {studentId: string; name: string; grade: string; classroom: string; stopId: string; status: RiderStatus; lastAt: string; method: string; flags: string[]; onList: boolean}[];
   counts: TripCounts;
+  /** Everybody on the trip's list has a row (on the bus, off it, or not riding): the count is complete. False while anybody is still unaccounted for. */
+  allAccounted: boolean;
   due: {studentId: string; name: string; stopId: string; stopName: string; need: 'board' | 'alight'; since: string}[];
   problems: {code: CloseProblem['code']; students: {studentId: string; name: string}[]}[];
   log: LogOut[];
@@ -84,6 +86,7 @@ export function tripOut(loaded: LoadedTrip, nowMs: number): TripOut {
     stops: loaded.stops.map((row) => ({id: row.stop_id, seq: row.seq, name: row.name, arrivedAt: row.arrived_at, riders: loaded.riders.filter((rider) => rider.stop_id === row.stop_id).length, lat: row.lat, lng: row.lng})),
     riders: rows.map((row) => ({studentId: row.studentId, name: row.studentName, grade: row.grade, classroom: row.classroom, stopId: row.stopId, status: row.status, lastAt: row.lastAt, method: row.method, flags: splitFlags(row.flags), onList: row.onList})),
     counts,
+    allAccounted: open && counts.riders > 0 && counts.pending === 0,
     due: due.map((item) => ({studentId: item.studentId, name: item.studentName, stopId: item.stopId, stopName: item.stopName, need: item.need, since: item.since})),
     problems: problems.map((problem) => ({code: problem.code, students: problem.students.map((student) => ({studentId: student.studentId, name: student.studentName}))})),
     log,
@@ -136,6 +139,8 @@ export async function startTrip(db: D1Database, input: {schoolId: string; routeI
         `INSERT INTO khotwa_bus_trip_riders(trip_id, student_id, student_name, grade, classroom, stop_id) SELECT ?, student_id, student_name, grade, classroom, stop_id FROM khotwa_bus_riders WHERE route_id = ? AND school_id = ?`,
       ).bind(tripId, route.id, input.schoolId),
     ]);
+    // A child whose parent sent an absence excuse for today is «not riding» from the first minute; a failure here never stops the trip from starting.
+    try { await syncAbsences(db, {schoolId: input.schoolId, day: input.day, nowMs: Date.parse(input.nowIso), tripId}); } catch (error) { console.error('khotwa_bus_absence_sync_failed', error instanceof Error ? error.name : 'unknown'); }
     return {ok: true, tripId, created: true};
   } catch (error) {
     // Two phones started the same trip together: the unique rows allow one, and the other opens it.
@@ -360,3 +365,97 @@ export const CLOSE_TEXT: Record<CloseProblem['code'], string> = {
   no_rear_check: 'امشِ إلى مؤخرة الباص وامسح الملصق للتأكد أنه فارغ.',
   rear_check_old: 'حدث صعود أو نزول بعد مسح الملصق: امسحه من جديد.',
 };
+
+// ---- the parent's absence excuse, on the bus --------------------------------------------------------------------------------------------
+
+const SYSTEM_ACTOR: Actor = {kind: 'account', id: 'system', name: 'النظام (عذر غياب)'};
+const ABSENT_NOTE = 'absent: عذر غياب من ولي الأمر';
+const ABSENT_TAKEN_BACK = 'other: عُدِّل عذر الغياب';
+
+/** The children among these (of the school) who have an absence excuse that covers this day. */
+async function excusedOn(db: D1Database, schoolId: string, day: string, studentIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let from = 0; from < studentIds.length; from += 50) {
+    const chunk = studentIds.slice(from, from + 50);
+    const rows = (await db.prepare(
+      `SELECT DISTINCT student_id FROM khotwa_absence_notices WHERE school_id = ? AND status = 'active' AND from_day <= ? AND to_day >= ? AND student_id IN (${chunk.map(() => '?').join(',')})`,
+    ).bind(schoolId, day, day, ...chunk).all<{student_id: string}>()).results;
+    for (const row of rows) out.add(row.student_id);
+  }
+  return out;
+}
+
+/**
+ * Make the open trips of a day agree with the parents' absence excuses. A child on the trip's list who has an excuse for the day and no row yet gets a «not riding» row
+ * written by the system; a child whose excuse was taken back or moved, and whose last row is that system row, gets it taken back, so he is expected again. The rows stay
+ * in the log with their reason. `tripId` and `studentId` narrow it (a trip that just started; a parent who just changed one excuse). Returns how many rows were written.
+ */
+export async function syncAbsences(db: D1Database, input: {schoolId: string; day: string; nowMs: number; tripId?: string; studentId?: string}): Promise<number> {
+  const trips = (await db.prepare(`SELECT id FROM khotwa_bus_trips WHERE school_id = ? AND service_date = ? AND status = 'open'${input.tripId ? ' AND id = ?' : ''}`)
+    .bind(input.schoolId, input.day, ...(input.tripId ? [input.tripId] : [])).all<{id: string}>()).results;
+  let written = 0;
+  for (const {id} of trips) {
+    const loaded = await loadTrip(db, input.schoolId, id);
+    if (!loaded || loaded.trip.status !== 'open') continue;
+    const riders = loaded.riders.filter((rider) => !input.studentId || rider.student_id === input.studentId);
+    if (!riders.length) continue;
+    const excused = await excusedOn(db, input.schoolId, input.day, riders.map((rider) => rider.student_id));
+    const events = loaded.events.map(toEvent);
+    const effective = effectiveEvents(events);
+    const statuses = statusesOf(effective);
+    for (const rider of riders) {
+      const status = statuses.get(rider.student_id) ?? 'pending';
+      const student: Student = {id: rider.student_id, name: rider.student_name, grade: rider.grade, classroom: rider.classroom};
+      if (excused.has(rider.student_id) && status === 'pending') {
+        const earlierRows = loaded.events.filter((row) => row.student_id === rider.student_id && row.method === 'system').length;
+        const row = await insertEvent(db, {
+          schoolId: input.schoolId, tripId: id, actor: SYSTEM_ACTOR, requestId: `${`absent-${rider.student_id}`.slice(0, 52)}-${earlierRows + 1}`, nowMs: input.nowMs,
+          kind: 'skip', student, stopId: '', method: 'system', reason: ABSENT_NOTE, flags: '', occurredAt: new Date(input.nowMs).toISOString(), deviceAt: '',
+        });
+        if (typeof row !== 'string') written += 1;
+      } else if (!excused.has(rider.student_id) && status === 'skipped') {
+        // Only the system's own row is taken back: a driver's «not riding» (the child really did not come) stays.
+        const last = [...effective].reverse().find((event) => event.studentId === rider.student_id);
+        if (!last || last.kind !== 'skip' || last.method !== 'system') continue;
+        const row = await insertEvent(db, {
+          schoolId: input.schoolId, tripId: id, actor: SYSTEM_ACTOR, requestId: `${`unabsent-${last.id}`.slice(0, 64)}`, nowMs: input.nowMs,
+          kind: 'void', student, stopId: '', method: 'system', reason: ABSENT_TAKEN_BACK, voids: last.id, flags: '', occurredAt: new Date(input.nowMs).toISOString(), deviceAt: '',
+        });
+        if (typeof row !== 'string') written += 1;
+      }
+    }
+  }
+  return written;
+}
+
+export type AbsenceOut = {studentId: string; name: string; busName: string; routeName: string; direction: Direction; stopName: string; days: string[]};
+
+/**
+ * The children on these buses (null: all of the school's) who will not ride on the given days because their parent sent an excuse. Only the days are given: the kind of
+ * absence and the parent's note are the school's and never leave Student Affairs.
+ */
+export async function upcomingAbsences(db: D1Database, schoolId: string, busIds: readonly string[] | null, days: readonly string[]): Promise<AbsenceOut[]> {
+  if (!days.length || (busIds && !busIds.length)) return [];
+  const first = [...days].sort()[0];
+  const last = [...days].sort().slice(-1)[0];
+  const limit = busIds ? ` AND b.id IN (${busIds.map(() => '?').join(',')})` : '';
+  const rows = (await db.prepare(
+    `SELECT d.student_id, d.student_name, r.name AS route_name, r.direction, b.name AS bus_name, s.name AS stop_name, n.from_day, n.to_day
+       FROM khotwa_bus_riders d
+       JOIN khotwa_bus_routes r ON r.id = d.route_id AND r.school_id = d.school_id
+       JOIN khotwa_buses b ON b.id = r.bus_id AND b.school_id = d.school_id
+       JOIN khotwa_bus_stops s ON s.id = d.stop_id AND s.school_id = d.school_id
+       JOIN khotwa_absence_notices n ON n.school_id = d.school_id AND n.student_id = d.student_id AND n.status = 'active' AND n.from_day <= ? AND n.to_day >= ?
+      WHERE d.school_id = ? AND r.active = 1 AND b.active = 1${limit} ORDER BY b.name, r.direction DESC, d.student_name LIMIT 300`,
+  ).bind(last, first, schoolId, ...(busIds ?? [])).all<{student_id: string; student_name: string; route_name: string; direction: Direction; bus_name: string; stop_name: string; from_day: string; to_day: string}>()).results;
+  const merged = new Map<string, AbsenceOut>();
+  for (const row of rows) {
+    const covered = days.filter((day) => row.from_day <= day && day <= row.to_day);
+    if (!covered.length) continue;
+    const key = `${row.student_id}|${row.bus_name}|${row.route_name}`;
+    const have = merged.get(key);
+    if (have) have.days = [...new Set([...have.days, ...covered])].sort();
+    else merged.set(key, {studentId: row.student_id, name: row.student_name, busName: row.bus_name, routeName: row.route_name, direction: row.direction, stopName: row.stop_name, days: [...covered].sort()});
+  }
+  return [...merged.values()];
+}

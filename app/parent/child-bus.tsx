@@ -1,7 +1,7 @@
 'use client';
 // «الحافلة» in the Parent Portal: which bus and stop each way, today's boardings and leavings with their times, and the child's bus card to show from the phone
 // (docs/SCHOOL-BUS.md, app/api/parent/bus). The notice for each boarding and leaving is in the inbox; this page is the day at a glance.
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import QRCode from 'qrcode';
 import {Bus, Check, Clock, MapPin, QrCode} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
@@ -10,9 +10,11 @@ import {say} from '../../lib/bus-client';
 import {DIRECTION_LABELS} from '../../lib/bus-rules';
 import type {ParentBusOut} from '../../lib/bus-school';
 import type {Tone} from '../ui/kx';
+import BusHomeCard from './bus-home-card';
+import BusLiveCard from './bus-live-card';
 
 export type BusChild = {schoolId: string; schoolName: string; id: string; name: string};
-type Answer = {day: string; schools: {id: string; name: string; children: {id: string; name: string; bus: ParentBusOut; cardCode: string}[]}[]};
+type Answer = {day: string; schools: {id: string; name: string; children: {id: string; name: string; bus: ParentBusOut; cardCode: string; home: {lat: number; lng: number; label: string} | null}[]}[]};
 
 const STATE: Record<ParentBusOut['today']['state'], {tone: Tone; ar: string; en: string}> = {
   waiting: {tone: 'slate', ar: 'لم يصعد الحافلة بعد', en: 'Not on the bus yet'},
@@ -30,6 +32,7 @@ export default function ChildBus({child, language}: {child: BusChild; language: 
   const [qr, setQr] = useState<{code: string; src: string} | null>(null);
   const [shown, setShown] = useState(false);
 
+  const load = useCallback(() => requestApi('/api/parent/bus').then((value: Answer) => { setAnswer(value); setError(''); }), []);
   useEffect(() => {
     let live = true;
     requestApi('/api/parent/bus').then((value: Answer) => { if (live) { setAnswer(value); setError(''); } })
@@ -42,6 +45,13 @@ export default function ChildBus({child, language}: {child: BusChild; language: 
 
   const mine = answer?.schools.find((school) => school.id === child.schoolId)?.children.find((entry) => entry.id === child.id);
   const code = mine?.cardCode ?? '';
+  // While the bus is on its way the position is asked again every ten seconds; while the child is waiting for a trip to start, once a minute, so the card appears by itself.
+  const everyMs = mine?.bus.live ? 10_000 : mine?.bus.today.state === 'waiting' ? 60_000 : 0;
+  useEffect(() => {
+    if (!everyMs) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load().catch(() => undefined); }, everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs, load]);
   useEffect(() => {
     if (!shown || !code) return;
     let live = true;
@@ -66,6 +76,7 @@ export default function ChildBus({child, language}: {child: BusChild; language: 
         </li>)}
       </ul>}
     </Card>
+    {mine.bus.live && <BusLiveCard live={mine.bus.live} home={mine.home} childName={child.name} language={language}/>}
     <Card tone="blue" icon={<MapPin size={18}/>} title={t('الحافلة والمحطة', 'Bus and stop')}>
       <ul className="kx-list">
         {mine.bus.assignments.map((row) => <li key={`${row.routeName}-${row.direction}`}>
@@ -74,6 +85,7 @@ export default function ChildBus({child, language}: {child: BusChild; language: 
         </li>)}
       </ul>
     </Card>
+    {mine.bus.assignments.length > 0 && <BusHomeCard schoolId={child.schoolId} studentId={child.id} childName={child.name} saved={mine.home} language={language} onChanged={() => { void load().catch(() => undefined); }}/>}
     {code && <Card tone="violet" icon={<QrCode size={18}/>} title={t('بطاقة الحافلة', 'Bus card')} description={t('يمسحها ابنك عند الصعود والنزول. إن نسي بطاقته المطبوعة فأظهر هذه من هاتفك.', 'Your child scans it when getting on and off. If he forgot the printed card, show this one from your phone.')}>
       {!shown ? <button type="button" className="kx-btn" onClick={() => setShown(true)}><QrCode size={18}/>{t('إظهار الرمز', 'Show the code')}</button>
         : qr?.code === code ? <div className="parent-qr"><img src={qr.src} alt={t(`رمز بطاقة الحافلة لـ ${child.name}`, `Bus card code of ${child.name}`)} width={240} height={240}/>

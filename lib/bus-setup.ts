@@ -314,6 +314,7 @@ export function eraseSchoolBus(db: D1Database, schoolId: string): D1PreparedStat
     db.prepare('DELETE FROM khotwa_bus_events WHERE school_id = ?').bind(schoolId),
     db.prepare(`DELETE FROM khotwa_bus_trip_riders WHERE ${ofTrips}`).bind(schoolId),
     db.prepare(`DELETE FROM khotwa_bus_trip_stops WHERE ${ofTrips}`).bind(schoolId),
+    ...['khotwa_bus_live', 'khotwa_bus_pings', 'khotwa_bus_homes'].map((table) => db.prepare(`DELETE FROM ${table} WHERE school_id = ?`).bind(schoolId)),
     ...['khotwa_bus_trips', 'khotwa_bus_riders', 'khotwa_bus_stops', 'khotwa_bus_devices', 'khotwa_bus_crew', 'khotwa_bus_routes', 'khotwa_bus_cards', 'khotwa_buses']
       .map((table) => db.prepare(`DELETE FROM ${table} WHERE school_id = ?`).bind(schoolId)),
   ];

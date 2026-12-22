@@ -9,11 +9,12 @@ a child is unaccounted for, and a log nobody can quietly edit.
 Rules (pure, tested): `lib/bus-rules.ts`. Signed codes: `lib/bus-card.ts`. Trip logic: `lib/bus-trips.ts`. Setup: `lib/bus-setup.ts`. Parent notices:
 `lib/bus-notify.ts`. Accounts: `lib/bus-staff.ts`, `lib/bus-account.ts`. School side: `lib/bus-school.ts`. Shared HTTP helpers: `lib/bus-http.ts`.
 Routes: `app/api/bus` (bus staff), `app/api/bus-device` (readers), `app/api/bus-staff` and `app/api/bus-school` (Student Affairs), `app/api/parent/bus`
-(parents). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`.
+(parents). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`, `drizzle/0055_school_bus_live.sql`.
 Website screens: `app/bus/` (home `/bus` for the operator, driver and escort: `operator*.tsx`, `crew-home.tsx`, `trip-panel.tsx`, `bus-scanner.tsx`, `print-sheet.tsx`),
-`app/bus-board-panel.tsx` (Student Affairs, «النقل المدرسي»), `app/parent/child-bus.tsx` (parent, «الحافلة»). Pure helpers for the screens (labels, head-counts,
-the offline queue): `lib/bus-client.ts`.
-Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, plus the role matrix, the read-only check and the tenancy scan.
+`app/bus/bus-tracker.ts`, `bus-map.tsx`, `live-panel.tsx`, `absence-list.tsx` (live position, the map, absences),
+`app/bus-board-panel.tsx` (Student Affairs, «النقل المدرسي»), `app/parent/child-bus.tsx`, `bus-live-card.tsx`, `bus-home-card.tsx` (parent, «الحافلة»). Pure helpers for the screens (labels, head-counts,
+the offline queue): `lib/bus-client.ts`; for places and positions: `lib/bus-places.ts`.
+Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-places.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, plus the role matrix, the read-only check and the tenancy scan.
 
 ## The screens
 
@@ -21,12 +22,13 @@ Both the website (`app/bus/`) and the iPhone app (`ios/Khotwa/Features/Bus/`) ca
 
 * **Operator** (`/bus`): today's trips and alerts; buses (crew, the rear sticker, readers with the key shown once); routes (ordered stops, riders found by name);
   cards to print (a route, one child, a replacement); the team (create a driver or escort, resend an invitation, switch off).
-* **Driver / escort**: the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone, never followed),
+* **Driver / escort**: the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone), the phone's position sent while the trip is open (website: keep the page open),
   scan a card with the camera or type the code, **add by hand** (with a reason, same parent notice), find a child by name only inside the open trip,
   the log with «take back», and the **close card** that lists what is missing (rear-of-bus sticker, head-count, children not accounted for).
 * **Offline**: scans are kept on the phone (150 at most, 24 hours) and sent when the connection is back, with their own time; hand entries need a connection.
+* **Operator and Student Affairs**: a «الخريطة المباشرة» tab (open trips, where each bus is, not-updating warning, the trail of a trip); the operator and the drivers also see the children who will not ride today / the next school day.
 * **Student Affairs**: the day's trips, alerts (resolve with a note), one trip's evidence, one child's record, and the bus accounts.
-* **Parent**: today's state of the child on the bus, the day's lines, the assignment, and the child's card QR.
+* **Parent**: today's state of the child on the bus, the day's lines, the assignment, the child's card QR, where the bus is now (while the child waits for it or is on it), and the child's pick-up place on the map (with consent).
 **On the iPhone** (`BusStaffHome`): the driver and the escort have the day's routes, start, the trip screen (counts, due reminders, stops with «we arrived», the camera that
 stays open from card to card, the sticker behind the bus, add by name, hand entry, «not riding», take back, the close card), and a route's stops and children (add a stop;
 put a child on a stop by scanning his card). The operator has «Today» (every route with its trip, a running or closed trip to read) and «Alerts» (handle with a note).
@@ -125,10 +127,45 @@ Student Affairs' «sent» list does not show these (they are not messages anybod
 
 * **Saudi PDPL.** What is kept: a child's name (from the school's own record), the time and place of boarding, who recorded it. No photographs, **no face
   recognition** (biometric data is sensitive under the PDPL; the user chose QR and the driver's phone, and a fixed device that reads cards, not faces).
-* A stop's place is captured **once** (when the operator or driver adds the stop from the phone); there is **no live tracking of the bus**.
+* A stop's place is captured **once** (when the operator or driver adds the stop from the phone).
+* **Live position of the bus** (see «Live position, pick-up places and absences»): only while a trip is open, only the bus's own phone, shown to the school, the
+  bus operator and the parents of the children on that bus; the current point is deleted when the trip closes, the trail of a trip is deleted after **30 days**.
+* **A child's pick-up place** is the parent's, with his consent in so many words; only the operator and the crew of the child's own bus read it; removing it
+  deletes the row.
 * The driver's screen shows a child's name, grade and class, never a guardian, a number or a note.
 * Nothing is shared between schools: every query carries the school; the role matrix and the isolation check in `test-bus-routes.mjs` try each operation from
   another school's account.
+
+## Live position, pick-up places and absences
+
+*(Migration `0055`; code in `lib/bus-live.ts`, `lib/bus-homes.ts`, `lib/bus-places.ts`, `lib/bus-trips.ts` `syncAbsences`.)*
+
+**Live position.** While a trip is open the crew's phone sends its position about every 10 seconds (`POST /api/bus {op: 'position'}`): the website asks the phone
+for it and keeps the screen awake while it does; the iPhone app sends it too. The server keeps **one current row per open trip** (`khotwa_bus_live`) and a **trail**
+point at most every 10 seconds (`khotwa_bus_pings`). Rules: the trip must be open and the school's; a point sooner than 4 seconds after the last, vaguer than 300 m
+or older than 5 minutes is dropped without an error; a position more than 2 minutes old is shown as «لا يتحدّث» (not updating), and a trip with no point yet says so,
+so the office learns the same minute that a phone is not sending. Closing the trip deletes the live row; trail points older than 30 days are deleted whenever a trip
+closes. A bus phone with the screen locked stops sending on the website (a browser limit); the iPhone app is the answer to that.
+
+* Who sees it: the operator (all buses) and the crew (their own) on `GET /api/bus?live=1`, Student Affairs / main admin on `GET /api/bus-school?live=1`, and the parent
+  only while **his own child is waiting for or on that open trip** (`ParentBusOut.live`): not after the child got off, not for a child who is not riding, and
+  never the driver's name or number. The trail is `?trail=<trip>` (operator, crew of that bus, Student Affairs).
+
+**Pick-up places.** The parent puts a pin on the map in his page («مكان صعود ابني»), uses the phone's position, or pastes a map link (`parsePlaceText`: coordinates,
+Google / OpenStreetMap / Apple links; a short `goo.gl` link cannot be read without opening it, so the screen says so). He must tick the consent («أوافق على حفظ
+موقع ركوب ابني ومشاركته مع مشغّل النقل المدرسي وسائق حافلته فقط، ويمكنني حذفه في أي وقت»); the server refuses a save without `consent: true` and records when, the
+phone number and the wording's version (`CONSENT_VERSION`). The place is rounded to 5 decimals (about a metre), must be inside the Kingdom's box, and the parent's
+ownership of the child is checked in the school he is linked to. The driver's trip screen shows the places of children **not yet picked up** on the map with a
+«الاتجاهات» link to the phone's maps app. Student Affairs does not see the places.
+
+**Absences.** An absence excuse that covers a day (`khotwa_absence_notices`, status `active`) becomes a **«not riding» row** for the child on every open trip that day
+(`syncAbsences`: a system `skip` event «عذر غياب من ولي الأمر», method `system`), when the trip starts and whenever an excuse is sent, changed, cancelled or ends; when an
+excuse stops covering the day the system row is voided, and a skip the driver wrote himself is never touched. The operator, the drivers and Student Affairs see a list «لن يركبوا
+اليوم / غدًا» (the next school day, holidays skipped): **names, bus, stop and days only, never the kind or the parent's words**.
+
+**«تم حصر جميع الطلاب».** `TripOut.allAccounted` is true when the trip is open, has riders and no child is still waiting; the driver's screen shows a banner.
+
+**Staff are not pushed.** The platform's push goes to parents' phones only; the absence list, the live map and the banner are **in-app** until staff push exists.
 
 ## Limits
 
@@ -136,7 +173,7 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 ## What the owner does
 
-1. **Merge, then redeploy** in Coolify: the migrations `0053` and `0054` are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
+1. **Merge, then redeploy** in Coolify: the migrations `0053`, `0054` and `0055` (live position, trails, pick-up places) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
    `login_stamps`). Nothing is needed in GitHub secrets.
 2. Student Affairs opens the new «النقل المدرسي» section, creates the **operator**; the operator creates the
    buses, drivers and escorts. Invitations are e-mailed like the other staff invitations.
@@ -146,7 +183,11 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 ## Not in this version
 
-* Live map or GPS tracking of the bus.
+* **Phase 2, waiting for the owner's keys:** the best order of pick-ups and the best way (with live traffic) from the school and back, the AI's Arabic advice to the
+  transport manager on the website, drawing the route again when absences change, the driver's route map in the app, and a draggable Google pin for parents. The route and the
+  times are computed by a routing service with traffic data (Google Maps); the AI model only writes the advice in words. The Google Maps and AI keys are put into Coolify by
+  the owner, never in chat, an issue or a pull request.
+* A bus phone sending with the screen off on the website (the iPhone app is planned for it).
 * Face recognition (deferred on purpose).
 * A scheduler: the three-minute check and the retry of notices run when an app reads the trip.
 * Manager's read-only summary; «skip with a notice to the parent».

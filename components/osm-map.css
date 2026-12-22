@@ -10,6 +10,14 @@
 .osm-cafeteria { background: #0f766e; border-radius: 8px; }
 .osm-agent { background: #16a34a; z-index: 2; animation: osm-pulse 2s ease-out infinite; }
 .osm-agent-stale { background: #9ca3af; z-index: 1; }
+.osm-bus { width: 30px; height: 30px; background: #1d4ed8; z-index: 4; border-radius: 9px; animation: osm-pulse-blue 2s ease-out infinite; }
+.osm-bus-stale { width: 30px; height: 30px; background: #9ca3af; z-index: 3; border-radius: 9px; }
+.osm-stop { width: 16px; height: 16px; background: #f59e0b; z-index: 2; border-width: 2px; }
+.osm-home { width: 18px; height: 18px; background: #7c3aed; z-index: 2; border-width: 2px; border-radius: 6px; }
+.osm-paths { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 1; }
+.osm-path { stroke-linecap: round; stroke-linejoin: round; }
+.osm-path-trail { stroke: #1d4ed8; stroke-width: 4; stroke-opacity: 0.8; }
+.osm-path-route { stroke: #0f766e; stroke-width: 4; stroke-opacity: 0.75; stroke-dasharray: 8 6; }
 .osm-picked { position: absolute; width: 26px; height: 26px; transform: translate(-50%, -50%); border: 3px solid #dc2626; border-radius: 50%; background: rgba(220, 38, 38, 0.15); pointer-events: none; }
 .osm-picked::before, .osm-picked::after { content: ''; position: absolute; background: #dc2626; }
 .osm-picked::before { left: 50%; top: -8px; bottom: -8px; width: 2px; transform: translateX(-50%); }
@@ -21,4 +29,5 @@
 .osm-attribution { position: absolute; bottom: 0; right: 0; padding: 2px 6px; font-size: 11px; background: rgba(255, 255, 255, 0.85); color: #374151; z-index: 5; text-decoration: none; }
 .osm-attribution:hover { text-decoration: underline; }
 @keyframes osm-pulse { 0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55), 0 1px 5px rgba(0, 0, 0, 0.45); } 100% { box-shadow: 0 0 0 16px rgba(22, 163, 74, 0), 0 1px 5px rgba(0, 0, 0, 0.45); } }
-@media (prefers-reduced-motion: reduce) { .osm-agent { animation: none; } }
+@keyframes osm-pulse-blue { 0% { box-shadow: 0 0 0 0 rgba(29, 78, 216, 0.55), 0 1px 5px rgba(0, 0, 0, 0.45); } 100% { box-shadow: 0 0 0 16px rgba(29, 78, 216, 0), 0 1px 5px rgba(0, 0, 0, 0.45); } }
+@media (prefers-reduced-motion: reduce) { .osm-agent, .osm-bus { animation: none; } }

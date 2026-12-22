@@ -223,6 +223,10 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_bus_notices'],
   ['khotwa_bus_alerts'],
   ['khotwa_bus_devices'],
+  // The bus's position and where a child is picked up (migration 0055).
+  ['khotwa_bus_live'],
+  ['khotwa_bus_pings'],
+  ['khotwa_bus_homes'],
 ];
 
 export async function schemaMissing(db: D1Database): Promise<string[]> {

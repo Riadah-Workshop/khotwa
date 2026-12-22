@@ -320,5 +320,7 @@ export const BUS_PROBLEMS = {
   has_riders: 'لا يمكن الحذف لأن عليه طلابًا؛ انقلهم أولًا',
   too_fast: 'عدد كبير من الطلبات، حاول بعد قليل',
   cannot_close: 'لا يمكن إغلاق الرحلة قبل استيفاء الشروط',
+  no_consent: 'يلزم الموافقة على حفظ الموقع ومشاركته مع النقل المدرسي',
+  bad_place: 'الموقع غير صحيح أو خارج المنطقة',
 } as const;
 export type BusProblem = keyof typeof BUS_PROBLEMS;
