@@ -48,8 +48,7 @@ struct RoleRouter: View {
         case .absenceOfficer:
             AbsenceHome(account: account)
         case .busStaff:
-            // The bus staff's screens (the operator, the driver, the escort) come with the app's own bus screens; until then the website serves them.
-            UnsupportedView(role: account.role)
+            BusStaffHome(account: account)
         case .deputy:
             StaffHome(account: account)
         case .fushatiAdmin, .fushatiAgent:

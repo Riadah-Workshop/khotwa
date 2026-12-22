@@ -10,6 +10,9 @@ class RemoteStore: ObservableObject {
     /// A change that failed (a leave request, a mark): the screen shows it in an alert.
     @Published var actionError: String?
 
+    /// How the last `run` failed (nil when it worked). A screen that must tell «no connection» from «refused» (the bus keeps scans it could not send) reads it.
+    private(set) var lastFailure: APIError?
+
     let api: APIClient
     private(set) var lang = LanguageStore()
     private weak var session: SessionStore?
@@ -23,19 +26,29 @@ class RemoteStore: ObservableObject {
         self.lang = lang
     }
 
+    /// The sentence for a failed call. A store whose server answers carry their own reason codes (the school bus) says them in both languages.
+    func describe(_ error: APIError) -> String {
+        error.message(lang)
+    }
+
     /// Runs `work`; on failure returns nil and sets the error text the caller chose (`asAction`: an alert, otherwise the retry box).
     func run<T>(asAction: Bool = false, _ work: () async throws -> T) async -> T? {
+        lastFailure = nil
         do {
             return try await work()
         } catch APIError.unauthorized {
+            lastFailure = .unauthorized
             session?.sessionEnded()
             return nil
         } catch is CancellationError {
             return nil
         } catch let error as APIError {
-            if asAction { actionError = error.message(lang) } else { loadError = error.message(lang) }
+            lastFailure = error
+            let text = describe(error)
+            if asAction { actionError = text } else { loadError = text }
             return nil
         } catch {
+            lastFailure = .offline
             let text = APIError.offline.message(lang)
             if asAction { actionError = text } else { loadError = text }
             return nil

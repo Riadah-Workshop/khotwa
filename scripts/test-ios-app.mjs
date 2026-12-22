@@ -248,8 +248,48 @@ const serverFor = {
   StudentReportCard: ['lib/student-report-card.ts'],
   StudentReportAnswer: ['app/api/parent/report/route.ts'],
   StudentReportCards: ['app/api/student-report/route.ts'],
+  BusMe: ['app/api/bus/route.ts'],
+  BusStopInfo: ['lib/bus-setup.ts'],
+  BusRiderInfo: ['lib/bus-setup.ts'],
+  BusTripRef: ['app/api/bus/route.ts'],
+  BusRouteInfo: ['lib/bus-setup.ts', 'app/api/bus/route.ts'],
+  BusCrewRef: ['lib/bus-setup.ts'],
+  BusInfo: ['lib/bus-setup.ts'],
+  BusAlert: ['lib/bus-school.ts'],
+  BusHomeData: ['app/api/bus/route.ts'],
+  BusTripStop: ['lib/bus-trips.ts'],
+  BusTripRider: ['lib/bus-trips.ts'],
+  BusCounts: ['lib/bus-rules.ts'],
+  BusDue: ['lib/bus-trips.ts'],
+  BusStudentRef: ['lib/bus-trips.ts'],
+  BusCloseProblem: ['lib/bus-trips.ts'],
+  BusLogRow: ['lib/bus-trips.ts'],
+  BusTrip: ['lib/bus-trips.ts'],
+  BusTripAnswer: ['app/api/bus/route.ts'],
+  BusEvent: ['lib/bus-trips.ts'],
+  BusWritten: ['app/api/bus/route.ts'],
+  BusStarted: ['app/api/bus/route.ts'],
+  BusArrived: ['app/api/bus/route.ts'],
+  BusRearDone: ['app/api/bus/route.ts'],
+  BusClosed: ['app/api/bus/route.ts'],
+  BusDone: ['app/api/bus/route.ts'],
+  BusStudent: ['app/api/bus/route.ts'],
+  BusFound: ['app/api/bus/route.ts'],
+  BusRiderSaved: ['app/api/bus/route.ts'],
+  BusStopSaved: ['app/api/bus/route.ts'],
+  BusTripLine: ['lib/bus-school.ts'],
+  BusSchoolDay: ['app/api/bus-school/route.ts'],
+  BusHistoryRow: ['lib/bus-school.ts'],
+  BusHistory: ['app/api/bus-school/route.ts'],
+  ParentBusAssignment: ['lib/bus-school.ts'],
+  ParentBusLine: ['lib/bus-school.ts'],
+  ParentBusToday: ['lib/bus-school.ts'],
+  ParentBusInfo: ['lib/bus-school.ts'],
+  ParentBusChild: ['app/api/parent/bus/route.ts'],
+  ParentBusSchool: ['app/api/parent/bus/route.ts'],
+  ParentBusAnswer: ['app/api/parent/bus/route.ts'],
 };
-const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift') + '\n' + read('ios/Khotwa/Core/FamilyModels.swift') + '\n' + read('ios/Khotwa/Core/StudentReportModels.swift');
+const models = read('ios/Khotwa/Core/Models.swift') + '\n' + read('ios/Khotwa/Core/CafeModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCafeModels.swift') + '\n' + read('ios/Khotwa/Core/ManagerInsightsModels.swift') + '\n' + read('ios/Khotwa/Core/StaffCommunicationModels.swift') + '\n' + read('ios/Khotwa/Core/StaffAccountsModels.swift') + '\n' + read('ios/Khotwa/Core/AdminModels.swift') + '\n' + read('ios/Khotwa/Core/AdminToolsModels.swift') + '\n' + read('ios/Khotwa/Core/PlatformPapersModels.swift') + '\n' + read('ios/Khotwa/Core/SchoolWorkModels.swift') + '\n' + read('ios/Khotwa/Core/ParentMessagesModels.swift') + '\n' + read('ios/Khotwa/Core/VisitorsModels.swift') + '\n' + read('ios/Khotwa/Core/CaseRankings.swift') + '\n' + read('ios/Khotwa/Core/ActivityOffersModels.swift') + '\n' + read('ios/Khotwa/Core/WorkDeskModels.swift') + '\n' + read('ios/Khotwa/Core/CafeAdminModels.swift') + '\n' + read('ios/Khotwa/Core/FamilyModels.swift') + '\n' + read('ios/Khotwa/Core/StudentReportModels.swift') + '\n' + read('ios/Khotwa/Core/BusModels.swift');
 for (const [name, files] of Object.entries(serverFor)) {
   const body = new RegExp('struct ' + name + '\\b[^{]*\\{([\\s\\S]*?)\\n\\}', 'm').exec(models)?.[1];
   ok(body, 'model ' + name + ' exists');
@@ -1476,6 +1516,64 @@ else {
   ok(/ImageRenderer/.test(pdf) && /CGSize\(width: 595, height: 842\)/.test(pdf) && /colorScheme, \.light/.test(pdf), 'the PDF is A4, drawn in black on white whatever the appearance');
   ok(/ShareLink\(item: url\)/.test(screens), 'the PDF is shared with the system sheet (print, save, send)');
   ok(!/\bconfirm\(|alert\(/.test(views + screens), 'no browser-style dialogs');
+}
+
+// The school bus screens (docs/SCHOOL-BUS.md): what the app sends is what the routes read, and the reasons, limits and codes are the website's.
+{
+  const route = read('app/api/bus/route.ts');
+  const schoolRoute = read('app/api/bus-school/route.ts');
+  const rules = read('lib/bus-rules.ts');
+  const clientLib = read('lib/bus-client.ts');
+  const store = read('ios/Khotwa/Features/Bus/BusStore.swift');
+  const staffBus = read('ios/Khotwa/Features/Staff/Bus/StaffBusScreen.swift');
+  const logic = read('ios/Khotwa/Core/BusLogic.swift');
+  const busModels = read('ios/Khotwa/Core/BusModels.swift');
+
+  // The steps the app sends: each one is a step the route reads, and none is one of the operator's setting-up steps.
+  const sent = [...new Set([...(store + staffBus).matchAll(/BusCall\(op: "([a-z-]+)"/g)].map((match) => match[1]))];
+  const allowed = ['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'save-stop', 'set-rider', 'resolve-alert'];
+  ok(sent.length >= 10, 'the app sends the trip\'s steps: ' + sent.join(', '));
+  for (const op of sent) {
+    ok(allowed.includes(op), 'the app only sends steps a driver or a person at the school may take (' + op + ')');
+    ok(route.includes("'" + op + "'") || schoolRoute.includes("'" + op + "'"), 'the route reads the step ' + op);
+  }
+  ok(schoolRoute.includes("textOf(read.body.op, 20) !== 'resolve-alert'") && staffBus.includes('"/api/bus-school"') && staffBus.includes('op: "resolve-alert"'), 'Student Affairs settles an alert the way the school route reads it');
+  ok(!/op: "(save-bus|delete-bus|set-crew|add-device|revoke-device|save-route|delete-route|delete-stop|remove-rider|create-staff|renew-rear|cards|replace-card|tag)"/.test(store), 'the operator\'s setting-up steps stay on the website');
+
+  // The reasons, the note, the search and the request id are the website's.
+  const list = (name) => [...(new RegExp(name + " = \\[([^\\]]*)\\]").exec(rules)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+  const swiftList = (name) => [...(new RegExp('static let ' + name + ' = \\[([^\\]]*)\\]').exec(logic)?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+  same(swiftList('manual'), list('MANUAL_REASONS'), 'the reasons for a hand entry are the website\'s');
+  same(swiftList('skip'), list('SKIP_REASONS'), 'the reasons for «not riding» are the website\'s');
+  same(swiftList('void'), list('VOID_REASONS'), 'the reasons for taking a row back are the website\'s');
+  ok(/note: 120/.test(rules) && /noteMax = 120/.test(logic) && /text\.length < 3/.test(rules) && /noteMin = 3/.test(logic), 'the note limits are the website\'s');
+  ok(/MIN_SEARCH = 3/.test(route) && /query\.trimmed\.count >= 3/.test(store), 'a name search needs three letters on both sides');
+  ok(/\{8,64\}/.test(read('lib/bus-http.ts')) && /\(8\.\.\.64\)\.contains/.test(logic), 'a request id is 8 to 64 letters, digits, dashes and underscores on both sides');
+  ok(/QUEUE_LIMIT = 150/.test(clientLib) && /static let limit = 150/.test(logic) && /QUEUE_MAX_AGE_MS = 24 \* 3600_000/.test(clientLib) && /maxAge: TimeInterval = 24 \* 3600/.test(logic), 'the phone keeps as many scans, for as long, as the website does');
+  ok(['toggle', 'board', 'alight'].every((word) => rules.includes("'" + word + "'") && logic.includes('"' + word + '"')), 'a scan means automatic, boarding or leaving on both sides');
+
+  // The words the server uses are the ones the app has words for.
+  const closeCodes = [...(/CloseProblem = \{code: ([^;]*);/.exec(rules)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+  same(closeCodes.length, 4, 'the server has four reasons a trip cannot close');
+  for (const code of closeCodes) ok(logic.includes('case "' + code + '"'), 'the app words the close problem ' + code);
+  const alertKinds = [...(/ALERT_KINDS = \[([^\]]*)\]/.exec(rules)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+  same(alertKinds.length, 4, 'the server has four kinds of alert');
+  for (const kind of alertKinds) ok(logic.includes('case "' + kind + '"'), 'the app words the alert ' + kind);
+  const problems = new Set([...(/BUS_PROBLEMS = \{([\s\S]*?)\} as const/.exec(rules)?.[1] ?? '').matchAll(/^\s+([a-z_]+):/gm)].map((match) => match[1]));
+  const english = /static func problem[\s\S]*?\n    }\n/.exec(logic)?.[0] ?? '';
+  const known = [...english.matchAll(/case "([a-z_]+)": return "/g)].map((match) => match[1]);
+  ok(known.length >= 20, 'the app tells the server\'s refusals in English');
+  for (const code of known) ok(problems.has(code), 'a refusal the app words in English exists on the server (' + code + ')');
+  for (const status of ['pending', 'on_bus', 'off', 'skipped']) ok(rules.includes("'" + status + "'"), 'the server has the rider state ' + status);
+  for (const state of ['none', 'waiting', 'on_bus', 'off', 'not_riding']) ok(read('lib/bus-school.ts').includes("'" + state + "'") && (state === 'none' || logic.includes('case "' + state + '"')), 'the parent\'s state ' + state + ' is worded');
+  ok(busModels.includes('var isOperator: Bool { kind == "operator" }') && rules.includes("'operator'"), 'the operator is the kind the server calls operator');
+
+  // Where the bus is on the phone.
+  ok(/case \.busStaff:\s*\n\s*BusStaffHome\(account: account\)/.test(read('ios/Khotwa/Features/Gateway/RootView.swift')), 'the bus staff open their own home');
+  ok(/case \.bus: ChildBusSection\(child: child\)/.test(read('ios/Khotwa/Features/Parent/FollowScreen.swift')) && /id: \.bus/.test(read('ios/Khotwa/Features/Parent/FollowScreen.swift')), 'a parent finds «الحافلة» in the follow-up');
+  ok(/StaffBusScreen\(\)/.test(read('ios/Khotwa/Features/Staff/StaffMoreScreen.swift')), 'Student Affairs finds the school bus under «More»');
+  ok(/حافلة المدرسة/.test(read('ios/project.yml')) && /school bus/.test(read('ios/project.yml')), 'the camera permission text names the school bus in both languages');
+  ok(!/\bconfirm\(|\bprompt\(/.test(read('ios/Khotwa/Features/Bus/BusTripScreen.swift')), 'no browser-style dialogs');
 }
 
 console.log(`iOS app contract: ${checks} checks passed (${swiftFiles.length} Swift files, ${used.length} server addresses, ${roles.length} roles)`);

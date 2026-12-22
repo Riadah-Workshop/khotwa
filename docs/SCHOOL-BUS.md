@@ -17,6 +17,8 @@ Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-routes.mjs`, `scripts/tes
 
 ## The screens
 
+Both the website (`app/bus/`) and the iPhone app (`ios/Khotwa/Features/Bus/`) carry them; the lists below say what each has.
+
 * **Operator** (`/bus`): today's trips and alerts; buses (crew, the rear sticker, readers with the key shown once); routes (ordered stops, riders found by name);
   cards to print (a route, one child, a replacement); the team (create a driver or escort, resend an invitation, switch off).
 * **Driver / escort**: the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone, never followed),
@@ -25,6 +27,11 @@ Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-routes.mjs`, `scripts/tes
 * **Offline**: scans are kept on the phone (150 at most, 24 hours) and sent when the connection is back, with their own time; hand entries need a connection.
 * **Student Affairs**: the day's trips, alerts (resolve with a note), one trip's evidence, one child's record, and the bus accounts.
 * **Parent**: today's state of the child on the bus, the day's lines, the assignment, and the child's card QR.
+**On the iPhone** (`BusStaffHome`): the driver and the escort have the day's routes, start, the trip screen (counts, due reminders, stops with «we arrived», the camera that
+stays open from card to card, the sticker behind the bus, add by name, hand entry, «not riding», take back, the close card), and a route's stops and children (add a stop;
+put a child on a stop by scanning his card). The operator has «Today» (every route with its trip, a running or closed trip to read) and «Alerts» (handle with a note).
+Student Affairs has «School bus» under «More» (alerts, the day's trips, one trip read only, a child's history). A parent has «الحافلة» in the follow-up with the child's
+card QR. A scan without a signal is kept on the phone (150, a day) and sent when there is one; the Swift logic is `Core/BusLogic.swift`, tested in `KhotwaTests/BusTests.swift`.
 
 ## Who does what
 
@@ -143,4 +150,4 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 * Face recognition (deferred on purpose).
 * A scheduler: the three-minute check and the retry of notices run when an app reads the trip.
 * Manager's read-only summary; «skip with a notice to the parent».
-* The iPhone screens (part three): until then bus staff use the website, and the iPhone app shows a notice for the bus role.
+* On the iPhone: the operator's setting-up (buses, routes, cards, stickers, readers, accounts) stays on the website; the camera is used for cards and the rear sticker only, and a stop's place is not taken from the iPhone yet (the website does it).
