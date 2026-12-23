@@ -1,0 +1,128 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T08:44:09Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "خطوة وفسحتي",
+ "cover": "cover",
+ "order": [
+  "cover",
+  "why",
+  "challenges",
+  "solution",
+  "engineering",
+  "ecosystem",
+  "features",
+  "new",
+  "sync",
+  "roles",
+  "r-admin",
+  "r-manager",
+  "r-agent",
+  "r-parent",
+  "r-fadmin",
+  "r-fagent",
+  "r-bus",
+  "scr-sa",
+  "scr-parent",
+  "scr-cafe",
+  "scr-mgr",
+  "sa-new",
+  "parent-new",
+  "parent-excuse",
+  "mobile-all",
+  "bus-why",
+  "bus-flow",
+  "bus-live",
+  "scr-bus",
+  "demo-intro",
+  "demo-parent",
+  "demo-cafe",
+  "demo-new",
+  "ben-who",
+  "ben-impact",
+  "ben-kpi",
+  "cmp-1",
+  "cmp-2",
+  "biz-market",
+  "biz-pricing",
+  "biz-scen",
+  "biz-econ",
+  "biz-year",
+  "biz-matrix",
+  "biz-ksa",
+  "tech-tiles",
+  "tech-sec",
+  "vision",
+  "thanks"
+ ],
+ "sections": {
+  "s1": {
+   "description": "لماذا الرقمنة، وماذا تغيّر خطوة وفسحتي",
+   "start": "cover"
+  },
+  "s2": {
+   "description": "نظرة عامة على المنظومة وكيف تترابط",
+   "start": "ecosystem"
+  },
+  "s3": {
+   "description": "سبعة أدوار لكل منها مسار عمل",
+   "start": "roles"
+  },
+  "s4": {
+   "description": "شاشات التطبيقات واللوحات مع شروحات",
+   "start": "scr-sa"
+  },
+  "s4b": {
+   "description": "ما الجديد للوكيل وولي الأمر وتطبيق الجوال",
+   "start": "sa-new"
+  },
+  "s4c": {
+   "description": "النقل المدرسي: المبادئ والرحلة والموقع والشاشات",
+   "start": "bus-why"
+  },
+  "s5": {
+   "description": "عملية الشراء في فسحتي خطوة بخطوة",
+   "start": "demo-intro"
+  },
+  "s6": {
+   "description": "الفوائد والأثر والمقارنة",
+   "start": "ben-who"
+  },
+  "s7": {
+   "description": "نموذج العمل والتوقعات",
+   "start": "biz-market"
+  },
+  "s8": {
+   "description": "التقنية والتكامل والأمان",
+   "start": "tech-tiles"
+  },
+  "s9": {
+   "description": "الخاتمة",
+   "start": "vision"
+  }
+ },
+ "faces": {
+  "noto-kufi-arabic": {
+   "family": "Noto Kufi Arabic",
+   "href": "https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400..800&display=swap"
+  },
+  "noto-sans-arabic": {
+   "family": "Noto Sans Arabic",
+   "href": "https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400..700&display=swap"
+  },
+  "dm-sans": {
+   "family": "DM Sans",
+   "href": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&display=swap"
+  }
+ },
+ "designSystems": []
+}
