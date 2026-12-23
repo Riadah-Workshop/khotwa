@@ -15,6 +15,10 @@ import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
 import {busKindOf,busStaffIds} from '../../../lib/bus-account';
 import {eraseSchoolBus} from '../../../lib/bus-setup';
+import {createBusAccount,setBusStaffActive} from '../../../lib/bus-staff';
+import type {StaffEnv} from '../../../lib/bus-staff';
+import {BUS_KINDS,BUS_PROBLEMS} from '../../../lib/bus-rules';
+import {statusOf} from '../../../lib/bus-http';
 import {KIND_POSITION} from '../../../lib/bus-rules';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
@@ -49,6 +53,9 @@ export async function GET(){
   // So is a bus account (an operator, a driver, an escort): a row in khotwa_bus_accounts (docs/SCHOOL-BUS.md).
   const busStaff=await busStaffIds(db);
   for(const account of accounts.results)if(busStaff.has(account.id))account.role='bus_staff';
+  // What each bus account is (the transport manager «operator», a driver, an escort), for the console's school bus tab.
+  const busKinds=new Map((await db.prepare('SELECT account_id,kind FROM khotwa_bus_accounts').all<{account_id:string;kind:string}>()).results.map(r=>[r.account_id,r.kind]));
+  for(const account of accounts.results)if(busKinds.has(account.id))account.busKind=busKinds.get(account.id);
   // Which accounts are locked out of signing in just now (five wrong passwords in a quarter of an hour); the console offers to lift it.
   const locked=new Set((await db.prepare('SELECT id FROM khotwa_login_limits WHERE blocked_until>?').bind(Date.now()).all<{id:string}>()).results.map(r=>r.id));
   for(const account of accounts.results)account.signInLocked=staffLockKeys(account.email).some(key=>locked.has(key));
@@ -196,6 +203,21 @@ export async function POST(req:Request){
    if(!officer)await db.prepare(`DELETE FROM "${tableName(row.school_id,'settings')}" WHERE id=? AND value=?`).bind(role?'principal':'deputy',row.full_name).run();
    await completeAudit();
    return json({ok:true});
+  }
+  // The school bus tab (docs/SCHOOL-BUS.md): the system administrator makes and switches bus accounts of any school, the transport manager («operator»)
+  // first; deleting one is `delete-account` and sending the invitation again is `resend-account`. The same library functions as the school's own route.
+  if(body.op==='create-bus-account'){
+   const v=z.object({schoolId:id,kind:z.enum(BUS_KINDS),fullName:z.string().trim().min(3).max(150),email}).parse(data);
+   if(v.schoolId==='default')return json({error:'MAIN هو قسم بيانات سابق وليس مدرسة لإضافة حسابات جديدة'},400);
+   const made=await createBusAccount(db,env as unknown as StaffEnv,{schoolId:v.schoolId,kind:v.kind,fullName:v.fullName,email:v.email,maker:'school',makerName:'مدير النظام'});
+   if(!made.ok)return json({error:BUS_PROBLEMS[made.problem],problem:made.problem},statusOf(made.problem));
+   return json({ok:true,id:made.id,invitationStatus:made.invitation.status,invitationErrorCode:made.invitation.errorCode});
+  }
+  if(body.op==='set-bus-account-active'){
+   // Not `edit-account`: switching a bus account off also takes it off every bus, and one operator at a time is kept (lib/bus-staff.ts).
+   const v=z.object({id:z.string().uuid(),schoolId:id,active:z.boolean()}).parse(data);
+   const changed=await setBusStaffActive(db,{schoolId:v.schoolId,accountId:v.id,active:v.active,kinds:BUS_KINDS});
+   return changed.ok?json({ok:true}):json({error:BUS_PROBLEMS[changed.problem],problem:changed.problem},statusOf(changed.problem));
   }
   if(body.op==='delete-parent'){
    const v=z.object({schoolId:id,phone:z.string().min(5).max(25)}).parse(data);

@@ -16,7 +16,8 @@ export type RouteOut = Omit<SetupRoute, 'riders'> & {riders: RiderOut[]; trip: R
 export type BusOut = Omit<SetupBus, 'routes'> & {routes: RouteOut[]};
 export type StaffOut = SetupOut['staff'][number];
 export type Home = {
-  me: {name: string; kind: BusKind; kindLabel: string; runsTrips: boolean};
+  /** `admin`: the system administrator running the school's transport (he reaches the page from the admin console and goes back to it). */
+  me: {name: string; kind: BusKind; kindLabel: string; runsTrips: boolean; admin?: boolean};
   school: string;
   day: string;
   now: string;

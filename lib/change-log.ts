@@ -276,6 +276,7 @@ export const CHANGE_OP_LABEL: Record<string, [string, string]> = {
   '/api/data:school-start': ['بدء اليوم الدراسي', 'Start the school day'],
   '/api/admin:create-school': ['إنشاء مدرسة', 'Create a school'], '/api/admin:edit-school': ['تعديل مدرسة', 'Edit a school'], '/api/admin:delete-school': ['حذف مدرسة', 'Delete a school'],
   '/api/admin:create-deputy': ['إنشاء حساب وكيل', 'Create an agent account'], '/api/admin:create-manager': ['إنشاء حساب مدير مدرسة', 'Create a manager account'], '/api/admin:create-absence-officer': ['إنشاء حساب مسؤول غياب', 'Create an absence officer'],
+  '/api/admin:create-bus-account': ['إنشاء حساب نقل مدرسي', 'Create a school transport account'], '/api/admin:set-bus-account-active': ['تفعيل أو إيقاف حساب نقل مدرسي', 'Switch a school transport account on or off'],
   '/api/admin:edit-deputy': ['تعديل حساب وكيل', 'Edit an agent account'], '/api/admin:edit-account': ['تعديل حساب', 'Edit an account'], '/api/admin:delete-account': ['حذف حساب', 'Delete an account'],
   '/api/admin:delete-parent': ['حذف حساب ولي أمر', 'Delete a parent account'], '/api/admin:delete-record': ['حذف سجل', 'Delete a record'], '/api/admin:resend-account': ['إعادة إرسال دعوة', 'Resend an invitation'],
   '/api/admin:resend-deputy': ['إعادة إرسال دعوة', 'Resend an invitation'], '/api/admin:reset-deputy': ['إعادة تعيين كلمة مرور', 'Reset a password'], '/api/admin:switch-school': ['الدخول إلى مدرسة بصلاحية المدير', 'Open a school as administrator'],

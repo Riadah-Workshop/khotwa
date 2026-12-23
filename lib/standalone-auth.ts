@@ -581,8 +581,11 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/api/absence-officer')return {response:Response.json({error:'Absence officer only'},{status:403,headers:{'Cache-Control':'no-store'}})};
  // The bus page and its API are the bus staff's alone (walled in above). The school's own side (/api/bus-staff, /api/bus-school) and the parent's
  // (/api/parent/bus) are decided by their routes and by the parent wall below.
- if(path==='/bus')return {response:redirect('/')};
- if(path==='/api/bus'||path.startsWith('/api/bus/'))return {response:Response.json({error:'School transport staff only'},{status:403,headers:{'Cache-Control':'no-store'}})};
+ // The one exception is the system administrator inside a school he opened: he runs that school's transport as its manager (the operator's page, the
+ // operator's powers, his own name in the log), reached from the «النقل المدرسي» tab of the admin console. Not in the legacy MAIN section.
+ const adminInSchool=claim.role==='main_admin'&&claim.sid!=='default';
+ if(path==='/bus'&&!adminInSchool)return {response:redirect('/')};
+ if((path==='/api/bus'||path.startsWith('/api/bus/'))&&!adminInSchool)return {response:Response.json({error:'School transport staff only'},{status:403,headers:{'Cache-Control':'no-store'}})};
  if(claim.role!=='manager'&&(path==='/manager'||path.startsWith('/api/manager/'))&&claim.role!=='main_admin')return {response:path.startsWith('/api/')?Response.json({error:'غير مسموح'},{status:403}):redirect('/')};
  if(claim.role==='parent'){
   if(path==='/' )return {response:redirect('/parent')};
