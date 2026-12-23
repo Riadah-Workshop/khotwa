@@ -251,6 +251,16 @@ async function findPortals(env:AuthEnv,admin:AdminInfo,who:LoginWho,password:str
    if(fa?.active===1&&fa.role==='fushati_admin'&&fa.activated_at&&await check(fa.password_hash))found.push({e:fa.email,uid:fa.id,role:'fushati_admin',sid:'default',ver:fa.session_version});
   });
  }
+ // A driver or an escort of the school bus signs in with the national ID or residence number the school gave (khotwa_bus_accounts.login_identifier,
+ // lib/bus-staff.ts). The account is an ordinary school account whose e-mail is a stand-in («bus:<number>»), so the claim below is the same as an
+ // e-mail sign-in's and verifyClaim needs no special case; no sign-in e-mail goes to it (it is not an address).
+ if(db&&who.agent.startsWith('iqama:'))await attempt(async()=>{
+  const row=await db.prepare("SELECT a.id,a.school_id,a.email,a.password_hash,a.session_version,a.activated_at FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id=b.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE b.login_identifier=? AND b.kind IN ('driver','escort') AND a.school_id=b.school_id AND a.active=1 AND s.active=1 AND a.role='deputy'").bind(who.agent).first<AccountRow>();
+  if(row?.activated_at&&await check(row.password_hash)){
+   await db.prepare('UPDATE khotwa_accounts SET first_login_at=COALESCE(first_login_at,?) WHERE id=?').bind(new Date().toISOString(),row.id).run();
+   found.push({e:row.email,uid:row.id,role:'bus_staff',sid:row.school_id,ver:row.session_version});
+  }
+ });
  if(db&&who.agent)await attempt(async()=>{
   const ag=await db.prepare("SELECT * FROM fushati_users WHERE login_identifier=? OR (login_identifier='' AND email=?)").bind(who.agent,who.agent).first<CafeteriaRow>();
   if(ag?.active===1&&ag.role==='fushati_agent'&&await check(ag.password_hash))found.push({e:ag.email,uid:ag.id,role:'fushati_agent',sid:'default',ver:ag.session_version});

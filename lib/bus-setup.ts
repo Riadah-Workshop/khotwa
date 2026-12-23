@@ -2,7 +2,7 @@
 // sticker behind it, and the printed cards. This is the transport company's side; the operator does it, and every query names the signed school.
 //
 // Nothing here is deleted when a trip ever used it: a bus or a route with history is switched off, never removed, because the trips keep pointing at it.
-import {BUS_LIMITS, cleanLabel, cleanPlate, validClock} from './bus-rules.ts';
+import {BUS_LIMITS, cleanLabel, cleanPlate, maskBusLogin, validClock} from './bus-rules.ts';
 import type {BusProblem, Direction} from './bus-rules.ts';
 import {newDeviceKey, newNonce} from './bus-card.ts';
 
@@ -24,7 +24,7 @@ export type SetupOut = {
       riders: {id: string; studentId: string; name: string; grade: string; classroom: string; stopId: string}[];
     }[];
   }[];
-  staff: {accountId: string; name: string; kind: string; active: boolean}[];
+  staff: {accountId: string; name: string; kind: string; active: boolean; /** The sign-in number with all but its last four digits hidden; '' for an account that signs in with an e-mail. */ loginId: string}[];
 };
 
 /** The school's buses with everything on them. `busIds` limits it to some buses (a driver's own); null is all of the school's. */
@@ -40,8 +40,8 @@ export async function loadSetup(db: D1Database, schoolId: string, busIds: readon
     db.prepare(`SELECT s.id, s.route_id, s.seq, s.name, s.planned_time, s.lat, s.lng FROM khotwa_bus_stops s JOIN khotwa_bus_routes r ON r.id = s.route_id WHERE s.school_id = ? AND r.bus_id IN (${marks}) ORDER BY s.seq`).bind(schoolId, ...ids),
     db.prepare(`SELECT d.id, d.route_id, d.stop_id, d.student_id, d.student_name, d.grade, d.classroom FROM khotwa_bus_riders d JOIN khotwa_bus_routes r ON r.id = d.route_id WHERE d.school_id = ? AND r.bus_id IN (${marks}) ORDER BY d.student_name`).bind(schoolId, ...ids),
     withStaff
-      ? db.prepare('SELECT b.account_id, a.full_name, b.kind, a.active FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id = b.account_id WHERE b.school_id = ? AND a.school_id = ? ORDER BY a.full_name').bind(schoolId, schoolId)
-      : db.prepare('SELECT 1 AS account_id, 1 AS full_name, 1 AS kind, 1 AS active WHERE 0'),
+      ? db.prepare('SELECT b.account_id, a.full_name, b.kind, a.active, b.login_identifier FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id = b.account_id WHERE b.school_id = ? AND a.school_id = ? ORDER BY a.full_name').bind(schoolId, schoolId)
+      : db.prepare("SELECT 1 AS account_id, 1 AS full_name, 1 AS kind, 1 AS active, '' AS login_identifier WHERE 0"),
   ]);
   type Row = Record<string, string | number | null>;
   const rows = (result: {results: unknown[]}): Row[] => result.results as Row[];
@@ -59,7 +59,7 @@ export async function loadSetup(db: D1Database, schoolId: string, busIds: readon
         riders: rows(riders).filter((rider) => rider.route_id === route.id).map((rider) => ({id: String(rider.id), studentId: String(rider.student_id), name: String(rider.student_name), grade: String(rider.grade), classroom: String(rider.classroom), stopId: String(rider.stop_id)})),
       })),
     })),
-    staff: withStaff ? rows(staff).map((row) => ({accountId: String(row.account_id), name: String(row.full_name), kind: String(row.kind), active: row.active === 1})) : [],
+    staff: withStaff ? rows(staff).map((row) => ({accountId: String(row.account_id), name: String(row.full_name), kind: String(row.kind), active: row.active === 1, loginId: maskBusLogin(String(row.login_identifier ?? ''))})) : [],
   };
 }
 

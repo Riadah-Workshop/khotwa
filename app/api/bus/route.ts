@@ -22,7 +22,7 @@ import {busKindOf} from '../../../lib/bus-account';
 import {BUS_LIMITS, BUS_PROBLEMS, KIND_LABELS, eventReason, isScanWish, runsTrips} from '../../../lib/bus-rules';
 import type {BusKind, BusProblem} from '../../../lib/bus-rules';
 import {cardCode, readCode, tagCode} from '../../../lib/bus-card';
-import {idOf, numberOf, readBody, requestIdOf, resolveCard, statusOf, textOf} from '../../../lib/bus-http';
+import {idOf, numberOf, readBody, refusalBody, requestIdOf, resolveCard, statusOf, textOf} from '../../../lib/bus-http';
 import {
   addDevice, busesOfCrew, cardNonces, deleteBus, deleteRoute, deleteStop, loadSetup, orderStops, removeRider, renewRearTag, replaceCard, revokeDevice, saveBus, saveRoute, saveStop, setCrew, setRider,
   setStopPlace,
@@ -33,7 +33,7 @@ import {homesOf} from '../../../lib/bus-homes';
 import type {Actor, Written} from '../../../lib/bus-trips';
 import {sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
 import {loadAlerts, resolveAlert} from '../../../lib/bus-school';
-import {createBusAccount, resendBusInvite, setBusStaffActive} from '../../../lib/bus-staff';
+import {createBusAccount, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
 import type {StaffEnv} from '../../../lib/bus-staff';
 import type {PushEnv} from '../../../lib/push';
 
@@ -375,12 +375,17 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
     }
     case 'create-staff': {
       // The administrator makes any kind (the operator too), as Student Affairs does; the operator makes drivers and escorts.
-      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, maker: who.admin ? 'school' : 'operator', makerName: who.name});
-      return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode}) : fail(created.problem);
+      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, identifier: body.identifier, password: body.password, maker: who.admin ? 'school' : 'operator', makerName: who.name});
+      return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode, ...(created.generatedPassword ? {generatedPassword: created.generatedPassword} : {})}) : json(refusalBody(created), statusOf(created.problem));
     }
     case 'resend-staff': {
       const sent = await resendBusInvite(E.DB, E, {schoolId: who.schoolId, accountId: idOf(body.id), kinds: who.admin ? ['operator', 'driver', 'escort'] : ['driver', 'escort']});
       return sent.ok ? json({ok: true, invitationStatus: sent.invitation.status, invitationErrorCode: sent.invitation.errorCode}) : fail(sent.problem);
+    }
+    case 'set-staff-password': {
+      // A driver or an escort has no e-mail to reset the password from: the maker sets it (typed, or made by the system and shown once). The operator may do it for his own drivers and escorts only.
+      const changed = await setBusStaffPassword(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), password: body.password, kinds: who.admin ? ['operator', 'driver', 'escort'] : ['driver', 'escort']});
+      return changed.ok ? json({ok: true, ...(changed.generatedPassword ? {generatedPassword: changed.generatedPassword} : {})}) : json(refusalBody(changed), statusOf(changed.problem));
     }
     case 'set-staff-active': return done(await setBusStaffActive(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: who.admin ? ['operator', 'driver', 'escort'] : ['driver', 'escort']}));
     case 'resolve-alert': return done(await resolveAlert(E.DB, {schoolId: who.schoolId, alertId: body.alertId, actorId: who.accountId, actorName: `${who.name} (${KIND_LABELS[who.kind].ar})`, resolution: body.resolution}));

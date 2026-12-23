@@ -1547,7 +1547,7 @@ else {
     ok(route.includes("'" + op + "'") || schoolRoute.includes("'" + op + "'"), 'the route reads the step ' + op);
   }
   ok(schoolRoute.includes("textOf(read.body.op, 20) !== 'resolve-alert'") && staffBus.includes('"/api/bus-school"') && staffBus.includes('op: "resolve-alert"'), 'Student Affairs settles an alert the way the school route reads it');
-  ok(!/op: "(save-bus|delete-bus|set-crew|add-device|revoke-device|save-route|delete-route|delete-stop|remove-rider|create-staff|renew-rear|cards|replace-card|tag)"/.test(store), 'the operator\'s setting-up steps stay on the website');
+  ok(!/op: "(save-bus|delete-bus|set-crew|add-device|revoke-device|save-route|delete-route|delete-stop|remove-rider|create-staff|set-staff-password|renew-rear|cards|replace-card|tag)"/.test(store), 'the operator\'s setting-up steps stay on the website');
 
   // The reasons, the note, the search and the request id are the website's.
   const list = (name) => [...(new RegExp(name + " = \\[([^\\]]*)\\]").exec(rules)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);

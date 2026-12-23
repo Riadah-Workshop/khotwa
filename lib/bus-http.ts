@@ -2,6 +2,7 @@
 // problem is answered with, and turning a scanned text into a child of this school.
 import {readCode} from './bus-card.ts';
 import {cardIsCurrent} from './bus-setup.ts';
+import {BUS_PROBLEMS} from './bus-rules.ts';
 import type {BusProblem} from './bus-rules.ts';
 import type {Student} from './bus-trips.ts';
 
@@ -28,6 +29,9 @@ export const textOf = (value: unknown, max = 200): string => (typeof value === '
 export const requestIdOf = (value: unknown): string => (typeof value === 'string' && REQUEST_ID.test(value) ? value : '');
 export const numberOf = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
+/** The body a refusal is answered with: the problem's sentence, or the more exact one the function gave (which rule a password broke). */
+export const refusalBody = (refusal: {problem: BusProblem; detail?: string}): {error: string; problem: BusProblem} => ({error: refusal.detail || BUS_PROBLEMS[refusal.problem], problem: refusal.problem});
+
 /** The status each problem is answered with. */
 export function statusOf(problem: BusProblem): number {
   switch (problem) {
@@ -35,7 +39,7 @@ export function statusOf(problem: BusProblem): number {
     case 'not_allowed': case 'not_crew': case 'other_school': return 403;
     case 'too_fast': return 429;
     case 'busy': return 503;
-    case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'inactive': case 'limit': return 409;
+    case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'id_taken': case 'inactive': case 'limit': return 409;
     default: return 400;
   }
 }

@@ -8,6 +8,7 @@ import {trustedBrowserOrigin} from '../../../../lib/request-origin';
 import {checkPassword,firstPasswordProblem} from '../../../../lib/password-policy';
 import {passwordChangedMail,sendAccountMail,spendAllowance} from '../../../../lib/password-reset';
 import {jsonPrivate as json} from '../../../../lib/api-response';
+import {isBusLoginEmail,maskBusLoginEmail} from '../../../../lib/bus-rules';
 export const dynamic='force-dynamic';
 /**
  * «حسابي» for the school's staff: the Student Affairs agent, the school manager and the absence officer and the school's bus staff. Each one edits only the
@@ -31,7 +32,8 @@ export async function GET(){
  try{recent=(await db.prepare("SELECT signed_in_at AS at,channel FROM khotwa_login_stamps WHERE role=? AND account_key=? ORDER BY signed_in_at DESC LIMIT 6").bind(user.role,user.userId).all<{at:string;channel:string}>()).results;}catch{recent=[];}
  let pendingEmail='';
  try{const p=await db.prepare('SELECT new_email FROM khotwa_account_email_changes WHERE account_id=? AND expires_at>?').bind(user.userId,Date.now()).first<{new_email:string}>();pendingEmail=p?maskEmail(p.new_email):'';}catch{pendingEmail='';}
- return json({email:row.email,fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:STAFF[user.role],role:user.role,passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
+ // A driver or an escort has no e-mail (the stand-in is not an address): the page shows the sign-in number, hidden but for its last four digits.
+ return json({email:isBusLoginEmail(row.email)?'':row.email,loginId:isBusLoginEmail(row.email)?maskBusLoginEmail(row.email).slice(4):'',fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:STAFF[user.role],role:user.role,passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
 }
 export async function POST(req:Request){
  const user=await agent();if(!user)return json({error:'حسابات منسوبي المدرسة فقط'},403);
@@ -65,6 +67,8 @@ export async function POST(req:Request){
    }
    return json({ok:true,fullName:body.fullName});
   }
+  // A driver or an escort signs in with a number and has no e-mail to change: the school sets a new password for them.
+  if(body.op==='email'&&isBusLoginEmail(row.email))return json({error:'حسابك يدخل برقم الهوية أو الإقامة ولا يرتبط ببريد إلكتروني'},400);
   if(!await spendAllowance(db,'acct:'+user.userId,ATTEMPTS,Date.now(),ATTEMPT_WINDOW_MS))return json({error:'محاولات كثيرة. انتظر ربع ساعة ثم حاول مرة أخرى.'},429);
   if(!await verifyPassword(body.currentPassword,row.password_hash))return json({error:'كلمة المرور الحالية غير صحيحة'},403);
   if(body.op==='password'){
@@ -79,7 +83,8 @@ export async function POST(req:Request){
     db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(user.userId),
     db.prepare('DELETE FROM khotwa_password_resets WHERE account_id=?').bind(user.userId)
    ]);
-   try{await sendAccountMail(env,passwordChangedMail(row));}catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
+   // The notice goes to an e-mail address; an account that signs in with a number has none.
+   if(row.email.includes('@'))try{await sendAccountMail(env,passwordChangedMail(row));}catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
    return json({ok:true,relogin:true});
   }
   if(body.newEmail===row.email)return json({error:'البريد الجديد هو نفسه البريد الحالي'},400);

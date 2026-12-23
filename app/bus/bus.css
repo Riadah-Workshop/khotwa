@@ -24,6 +24,10 @@
 .bus-stophead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:8px 0 2px;font-weight:800}
 .bus-form{display:grid;gap:10px}
 .bus-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}
+.bus-pass-row{display:flex;gap:6px;align-items:center}.bus-pass-row .kx-input{flex:1 1 auto;min-inline-size:0}
+.bus-hint{margin:8px 0 0;font-size:.85em;color:var(--kx-slate-ink,#4a5560)}
+.bus-pass-panel{grid-column:1/-1;flex:1 1 100%;display:grid;gap:8px;margin-block-start:8px}
+.bus-pass-panel code,.kx-notice code{padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.06);font-size:1.05em;overflow-wrap:anywhere}
 .bus-key{margin:0;padding:10px 12px;border-radius:12px;border:2px dashed var(--kx-amber-line,#ecd29a);background:var(--kx-amber-bg,#fff7e3);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;direction:ltr;text-align:left;overflow-wrap:anywhere;user-select:all}
 .bus-chips{display:flex;flex-wrap:wrap;gap:6px}
 .bus-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}

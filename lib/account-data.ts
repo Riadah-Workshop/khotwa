@@ -10,6 +10,7 @@
  * system administrator by e-mail, as the privacy policy says (lib/legal-pages.ts; docs/ACCOUNT-SECURITY.md).
  */
 import {parentLinkedSchools} from './parent-identities.ts';
+import {isBusLoginEmail} from './bus-rules.ts';
 
 export type DataClaim={e:string;uid:string;role:string;sid:string;phone?:string};
 
@@ -24,7 +25,7 @@ type Own={name:string;email:string;phone:string;schoolId:string;schools:{id:stri
 export async function ownAccount(db:D1Database,claim:DataClaim):Promise<Own|null>{
  if(SCHOOL_ACCOUNT.has(claim.role)){
   const r=await db.prepare('SELECT a.email,a.full_name,a.school_id,a.created_at,a.activated_at,a.password_set_at,a.first_login_at,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=?').bind(claim.uid).first<{email:string;full_name:string;school_id:string;created_at:string;activated_at:string|null;password_set_at:string|null;first_login_at:string|null;school_name:string}>();
-  return r?{name:r.full_name,email:r.email,phone:'',schoolId:r.school_id,schools:[{id:r.school_id,name:r.school_name}],created:r.created_at,activated:r.activated_at,passwordSet:r.password_set_at,firstLogin:r.first_login_at}:null;
+  return r?{name:r.full_name,email:isBusLoginEmail(r.email)?'':r.email,phone:'',schoolId:r.school_id,schools:[{id:r.school_id,name:r.school_name}],created:r.created_at,activated:r.activated_at,passwordSet:r.password_set_at,firstLogin:r.first_login_at}:null;
  }
  if(claim.role==='fushati_admin'||claim.role==='fushati_agent'){
   const r=await db.prepare('SELECT email,full_name,phone,created_at,activated_at FROM fushati_users WHERE id=?').bind(claim.uid).first<{email:string;full_name:string;phone:string|null;created_at:string;activated_at:string|null}>();

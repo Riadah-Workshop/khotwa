@@ -210,6 +210,7 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_holidays'],
   // The school bus (migration 0053).
   ['khotwa_bus_accounts'],
+  ['khotwa_bus_accounts', 'login_identifier'],
   ['khotwa_buses'],
   ['khotwa_bus_crew'],
   ['khotwa_bus_routes'],

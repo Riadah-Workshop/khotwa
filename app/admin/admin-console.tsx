@@ -93,7 +93,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   }, []);
   useEffect(() => { load().catch(e => setError(e.message)); }, [load]);
 
-  async function save(op: string, data: unknown) {
+  async function save(op: string, data: unknown, onAnswer?: (answer: Record<string, unknown>) => void) {
     setBusy(true); setError(''); setMessage('');
     try {
       const r = await fetch('/api/admin', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op, data})});
@@ -109,6 +109,8 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         : v.invitationStatus === 'smtp_accepted'
           ? t('قبل Hostinger إرسال الدعوة؛ لم يُؤكد التسليم. تابع التفعيل أدناه.', 'Hostinger accepted the email. Delivery is not confirmed; track activation below.')
           : t('تم تنفيذ العملية بنجاح', 'Saved successfully'));
+      // A caller that must show something from the answer (a password made once for a driver or an escort) gets it here.
+      onAnswer?.(v as Record<string, unknown>);
       await load();
       return true;
     } catch (e) {
@@ -292,16 +294,16 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
                 <ActionMenu label={t('إجراءات', 'Actions') + ': ' + u.full_name} actions={[
                   {label: t('تعديل / نقل', 'Edit / move'), icon: <Pencil size={18}/>, disabled: busy, onSelect: () => { setError(''); setMessage(''); setEditingAccount({id: u.id, fullName: u.full_name, schoolId: u.school_id}); }},
                   {label: u.active ? t('إيقاف', 'Disable') : t('تفعيل', 'Enable'), icon: <Power size={18}/>, tone: u.active ? 'amber' : 'green', disabled: busy, onSelect: () => { void (u.role === 'bus_staff' ? save('set-bus-account-active', {id: u.id, schoolId: u.school_id, active: !u.active}) : save('edit-account', {id: u.id, schoolId: u.school_id, fullName: u.full_name, active: !u.active})); }},
-                  {label: t('إرسال رابط الدخول', 'Send access link'), icon: <KeyRound size={18}/>, disabled: busy || !u.active,
+                  {label: t('إرسال رابط الدخول', 'Send access link'), icon: <KeyRound size={18}/>, disabled: busy || !u.active || u.email.startsWith('bus:'),
                     confirm: {message: t('إرسال رابط آمن لتعيين كلمة المرور؟', 'Send a secure password-set/reset link?'), yes: t('نعم، أرسل', 'Yes, send'), no: t('لا', 'No')}, onSelect: () => { void save('resend-account', {id: u.id}); }},
                   {label: t('رفع قفل الدخول', 'Lift sign-in lock'), icon: <LockOpen size={18}/>, disabled: busy, onSelect: () => { void save('unlock-signin', {id: u.id}); }},
                   {label: t('حذف', 'Delete'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
-                    confirm: {message: t('حذف هذا الحساب بشكل نهائي؟ اكتب البريد الإلكتروني للتأكيد:', 'Permanently delete this account? Type the email address to confirm:'), yes: t('احذف نهائياً', 'Delete for good'), no: cancelText, expected: u.email},
-                    onSelect: () => { void save('delete-account', {id: u.id, confirmEmail: u.email}); }},
+                    confirm: {message: t('حذف هذا الحساب بشكل نهائي؟ اكتب البريد الإلكتروني (أو رقم الدخول لسائق ومرافق) للتأكيد:', 'Permanently delete this account? Type the email address (or the sign-in number of a driver or escort) to confirm:'), yes: t('احذف نهائياً', 'Delete for good'), no: cancelText, expected: u.email.startsWith('bus:') ? u.email.slice(4) : u.email},
+                    onSelect: () => { void save('delete-account', {id: u.id, confirmEmail: u.email.startsWith('bus:') ? u.email.slice(4) : u.email}); }},
                 ]}/></div>
               <dl className="admin-facts">
                 <div className="wide"><dt>{t('المدرسة', 'School')}</dt><dd>{schools.find(s => s.id === u.school_id)?.name || '—'}</dd></div>
-                <div className="wide"><dt>{t('البريد', 'Email')}</dt><dd dir="ltr">{u.email}</dd></div>
+                <div className="wide"><dt>{u.email.startsWith('bus:') ? t('رقم الدخول (هوية أو إقامة)', 'Sign-in number (ID or residence)') : t('البريد', 'Email')}</dt><dd dir="ltr">{u.email.startsWith('bus:') ? u.email.slice(4) : u.email}</dd></div>
               </dl>
               <div className="admin-steps">
                 <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? t('نشط', 'Active') : t('موقوف', 'Disabled')}</Badge>
