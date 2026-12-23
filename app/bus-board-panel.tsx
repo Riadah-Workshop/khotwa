@@ -9,6 +9,8 @@ import {Badge, Card, Empty, Notice, TabPanel, Tabs} from './ui/kx';
 import AlertList from './bus/alert-list';
 import LivePanel from './bus/live-panel';
 import {schoolGet, schoolPost, staffGet, staffPost} from './bus/bus-api';
+import type {BusAnswer} from './bus/bus-api';
+import {NewPassword, NewStaffForm} from './bus/staff-login';
 import type {AlertOut, StaffOut, TripOut} from './bus/bus-types';
 import type {HistoryLine, TripLine} from '../lib/bus-school';
 import {STATUS_LABELS, STATUS_TONE, eventText, say, timeText} from '../lib/bus-client';
@@ -164,10 +166,6 @@ function StaffAccounts({language, readOnly}: {language: Language; readOnly: bool
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<'operator' | 'driver' | 'escort'>('operator');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-
   useEffect(() => {
     let live = true;
     staffGet<{staff: StaffOut[]}>().then((answer) => {
@@ -177,38 +175,38 @@ function StaffAccounts({language, readOnly}: {language: Language; readOnly: bool
     return () => { live = false; };
   }, [tick]);
 
-  async function act(body: Record<string, unknown>, done: string) {
+  /** One call to the accounts route; a refusal is shown here, a success reloads the list. Returns the answer so the forms can show what to hand over. */
+  async function post(body: Record<string, unknown>, done = ''): Promise<BusAnswer<{invitationStatus?: string; generatedPassword?: string}>> {
     setBusy(true); setError(''); setNotice('');
-    const answer = await staffPost<{invitationStatus?: string}>(body);
+    const answer = await staffPost<{invitationStatus?: string; generatedPassword?: string}>(body);
     setBusy(false);
-    if (!answer.ok) { setError(answer.error); return false; }
+    if (!answer.ok) { setError(answer.error); return answer; }
     setNotice(answer.json?.invitationStatus === 'failed' ? t('أُنشئ الحساب لكن تعذر إرسال الدعوة؛ استخدم «إعادة إرسال الدعوة».', 'The account was made but the invitation could not be sent; use «Resend the invitation».') : done);
     setTick((n) => n + 1);
-    return true;
+    return answer;
   }
+  const act = (body: Record<string, unknown>, done: string) => { void post(body, done); };
 
   return <>
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
     {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
     {!readOnly && <Card tone="blue" icon={<Plus size={18}/>} title={t('حساب جديد', 'A new account')}
-      description={t('للمدرسة مشغّل نقل واحد فقط. هو من ينشئ السائقين والمرافقين ويجهّز الحافلات، ويمكنك أيضًا إنشاؤهم من هنا. تصل الدعوة بالبريد.', 'The school has one bus operator. He makes the drivers and escorts and sets the buses up, and you can make them from here too. The invitation arrives by e-mail.')}>
-      <div className="bus-form-row">
-        <label className="kx-field">{t('الدور', 'Role')}<select className="kx-select" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>{(['operator', 'driver', 'escort'] as const).map((value) => <option key={value} value={value}>{KIND_TEXT[value][language]}</option>)}</select></label>
-        <label className="kx-field">{t('الاسم الكامل', 'Full name')}<input className="kx-input" value={fullName} maxLength={100} onChange={(event) => setFullName(event.target.value)}/></label>
-        <label className="kx-field">{t('البريد الإلكتروني', 'E-mail')}<input className="kx-input" type="email" dir="ltr" value={email} maxLength={160} onChange={(event) => setEmail(event.target.value)}/></label>
-        <button type="button" className="kx-btn is-solid" disabled={busy || fullName.trim().length < 3 || !email.includes('@')} onClick={() => { void act({op: 'create', kind, fullName, email}, t('أُنشئ الحساب وأُرسلت الدعوة.', 'The account was made and the invitation sent.')).then((ok) => { if (ok) { setFullName(''); setEmail(''); } }); }}><Mail size={18}/><span className="kx-btn-text">{t('إنشاء وإرسال الدعوة', 'Create and invite')}</span></button>
-      </div>
+      description={t('للمدرسة مشغّل نقل واحد فقط (يصله البريد بدعوة). هو من ينشئ السائقين والمرافقين ويجهّز الحافلات، ويمكنك إنشاؤهم من هنا: السائق والمرافق بلا بريد، يدخلان برقم الهوية أو الإقامة وكلمة السر التي تحددها.', 'The school has one bus operator (he is invited by e-mail). He makes the drivers and escorts and sets the buses up, and you can make them from here: a driver or an escort has no e-mail and signs in with the national ID or residence number and the password you set.')}>
+      <NewStaffForm language={language} busy={busy} kinds={['operator', 'driver', 'escort']}
+        send={(body) => post({op: 'create', ...body}, body.identifier ? '' : t('أُنشئ الحساب وأُرسلت الدعوة.', 'The account was made and the invitation sent.'))}/>
     </Card>}
     <Card tone="slate" icon={<Users size={18}/>} title={t('حسابات النقل المدرسي', 'School bus accounts')}>
       {staff && staff.length === 0 && <Empty icon={<Users size={24}/>}>{t('لا حسابات بعد. ابدأ بإنشاء مشغّل النقل.', 'No accounts yet. Start by making the bus operator.')}</Empty>}
       <ul className="bus-list">
         {staff?.map((member) => <li key={member.accountId} className="bus-row" data-status={member.active ? undefined : 'skipped'}>
-          <div><span className="bus-name">{member.name}</span><span className="bus-sub">{KIND_TEXT[member.kind as keyof typeof KIND_TEXT]?.[language] ?? member.kind}</span></div>
+          <div><span className="bus-name">{member.name}</span><span className="bus-sub">{KIND_TEXT[member.kind as keyof typeof KIND_TEXT]?.[language] ?? member.kind}{member.loginId && <> · <bdi dir="ltr">{member.loginId}</bdi></>}</span></div>
           <div className="bus-actions">
             <Badge tone={member.active ? 'green' : 'slate'}>{member.active ? t('فعّال', 'Active') : t('موقوف', 'Off')}</Badge>
             {!readOnly && <>
-              <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'resend', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة إرسال الدعوة', 'Resend the invitation')}</span></button>
-              <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'set-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب وانتهت جلسته.', 'The account is off and its session has ended.') : t('أُعيد تفعيل الحساب.', 'The account is active again.')); }}><Power size={16}/><span className="kx-btn-text">{member.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>
+              {member.loginId
+                ? <NewPassword language={language} busy={busy} name={member.name} send={(body) => post({op: 'set-password', id: member.accountId, ...body})}/>
+                : <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { act({op: 'resend', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة إرسال الدعوة', 'Resend the invitation')}</span></button>}
+              <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { act({op: 'set-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب وانتهت جلسته.', 'The account is off and its session has ended.') : t('أُعيد تفعيل الحساب.', 'The account is active again.')); }}><Power size={16}/><span className="kx-btn-text">{member.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>
             </>}
           </div>
         </li>)}

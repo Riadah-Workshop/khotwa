@@ -14,6 +14,7 @@
 //   - failed attempts are not changes and are not logged; reads are not logged; signing in is the sign-in stamp's job.
 //
 // Writing a row must never slow down or break the request: it runs after the answer (ctx.waitUntil) and swallows its own errors.
+import {maskBusLoginEmail} from './bus-rules.ts';
 import {channelOf, maskPhone, stampDay} from './login-stamps.ts';
 
 export const CHANGE_LOG_RETENTION_DAYS = 365;
@@ -54,7 +55,7 @@ export function actorOf(headers: Headers): ChangeActor | null {
   const parentPhone = headers.get('oai-authenticated-user-parent-phone') || '';
   const school = headers.get('oai-authenticated-user-school-id') || '';
   return {
-    id, role, name: name.trim().slice(0, 120), email: role === 'parent' ? '' : (headers.get('oai-authenticated-user-email') || '').slice(0, 200),
+    id, role, name: name.trim().slice(0, 120), email: role === 'parent' ? '' : maskBusLoginEmail((headers.get('oai-authenticated-user-email') || '').slice(0, 200)),
     schoolId: school === 'default' ? '' : school.slice(0, 80), phone: parentPhone ? maskPhone(parentPhone) : ''
   };
 }
@@ -277,6 +278,7 @@ export const CHANGE_OP_LABEL: Record<string, [string, string]> = {
   '/api/admin:create-school': ['إنشاء مدرسة', 'Create a school'], '/api/admin:edit-school': ['تعديل مدرسة', 'Edit a school'], '/api/admin:delete-school': ['حذف مدرسة', 'Delete a school'],
   '/api/admin:create-deputy': ['إنشاء حساب وكيل', 'Create an agent account'], '/api/admin:create-manager': ['إنشاء حساب مدير مدرسة', 'Create a manager account'], '/api/admin:create-absence-officer': ['إنشاء حساب مسؤول غياب', 'Create an absence officer'],
   '/api/admin:create-bus-account': ['إنشاء حساب نقل مدرسي', 'Create a school transport account'], '/api/admin:set-bus-account-active': ['تفعيل أو إيقاف حساب نقل مدرسي', 'Switch a school transport account on or off'],
+  '/api/admin:set-bus-account-password': ['تعيين كلمة سر لحساب نقل مدرسي', 'Set a password for a school transport account'], '/api/bus:set-staff-password': ['تعيين كلمة سر لسائق أو مرافق', 'Set a driver\'s or escort\'s password'], '/api/bus-staff:set-password': ['تعيين كلمة سر لحساب نقل مدرسي', 'Set a password for a school transport account'],
   '/api/admin:edit-deputy': ['تعديل حساب وكيل', 'Edit an agent account'], '/api/admin:edit-account': ['تعديل حساب', 'Edit an account'], '/api/admin:delete-account': ['حذف حساب', 'Delete an account'],
   '/api/admin:delete-parent': ['حذف حساب ولي أمر', 'Delete a parent account'], '/api/admin:delete-record': ['حذف سجل', 'Delete a record'], '/api/admin:resend-account': ['إعادة إرسال دعوة', 'Resend an invitation'],
   '/api/admin:resend-deputy': ['إعادة إرسال دعوة', 'Resend an invitation'], '/api/admin:reset-deputy': ['إعادة تعيين كلمة مرور', 'Reset a password'], '/api/admin:switch-school': ['الدخول إلى مدرسة بصلاحية المدير', 'Open a school as administrator'],

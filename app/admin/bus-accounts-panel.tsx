@@ -4,9 +4,11 @@
 // Every change goes through the console's own `save` (the same /api/admin route, the same change log); this file only draws the tab.
 import {useState} from 'react';
 import type {ReactNode} from 'react';
-import {Bus, Check, DoorOpen, KeyRound, LockKeyhole, LockOpen, Mail, Power, Trash2, TriangleAlert, UserPlus, Users} from 'lucide-react';
+import {Bus, Check, DoorOpen, LockKeyhole, LockOpen, Mail, Power, Trash2, TriangleAlert, UserPlus, Users} from 'lucide-react';
 import {Badge, Card, Chip, Empty, Notice, Stat} from '../ui/kx';
 import {ActionMenu} from '../ui/action-menu';
+import {NewPassword, NewStaffForm} from '../bus/staff-login';
+import type {SendStaff} from '../bus/staff-login';
 
 export type BusSchool = {id: string; name: string; active: number};
 export type BusAccountRow = {
@@ -23,7 +25,7 @@ type Props = {
   busy: boolean;
   en: boolean;
   /** The console's own save: posts the operation to /api/admin, shows the answer and reloads the lists. */
-  save: (op: string, data: unknown) => Promise<boolean>;
+  save: (op: string, data: unknown, onAnswer?: (answer: Record<string, unknown>) => void) => Promise<boolean>;
   /** Opens the school as the administrator and goes to its transport page. */
   enter: (schoolId: string) => void;
   /** The invitation, password and first-login badges, drawn the way the Users tab draws them. */
@@ -37,11 +39,16 @@ export default function BusAccountsPanel({schools, accounts, busy, en, save, ent
   const [picked, setPicked] = useState('');
   const schoolId = open.some((school) => school.id === picked) ? picked : open[0]?.id ?? '';
   const school = open.find((entry) => entry.id === schoolId);
-  const [form, setForm] = useState<{kind: Kind; fullName: string; email: string}>({kind: 'operator', fullName: '', email: ''});
 
   const crew = accounts.filter((account) => account.busKind !== undefined && account.school_id === schoolId);
   const count = (kind: Kind, activeOnly = true) => crew.filter((account) => account.busKind === kind && (!activeOnly || account.active)).length;
   const hasOperator = count('operator') > 0;
+  // The shared pieces post through the console's own save, so the answer is drawn in the same message line and the lists reload.
+  const send = (op: string, extra: Record<string, unknown>): SendStaff => async (body) => {
+    let generatedPassword: string | undefined;
+    const ok = await save(op, {schoolId, ...extra, ...body}, (answer) => { if (typeof answer.generatedPassword === 'string') generatedPassword = answer.generatedPassword; });
+    return {ok, json: {generatedPassword}};
+  };
   const sorted = [...crew].sort((a, b) => KINDS.indexOf(a.busKind ?? 'escort') - KINDS.indexOf(b.busKind ?? 'escort') || a.full_name.localeCompare(b.full_name));
 
   return <>
@@ -71,15 +78,16 @@ export default function BusAccountsPanel({schools, accounts, busy, en, save, ent
             <ActionMenu label={t('إجراءات', 'Actions') + ': ' + u.full_name} actions={[
               {label: u.active ? t('إيقاف', 'Disable') : t('تفعيل', 'Enable'), icon: <Power size={18}/>, tone: u.active ? 'amber' : 'green', disabled: busy,
                 onSelect: () => { void save('set-bus-account-active', {id: u.id, schoolId: u.school_id, active: !u.active}); }},
-              {label: t('إعادة إرسال الدعوة', 'Resend the invitation'), icon: <Mail size={18}/>, disabled: busy || !u.active,
+              {label: t('إعادة إرسال الدعوة', 'Resend the invitation'), icon: <Mail size={18}/>, disabled: busy || !u.active || u.email.startsWith('bus:'),
                 confirm: {message: t('إرسال رابط آمن لتعيين كلمة المرور؟', 'Send a secure password-set/reset link?'), yes: t('نعم، أرسل', 'Yes, send'), no: t('لا', 'No')},
                 onSelect: () => { void save('resend-account', {id: u.id}); }},
               {label: t('رفع قفل الدخول', 'Lift sign-in lock'), icon: <LockOpen size={18}/>, disabled: busy, onSelect: () => { void save('unlock-signin', {id: u.id}); }},
               {label: t('حذف', 'Delete'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
-                confirm: {message: t('حذف هذا الحساب بشكل نهائي؟ يخرج من كل الحافلات، ويبقى ما سجّله من رحلات وأحداث كما هو. اكتب البريد الإلكتروني للتأكيد:', 'Permanently delete this account? He leaves every bus; the trips and events he recorded stay as they are. Type the email address to confirm:'), yes: t('احذف نهائياً', 'Delete for good'), no: cancelText, expected: u.email},
-                onSelect: () => { void save('delete-account', {id: u.id, confirmEmail: u.email}); }},
+                confirm: {message: t('حذف هذا الحساب بشكل نهائي؟ يخرج من كل الحافلات، ويبقى ما سجّله من رحلات وأحداث كما هو. اكتب البريد الإلكتروني (أو رقم الدخول لسائق ومرافق) للتأكيد:', 'Permanently delete this account? He leaves every bus; the trips and events he recorded stay as they are. Type the email address (or the sign-in number of a driver or escort) to confirm:'), yes: t('احذف نهائياً', 'Delete for good'), no: cancelText, expected: u.email.startsWith('bus:') ? u.email.slice(4) : u.email},
+                onSelect: () => { void save('delete-account', {id: u.id, confirmEmail: u.email.startsWith('bus:') ? u.email.slice(4) : u.email}); }},
             ]}/></div>
-          <dl className="admin-facts"><div className="wide"><dt>{t('البريد', 'Email')}</dt><dd dir="ltr">{u.email}</dd></div></dl>
+          <dl className="admin-facts"><div className="wide"><dt>{u.email.startsWith('bus:') ? t('رقم الدخول (هوية أو إقامة)', 'Sign-in number (ID or residence)') : t('البريد', 'Email')}</dt><dd dir="ltr">{u.email.startsWith('bus:') ? u.email.slice(4) : u.email}</dd></div></dl>
+          {u.email.startsWith('bus:') && <div className="admin-steps"><NewPassword language={en ? 'en' : 'ar'} busy={busy} name={u.full_name} send={send('set-bus-account-password', {id: u.id})}/></div>}
           <div className="admin-steps">
             <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? t('نشط', 'Active') : t('موقوف', 'Disabled')}</Badge>
             {badges(u)}
@@ -88,15 +96,8 @@ export default function BusAccountsPanel({schools, accounts, busy, en, save, ent
         </article>)}</div>}
     </Card>}
 
-    {school && <Card tone="green" icon={<UserPlus size={18}/>} title={t('إنشاء حساب نقل', 'Create a transport account')} description={t('تصل صاحب الحساب دعوة على بريده ليضع كلمة المرور بنفسه ويدخل إلى التطبيق نفسه (الموقع والآيفون). مدير نقل واحد فعّال لكل مدرسة.', 'The person gets an invitation by e-mail to set his own password and sign in to the same app (website and iPhone). One active transport manager per school.')}>
-      <form className="kx-grid" onSubmit={(event) => { event.preventDefault(); void save('create-bus-account', {schoolId, kind: form.kind, fullName: form.fullName, email: form.email}).then((ok) => { if (ok) setForm({...form, fullName: '', email: ''}); }); }}>
-        <div className="kx-form-grid">
-          <label className="kx-field">{t('الدور', 'Role')}<select className="kx-select" value={form.kind} onChange={(event) => setForm({...form, kind: event.target.value as Kind})}>{KINDS.map((kind) => <option key={kind} value={kind}>{KIND_TEXT[kind][en ? 1 : 0]}</option>)}</select></label>
-          <label className="kx-field">{t('الاسم', 'Full name')}<input className="kx-input" required minLength={3} maxLength={100} value={form.fullName} onChange={(event) => setForm({...form, fullName: event.target.value})}/></label>
-          <label className="kx-field">{t('البريد الإلكتروني', 'Email')}<input className="kx-input" required type="email" dir="ltr" maxLength={160} value={form.email} onChange={(event) => setForm({...form, email: event.target.value})}/></label>
-        </div>
-        <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="green" disabled={busy}><KeyRound size={18}/>{t('إنشاء وإرسال الدعوة', 'Create & send invitation')}</button></div>
-      </form>
+    {school && <Card tone="green" icon={<UserPlus size={18}/>} title={t('إنشاء حساب نقل', 'Create a transport account')} description={t('مدير النقل تصله دعوة على بريده ليضع كلمة المرور بنفسه. السائق والمرافق بلا بريد: يدخلان برقم الهوية أو الإقامة وكلمة السر التي تحددها، إلى التطبيق نفسه (الموقع والآيفون). مدير نقل واحد فعّال لكل مدرسة.', 'The person gets an invitation by e-mail to set his own password and sign in to the same app (website and iPhone). One active transport manager per school.')}>
+      <NewStaffForm language={en ? 'en' : 'ar'} busy={busy} kinds={KINDS} send={send('create-bus-account', {})}/>
       <Notice tone="slate" icon={<Check size={18}/>}>{t('لإضافة مدير نقل ثانٍ أوقف الفعّال أولاً. حذف الحساب لا يمحو ما سجّله من رحلات.', 'To add a second manager, switch the active one off first. Deleting an account does not erase the trips he recorded.')}</Notice>
     </Card>}
   </>;

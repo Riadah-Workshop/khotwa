@@ -15,10 +15,10 @@ import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
 import {busKindOf,busStaffIds} from '../../../lib/bus-account';
 import {eraseSchoolBus} from '../../../lib/bus-setup';
-import {createBusAccount,setBusStaffActive} from '../../../lib/bus-staff';
+import {createBusAccount,setBusStaffActive,setBusStaffPassword} from '../../../lib/bus-staff';
 import type {StaffEnv} from '../../../lib/bus-staff';
-import {BUS_KINDS,BUS_PROBLEMS} from '../../../lib/bus-rules';
-import {statusOf} from '../../../lib/bus-http';
+import {BUS_KINDS,BUS_PROBLEMS,isBusLoginEmail} from '../../../lib/bus-rules';
+import {refusalBody,statusOf} from '../../../lib/bus-http';
 import {KIND_POSITION} from '../../../lib/bus-rules';
 import {OFFICER_LIMITS} from '../../../lib/absence-officer';
 import {jsonPrivate as json} from '../../../lib/api-response';
@@ -160,6 +160,8 @@ export async function POST(req:Request){
    const v=z.object({id:z.string().uuid()}).parse(data);
    const account=await db.prepare("SELECT a.id,a.email,a.full_name,s.name AS school_name,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=? AND a.active=1 AND s.active=1 AND a.role='deputy'").bind(v.id).first<{id:string;email:string;full_name:string;school_name:string;is_manager:number}>();
    if(!account)return json({error:'حساب الوكيل غير موجود أو غير مفعّل'},404);
+   // A driver or an escort has no e-mail, so no link can be sent: the password is set again in the school bus tab (set-bus-account-password).
+   if(isBusLoginEmail(account.email))return json({error:'السائق والمرافق يدخلان برقم الهوية أو الإقامة ولا بريد لهما. عيّن كلمة سر جديدة من تبويب «النقل المدرسي».'},400);
    // A reset invitation does not reveal or replace the current password until
    // the deputy follows the link, when previous sessions are revoked.
    const busKind=account.is_manager?null:await busKindOf(db,account.id);
@@ -183,10 +185,11 @@ export async function POST(req:Request){
    return json({ok:true,lifted:await liftLoginLock(db,keys)});
   }
   if(body.op==='delete-account'){
-   const v=z.object({id:z.string().uuid(),confirmEmail:email}).parse(data);
+   // The account's e-mail confirms the deletion; a driver or an escort has none, so their sign-in number (ID or residence) does.
+   const v=z.object({id:z.string().uuid(),confirmEmail:z.union([email,z.string().trim().regex(/^[12]\d{9}$/)])}).parse(data);
    const row=await db.prepare('SELECT email,full_name,school_id FROM khotwa_accounts WHERE id=?').bind(v.id).first<{email:string;full_name:string;school_id:string}>();
    if(!row)return json({error:'الحساب غير موجود'},404);
-   if(row.email!==v.confirmEmail)return json({error:'يجب تأكيد البريد الإلكتروني المطابق للحساب'},400);
+   if(row.email!==v.confirmEmail&&!(isBusLoginEmail(row.email)&&row.email.slice(4)===v.confirmEmail))return json({error:'يجب تأكيد البريد الإلكتروني أو رقم الدخول المطابق للحساب'},400);
    const role=await db.prepare('SELECT 1 AS is_manager FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id).first();
    const busStaffAccount=await busKindOf(db,v.id)!==null;
    const officer=await isAbsenceOfficer(db,v.id)||busStaffAccount;
@@ -207,11 +210,18 @@ export async function POST(req:Request){
   // The school bus tab (docs/SCHOOL-BUS.md): the system administrator makes and switches bus accounts of any school, the transport manager («operator»)
   // first; deleting one is `delete-account` and sending the invitation again is `resend-account`. The same library functions as the school's own route.
   if(body.op==='create-bus-account'){
-   const v=z.object({schoolId:id,kind:z.enum(BUS_KINDS),fullName:z.string().trim().min(3).max(150),email}).parse(data);
+   // A driver or an escort is made with a sign-in number and no e-mail; the operator (and the older way) with an e-mail.
+   const v=z.object({schoolId:id,kind:z.enum(BUS_KINDS),fullName:z.string().trim().min(3).max(150),email:email.optional(),identifier:z.string().trim().max(40).optional(),password:z.string().max(200).optional()}).parse(data);
    if(v.schoolId==='default')return json({error:'MAIN هو قسم بيانات سابق وليس مدرسة لإضافة حسابات جديدة'},400);
-   const made=await createBusAccount(db,env as unknown as StaffEnv,{schoolId:v.schoolId,kind:v.kind,fullName:v.fullName,email:v.email,maker:'school',makerName:'مدير النظام'});
-   if(!made.ok)return json({error:BUS_PROBLEMS[made.problem],problem:made.problem},statusOf(made.problem));
-   return json({ok:true,id:made.id,invitationStatus:made.invitation.status,invitationErrorCode:made.invitation.errorCode});
+   const made=await createBusAccount(db,env as unknown as StaffEnv,{schoolId:v.schoolId,kind:v.kind,fullName:v.fullName,email:v.email,identifier:v.identifier,password:v.password,maker:'school',makerName:'مدير النظام'});
+   if(!made.ok)return json(refusalBody(made),statusOf(made.problem));
+   return json({ok:true,id:made.id,invitationStatus:made.invitation.status,invitationErrorCode:made.invitation.errorCode,...(made.generatedPassword?{generatedPassword:made.generatedPassword}:{})});
+  }
+  if(body.op==='set-bus-account-password'){
+   // A new password for a driver or an escort (no e-mail link exists for them); every session of the account ends and the sign-in lock is lifted.
+   const v=z.object({id:z.string().uuid(),schoolId:id,password:z.string().max(200).optional()}).parse(data);
+   const changed=await setBusStaffPassword(db,{schoolId:v.schoolId,accountId:v.id,password:v.password,kinds:BUS_KINDS});
+   return changed.ok?json({ok:true,...(changed.generatedPassword?{generatedPassword:changed.generatedPassword}:{})}):json(refusalBody(changed),statusOf(changed.problem));
   }
   if(body.op==='set-bus-account-active'){
    // Not `edit-account`: switching a bus account off also takes it off every bus, and one operator at a time is kept (lib/bus-staff.ts).

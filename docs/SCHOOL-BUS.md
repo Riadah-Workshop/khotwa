@@ -21,7 +21,7 @@ Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-places.mjs`, `scripts/tes
 Both the website (`app/bus/`) and the iPhone app (`ios/Khotwa/Features/Bus/`) carry them; the lists below say what each has.
 
 * **Operator** (`/bus`): today's trips and alerts; buses (crew, the rear sticker, readers with the key shown once); routes (ordered stops, riders found by name);
-  cards to print (a route, one child, a replacement); the team (create a driver or escort, resend an invitation, switch off).
+  cards to print (a route, one child, a replacement); the team (create a driver or escort with a national ID / residence number, give a new password, switch off).
 * **Driver / escort**: the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone), the phone's position sent while the trip is open (website: keep the page open),
   scan a card with the camera or type the code, **add by hand** (with a reason, same parent notice), find a child by name only inside the open trip,
   the log with «take back», and the **close card** that lists what is missing (rear-of-bus sticker, head-count, children not accounted for).
@@ -46,6 +46,28 @@ card QR. A scan without a signal is kept on the phone (150, a day) and sent when
 | **System administrator** («مدير النظام») | main admin | The **«النقل المدرسي» tab** of the admin console (below): makes, lists, switches off and deletes the bus accounts of any school, and enters a school's transport as its manager. |
 | **Parent** | ordinary | Gets a notice per boarding and leaving, sees where the child rides, today's rows and the child's card (to show on the phone). |
 
+### Drivers and escorts sign in with their ID, not an e-mail
+
+A driver or an escort has **no e-mail address** (migration `0056_bus_staff_id_login.sql`). Whoever makes the account (Student Affairs, the operator, the system administrator) types the person's
+**national ID** (ten digits, starts with 1) or **residence number** (ten digits, starts with 2) and a **password**; the person signs in with that number in the «اسم المستخدم» box, on the website or in
+the iPhone app, and that password. The transport manager (operator) keeps the e-mail and the invitation.
+
+* **The password** is chosen by the maker (12 characters or more, English letters, digits and marks, none of the usual weak ones, never containing the number). Left empty, the system makes one
+  (`temporaryPassword`) and the maker's screen shows it **once** next to the number, with «نسخ» and «تم التسليم»; it is never kept in clear and never written to a log. There is **no forced change** on the
+  first sign-in: the maker sets it, and the person may change it from «حسابي» with the current one.
+* **A new password** («كلمة سر جديدة» beside the account, in the three screens): `set-staff-password` (`/api/bus`, the operator for his own drivers and escorts), `set-password` (`/api/bus-staff`,
+  Student Affairs, any kind with a number), `set-bus-account-password` (`/api/admin`). It ends every session of the account and lifts the sign-in lock of the number. There is no «forgot password» e-mail for these accounts.
+* **Where the number lives.** `khotwa_bus_accounts.login_identifier` holds `iqama:<10 digits>` (unique across all schools, so a number belongs to one account), empty for accounts with an e-mail. The
+  account's `email` column holds the stand-in `bus:<10 digits>`: not an address (no «@»), so the new-sign-in e-mail, the password-reset e-mail and the invitation are never sent to it
+  (`lib/bus-rules.ts`: `busLoginIdentifier`, `busLoginEmail`, `isBusLoginEmail`). The sign-in (`lib/standalone-auth.ts`, `findPortals`) finds the account by that number, requires it active in an active
+  school, and opens it as an ordinary `bus_staff` session; the sign-in lock is on the number (`staffLockKeys` knows the stand-in).
+* **What people see.** Lists show only the last four digits (`maskBusLogin`); «حسابي» shows the same, has no e-mail section and refuses an e-mail change; the change log, the data export and
+  the admin list never hold the whole number except the admin console, which shows it (it deletes an account by typing the number, as it types the e-mail for the others).
+* **Older accounts and the e-mail way.** Accounts made before this keep their e-mail and their invitation (resend still works for them). The API still accepts an e-mail for a driver or an
+  escort (`createBusAccount` without `identifier`); no screen offers it any more.
+
+Tests: `scripts/test-bus-staff-id-login.mjs`.
+
 ### The system administrator's tab and his way in
 
 `app/admin/bus-accounts-panel.tsx`, in the admin console (`/admin`, tab «النقل المدرسي», next to Users). For the school chosen at the top it shows the counts (manager, drivers,
@@ -53,9 +75,10 @@ escorts), the accounts with their invitation / password / first-login state, and
 
 | Operation (`POST /api/admin`) | What it does |
 | --- | --- |
-| `create-bus-account` `{schoolId, kind, fullName, email}` | `createBusAccount` with maker `school` and maker name «مدير النظام»: the same rules as Student Affairs' route (one active manager per school, 100 accounts, no duplicate e-mail, never the administrator's own address, never the legacy MAIN section). Sends the invitation. |
+| `create-bus-account` `{schoolId, kind, fullName, email}` or `{schoolId, kind: driver\|escort, fullName, identifier, password?}` | `createBusAccount` with maker `school` and maker name «مدير النظام»: the same rules as Student Affairs' route (one active manager per school, 100 accounts, no duplicate e-mail or number, never the administrator's own address, never the legacy MAIN section). The manager gets the invitation; a driver or an escort has no e-mail and is made with the number and a password (answered once as `generatedPassword` when the system makes it). |
+| `set-bus-account-password` `{id, schoolId, password?}` | `setBusStaffPassword`: a new password for a driver or an escort (see above). |
 | `set-bus-account-active` `{id, schoolId, active}` | `setBusStaffActive`: off ends the session at once and takes the account off every bus; on is refused while another manager is active. (The Users tab uses it for bus accounts too, instead of `edit-account`.) |
-| `resend-account`, `delete-account`, `unlock-signin` | the console's existing operations; deleting a bus account also removes its crew and bus rows, and what it recorded (events, trips) stays. |
+| `resend-account`, `delete-account`, `unlock-signin` | the console's existing operations (`resend-account` is refused for a driver or an escort: no e-mail; `delete-account` is confirmed by typing their number); deleting a bus account also removes its crew and bus rows, and what it recorded (events, trips) stays. |
 
 `GET /api/admin` marks each bus account with `busKind` (`operator` / `driver` / `escort`).
 
@@ -201,10 +224,10 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 ## What the owner does
 
-1. **Merge, then redeploy** in Coolify: the migrations `0053`, `0054` and `0055` (live position, trails, pick-up places) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
-   `login_stamps`). Nothing is needed in GitHub secrets.
+1. **Merge, then redeploy** in Coolify: the migrations `0053`, `0054`, `0055` (live position, trails, pick-up places) and `0056` (the sign-in number of drivers and escorts) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
+   `login_stamps`). Nothing is needed in GitHub secrets. Until `0056` is applied the diagnostics page lists `khotwa_bus_accounts.login_identifier` as missing and a number sign-in finds no account.
 2. Student Affairs opens the new «النقل المدرسي» section, creates the **operator**; the operator creates the
-   buses, drivers and escorts. Invitations are e-mailed like the other staff invitations.
+   buses, drivers and escorts. The operator is invited by e-mail like the other staff; a driver or an escort is made with the national ID or residence number and a password, handed over by the person who made the account.
 3. Print each child's card and each bus's sticker. Fix the sticker at the **back** of the bus.
 4. Optional readers: buy the hardware, add each from the operator's screen, and paste the key into the device **once**. The key must never be sent in chat,
    an issue or a pull request.

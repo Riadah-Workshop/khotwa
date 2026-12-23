@@ -3,7 +3,10 @@
 // bus route itself. The invitation e-mail is the one every school account gets; the person sets the password from its link.
 //
 //   GET                              the school's bus staff and its buses (names only: this is the list the school manages the accounts from)
-//   POST {op:'create', kind, fullName, email}
+//   POST {op:'create', kind, fullName, email}          (the operator: with an e-mail; the invitation is sent)
+//   POST {op:'create', kind, fullName, identifier, password?}   (a driver or an escort: with the national ID or residence number, no e-mail; the password is typed
+//                                                              by the maker or, when left empty, made by the system and answered once as `generatedPassword`)
+//   POST {op:'set-password', id, password?}                    (a new password for such an account; every session of it ends)
 //   POST {op:'resend' | 'set-active' | 'rename', id, ...}
 import {env} from 'cloudflare:workers';
 import {denyReadOnlyWrite, getChatGPTUser, getKhotwaAccess} from '../../chatgpt-auth';
@@ -11,9 +14,9 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 import {BUS_PROBLEMS} from '../../../lib/bus-rules';
 import type {BusProblem} from '../../../lib/bus-rules';
-import {idOf, readBody, statusOf, textOf} from '../../../lib/bus-http';
+import {idOf, readBody, refusalBody, statusOf, textOf} from '../../../lib/bus-http';
 import {loadSetup} from '../../../lib/bus-setup';
-import {createBusAccount, renameBusStaff, resendBusInvite, setBusStaffActive} from '../../../lib/bus-staff';
+import {createBusAccount, renameBusStaff, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
 import type {StaffEnv} from '../../../lib/bus-staff';
 
 export const dynamic = 'force-dynamic';
@@ -54,12 +57,16 @@ export async function POST(request: Request) {
   try {
     switch (textOf(body.op, 20)) {
       case 'create': {
-        const created = await createBusAccount(E.DB, E, {schoolId: me.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, maker: 'school', makerName: me.name});
-        return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode}) : fail(created.problem);
+        const created = await createBusAccount(E.DB, E, {schoolId: me.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, identifier: body.identifier, password: body.password, maker: 'school', makerName: me.name});
+        return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode, ...(created.generatedPassword ? {generatedPassword: created.generatedPassword} : {})}) : json(refusalBody(created), statusOf(created.problem));
       }
       case 'resend': {
         const sent = await resendBusInvite(E.DB, E, {schoolId: me.schoolId, accountId: idOf(body.id), kinds: ALL});
         return sent.ok ? json({ok: true, invitationStatus: sent.invitation.status, invitationErrorCode: sent.invitation.errorCode}) : fail(sent.problem);
+      }
+      case 'set-password': {
+        const changed = await setBusStaffPassword(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), password: body.password, kinds: ALL});
+        return changed.ok ? json({ok: true, ...(changed.generatedPassword ? {generatedPassword: changed.generatedPassword} : {})}) : json(refusalBody(changed), statusOf(changed.problem));
       }
       case 'set-active': {
         const changed = await setBusStaffActive(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: ALL});

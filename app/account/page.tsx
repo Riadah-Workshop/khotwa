@@ -6,7 +6,7 @@ import {checkPassword} from '../../lib/password-policy';
 import './profile.css';
 
 type SignIn = {at: string; channel: string};
-type Profile = {email: string; fullName: string; firstLoginAt: string | null; schoolName: string; roleLabel: string; role?: string; passwordSetAt: string | null; recentSignIns: SignIn[]; pendingEmail: string};
+type Profile = {email: string; loginId?: string; fullName: string; firstLoginAt: string | null; schoolName: string; roleLabel: string; role?: string; passwordSetAt: string | null; recentSignIns: SignIn[]; pendingEmail: string};
 /** Where «العودة» goes: each of the school's staff roles has its own home. */
 const HOME: Record<string, string> = {deputy: '/', manager: '/manager', absence_officer: '/absence', bus_staff: '/bus'};
 const CHANNEL: Record<string, string> = {web: 'المتصفح', android: 'تطبيق أندرويد', ios: 'تطبيق آيفون'};
@@ -81,7 +81,7 @@ export default function AccountPage() {
         <h2 id="acct-info"><ShieldCheck size={19}/> بيانات الحساب</h2>
         {profile ? <dl className="acct-list">
           <div><dt>الاسم</dt><dd>{profile.fullName}</dd></div>
-          <div><dt>البريد الإلكتروني</dt><dd dir="ltr">{profile.email}</dd></div>
+          {profile.loginId ? <div><dt>رقم الدخول (هوية أو إقامة)</dt><dd dir="ltr">{profile.loginId}</dd></div> : <div><dt>البريد الإلكتروني</dt><dd dir="ltr">{profile.email}</dd></div>}
           {profile.pendingEmail && <div><dt>بريد بانتظار التأكيد</dt><dd dir="ltr">{profile.pendingEmail}</dd></div>}
           <div><dt>الدور</dt><dd>{profile.roleLabel}</dd></div>
           <div><dt>المدرسة</dt><dd>{profile.schoolName}</dd></div>
@@ -109,11 +109,11 @@ export default function AccountPage() {
           {passwordNew && passwordNew === passwordCurrent && <p className="pwf-hint"><b className="pwf-bad">اختر كلمة مرور مختلفة عن الحالية</b></p>}
           <button className="acct-primary" disabled={!canSavePassword}>{busy === 'password' ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}</button>
           <p className="acct-muted">بعد الحفظ تنتهي جميع جلساتك على كل الأجهزة وتسجّل الدخول من جديد، ونرسل لبريدك إشعارًا بالتغيير.</p>
-          <p className="acct-muted"><a href="/forgot-password">نسيت كلمة المرور الحالية؟</a></p>
+          {profile?.loginId ? <p className="acct-muted">إذا نسيت كلمة المرور فاطلب من المدرسة أو من مسؤول النقل تعيين كلمة جديدة.</p> : <p className="acct-muted"><a href="/forgot-password">نسيت كلمة المرور الحالية؟</a></p>}
         </form>
       </section>
 
-      <section className="acct-card" aria-labelledby="acct-email">
+      {!profile?.loginId && <section className="acct-card" aria-labelledby="acct-email">
         <h2 id="acct-email"><Mail size={19}/> تغيير البريد الإلكتروني</h2>
         <form onSubmit={changeEmail}>
           <label className="acct-label">البريد الجديد
@@ -123,7 +123,7 @@ export default function AccountPage() {
           <button className="acct-primary" disabled={!!busy || !newEmail || !emailCurrent}>{busy === 'email' ? 'جارٍ الإرسال…' : 'إرسال رابط التأكيد'}</button>
           <p className="acct-muted">يصل الرابط إلى البريد الجديد، ولا يتغير بريدك الحالي إلا بعد فتحه.</p>
         </form>
-      </section>
+      </section>}
 
       <section className="acct-card" aria-labelledby="acct-sessions">
         <h2 id="acct-sessions"><Clock size={19}/> آخر عمليات الدخول</h2>

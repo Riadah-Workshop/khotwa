@@ -58,6 +58,30 @@ export function cleanLabel(value: unknown, min: number, max: number): string | n
 export const cleanPlate = (value: unknown): string => cleanPlainText(value, BUS_LIMITS.plate * 2).replace(/\s+/g, ' ').trim().slice(0, BUS_LIMITS.plate);
 export const validClock = (value: unknown): value is string => typeof value === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
 
+// ---- the sign-in number of a driver or an escort ---------------------------------------------------------------------------------------
+
+/**
+ * A driver or an escort has no e-mail: the person signs in with the national ID (ten digits starting with 1) or the residence number (ten digits
+ * starting with 2) and a password the school chose. Kept as «iqama:<10 digits>», the form the cafeteria staff's national ID has
+ * (lib/fushati/identifiers.ts), so one lookup key serves the sign-in and the sign-in lock. Anything else, a mobile number included, is null.
+ */
+export function busLoginIdentifier(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const digits = value
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[\s-]/g, '');
+  return /^[12]\d{9}$/.test(digits) ? 'iqama:' + digits : null;
+}
+/** What is kept in the account's e-mail column when it has none: not an address (no «@»), so no message is ever sent to it and nobody can use it to reset a password. */
+export const busLoginEmail = (identifier: string): string => 'bus:' + identifier.slice('iqama:'.length);
+/** Is this account e-mail the stand-in of an account that signs in with a number? */
+export const isBusLoginEmail = (email: unknown): email is string => typeof email === 'string' && /^bus:[12]\d{9}$/.test(email);
+/** The number as a person may see it in a list: the last four digits only. */
+export const maskBusLogin = (identifier: string): string => (/^iqama:[12]\d{9}$/.test(identifier) ? '\u2022\u2022\u2022\u2022\u2022\u2022' + identifier.slice(-4) : '');
+/** The same for the stand-in e-mail (the change log and the like keep an e-mail; they must not keep the whole number). */
+export const maskBusLoginEmail = (email: string): string => (isBusLoginEmail(email) ? 'bus:\u2022\u2022\u2022\u2022\u2022\u2022' + email.slice(-4) : email);
+
 /** A place, from a phone: both numbers or neither. Rounded to five decimals (about a metre); a place outside the earth is refused. */
 export function cleanPlace(lat: unknown, lng: unknown): {ok: true; place: {lat: number; lng: number} | null} | {ok: false} {
   const none = (value: unknown) => value === undefined || value === null || value === '';
@@ -322,5 +346,8 @@ export const BUS_PROBLEMS = {
   cannot_close: 'لا يمكن إغلاق الرحلة قبل استيفاء الشروط',
   no_consent: 'يلزم الموافقة على حفظ الموقع ومشاركته مع النقل المدرسي',
   bad_place: 'الموقع غير صحيح أو خارج المنطقة',
+  bad_id: 'رقم الهوية أو الإقامة غير صحيح: عشرة أرقام تبدأ بـ 1 للهوية أو 2 للإقامة',
+  id_taken: 'هذا الرقم مسجّل لحساب نقل آخر',
+  password: 'كلمة السر لا تحقق الشروط',
 } as const;
 export type BusProblem = keyof typeof BUS_PROBLEMS;

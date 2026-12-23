@@ -18,8 +18,8 @@ export function loginLockKey(input:string):string{
  return 'login:'+(raw.includes('@')?email:(phone||agent));
 }
 
-/** The lock names of a school account (Student Affairs, manager, absence officer): its e-mail. */
-export const staffLockKeys=(email:string)=>[loginLockKey(email)];
+/** The lock names of a school account (Student Affairs, manager, absence officer): its e-mail. A driver or an escort has no e-mail, only the stand-in «bus:<ID or residence number>»: the lock is on the number they type. */
+export const staffLockKeys=(email:string)=>[loginLockKey(/^bus:[12]\d{9}$/.test(email)?email.slice(4):email)];
 /** The lock names of a parent: the mobile number. */
 export const parentLockKeys=(phone:string)=>[loginLockKey(phone)];
 /** The lock names of a cafeteria account: its e-mail and the mobile number or national ID it signs in with (stored as «phone:+9665…» or «iqama:…»). */
