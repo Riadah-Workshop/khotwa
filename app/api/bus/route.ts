@@ -44,11 +44,17 @@ const refuse = problemResponder(json, BUS_PROBLEMS);
 const MIN_SEARCH = 3;
 const fail = (problem: BusProblem) => refuse(problem, statusOf(problem));
 
-type Who = {schoolId: string; accountId: string; name: string; kind: BusKind};
+type Who = {schoolId: string; accountId: string; name: string; kind: BusKind; admin?: true};
+
+/** What the log calls the system administrator when he runs a school's transport (the operator's powers, his own name). */
+const ADMIN_NAME = 'مدير النظام';
 
 async function whoIsAsking(): Promise<Who | null> {
   const access = await getKhotwaAccess();
   const user = await getChatGPTUser();
+  // The system administrator inside a school he opened (the gateway lets him through only then) runs its transport as the operator, with every
+  // setting-up right of the operator and the same limits: he does not start, scan or close a trip (the crew does). Never in the legacy MAIN section.
+  if (access?.role === 'main_admin' && user && access.schoolId !== 'default') return {schoolId: access.schoolId, accountId: user.userId, name: ADMIN_NAME, kind: 'operator', admin: true};
   if (!access || access.role !== 'bus_staff' || !user) return null;
   const kind = await busKindOf(E.DB, user.userId);
   return kind ? {schoolId: access.schoolId, accountId: user.userId, name: user.displayName, kind} : null;
@@ -120,7 +126,7 @@ export async function GET(request: Request) {
       }),
     }));
     return json({
-      me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind)}, school, day, now: new Date(nowMs).toISOString(), buses,
+      me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind), ...(who.admin ? {admin: true} : {})}, school, day, now: new Date(nowMs).toISOString(), buses,
       staff: setup.staff, alerts: operator ? (await loadAlerts(E.DB, who.schoolId, {open: 50})).open : [],
       // The children who will not ride today or on the next school day because their parent sent an absence excuse: their names and days, never the reason.
       absences: {today: day, next, list: await upcomingAbsences(E.DB, who.schoolId, setup.buses.map((bus) => bus.id), [day, next])},
@@ -368,14 +374,15 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
       return json({ok: true});
     }
     case 'create-staff': {
-      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, maker: 'operator', makerName: who.name});
+      // The administrator makes any kind (the operator too), as Student Affairs does; the operator makes drivers and escorts.
+      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, maker: who.admin ? 'school' : 'operator', makerName: who.name});
       return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode}) : fail(created.problem);
     }
     case 'resend-staff': {
-      const sent = await resendBusInvite(E.DB, E, {schoolId: who.schoolId, accountId: idOf(body.id), kinds: ['driver', 'escort']});
+      const sent = await resendBusInvite(E.DB, E, {schoolId: who.schoolId, accountId: idOf(body.id), kinds: who.admin ? ['operator', 'driver', 'escort'] : ['driver', 'escort']});
       return sent.ok ? json({ok: true, invitationStatus: sent.invitation.status, invitationErrorCode: sent.invitation.errorCode}) : fail(sent.problem);
     }
-    case 'set-staff-active': return done(await setBusStaffActive(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: ['driver', 'escort']}));
+    case 'set-staff-active': return done(await setBusStaffActive(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: who.admin ? ['operator', 'driver', 'escort'] : ['driver', 'escort']}));
     case 'resolve-alert': return done(await resolveAlert(E.DB, {schoolId: who.schoolId, alertId: body.alertId, actorId: who.accountId, actorName: `${who.name} (${KIND_LABELS[who.kind].ar})`, resolution: body.resolution}));
     default: return null;
   }

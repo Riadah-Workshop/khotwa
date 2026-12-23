@@ -47,7 +47,9 @@ export default function BusApp() {
       <div className="kx-brand"><span className="kx-brand-mark"><Bus size={26}/></span><div><strong>{t('خطوة • النقل المدرسي', 'Khotwa • School bus')}</strong><small>{home?.school || home?.me.name || ''}</small></div></div>
       <div className="kx-topbar-actions">
         <button type="button" className="kx-btn" onClick={() => changeLanguage(en ? 'ar' : 'en')} aria-label={en ? 'العربية' : 'English'}><Languages size={18}/><span className="kx-btn-text">{en ? 'العربية' : 'English'}</span></button>
-        <a className="kx-btn" href="/account" aria-label={t('حسابي', 'My account')}><UserRound size={18}/><span className="kx-btn-text">{t('حسابي', 'My account')}</span></a>
+        {home?.me.admin
+          ? <a className="kx-btn" href="/admin" aria-label={t('لوحة مدير النظام', 'Administrator console')}><UserRound size={18}/><span className="kx-btn-text">{t('لوحة مدير النظام', 'Administrator console')}</span></a>
+          : <a className="kx-btn" href="/account" aria-label={t('حسابي', 'My account')}><UserRound size={18}/><span className="kx-btn-text">{t('حسابي', 'My account')}</span></a>}
         <a className="kx-btn" href="/logout" aria-label={t('تسجيل الخروج', 'Sign out')}><LogOut size={18}/><span className="kx-btn-text">{t('تسجيل الخروج', 'Sign out')}</span></a>
       </div>
     </header>

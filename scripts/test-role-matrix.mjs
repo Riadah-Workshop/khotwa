@@ -92,7 +92,7 @@ POLICY['/api/webhooks/resend'] = EVERYONE; // public: the gateway skips the sess
 POLICY['/api/visits'] = STAFF; // the school's own Visitors screen: the Student Affairs Agent and the administrator
 POLICY['/api/absence-officer'] = ['absenceOfficer']; // the absence officer's own API, and nobody else's (checked in test-absence-officer.mjs)
 POLICY['/api/absence-officers'] = STAFF; // Student Affairs gives and takes away the permission; the administrator does it from /api/admin (checked in test-absence-officer.mjs)
-POLICY['/api/bus'] = ['busStaff']; // the bus staff's own API (operator, driver, escort), and nobody else's (checked in test-bus-routes.mjs)
+POLICY['/api/bus'] = ['busStaff', 'adminInSchool']; // the bus staff's own API (operator, driver, escort) and the administrator inside a school he opened, who runs its transport as the operator (checked in test-admin-bus.mjs)
 POLICY['/api/bus-staff'] = STAFF; // Student Affairs and the administrator make the operator, drivers and escorts (checked in test-bus-routes.mjs)
 POLICY['/api/bus-school'] = STAFF; // what the school sees of its buses: trips, alerts, a child's history (checked in test-bus-routes.mjs)
 POLICY['/api/bus-device'] = STAFF; // only the POST is public (below): a reader fixed in a bus sends with its own key, the route checks the key (checked in test-bus-routes.mjs)
@@ -121,7 +121,7 @@ const PAGES = {
   '/parent/password': ['parent'], // the parent's password change (lib/parent-password.ts); the only page while a temporary password is in use
   '/absence': ['absenceOfficer'],
   '/account': ['deputy', 'deputyDefault', 'manager', 'absenceOfficer', 'busStaff'],
-  '/bus': ['busStaff'],
+  '/bus': ['busStaff', 'adminInSchool'],
   '/fushati/admin': ['admin', 'adminInSchool', 'fushatiAdmin'],
   '/fushati/agent': ['admin', 'adminInSchool', 'fushatiAgent'],
 };

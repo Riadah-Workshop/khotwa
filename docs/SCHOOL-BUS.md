@@ -43,7 +43,29 @@ card QR. A scan without a signal is kept on the phone (150, a day) and sent when
 | **Driver** («سائق الحافلة») | `bus_staff`, kind `driver` | Runs the trips of the buses he crews: start, press «arrived at the stop», scan cards with the phone camera, enter a child by hand when the card or camera fails (with a reason), scan the sticker at the back, close. Adds stops with their place and puts a child on a stop **only by scanning that child's card**. |
 | **Escort** («مرافق الحافلة») | `bus_staff`, kind `escort` | The same as the driver for the bus he crews. |
 | **Student Affairs / school administrator** | ordinary | Creates and switches off bus accounts, sees the day's trips and their counts, the alerts, one child's history, and settles an alert in his own words. |
+| **System administrator** («مدير النظام») | main admin | The **«النقل المدرسي» tab** of the admin console (below): makes, lists, switches off and deletes the bus accounts of any school, and enters a school's transport as its manager. |
 | **Parent** | ordinary | Gets a notice per boarding and leaving, sees where the child rides, today's rows and the child's card (to show on the phone). |
+
+### The system administrator's tab and his way in
+
+`app/admin/bus-accounts-panel.tsx`, in the admin console (`/admin`, tab «النقل المدرسي», next to Users). For the school chosen at the top it shows the counts (manager, drivers,
+escorts), the accounts with their invitation / password / first-login state, and a form that makes any kind, the transport manager («مدير النقل المدرسي», the operator) included.
+
+| Operation (`POST /api/admin`) | What it does |
+| --- | --- |
+| `create-bus-account` `{schoolId, kind, fullName, email}` | `createBusAccount` with maker `school` and maker name «مدير النظام»: the same rules as Student Affairs' route (one active manager per school, 100 accounts, no duplicate e-mail, never the administrator's own address, never the legacy MAIN section). Sends the invitation. |
+| `set-bus-account-active` `{id, schoolId, active}` | `setBusStaffActive`: off ends the session at once and takes the account off every bus; on is refused while another manager is active. (The Users tab uses it for bus accounts too, instead of `edit-account`.) |
+| `resend-account`, `delete-account`, `unlock-signin` | the console's existing operations; deleting a bus account also removes its crew and bus rows, and what it recorded (events, trips) stays. |
+
+`GET /api/admin` marks each bus account with `busKind` (`operator` / `driver` / `escort`).
+
+**Entering.** «الدخول كمدير النقل المدرسي» opens the school (`switch-school`, as «فتح» does) and goes to `/bus`. The gateway lets `main_admin` reach `/bus` and `/api/bus` **only when he has
+opened a real school** (`sid` is not `default`); in `app/api/bus/route.ts` he is then the operator of that school: every set-up right of the operator (buses, routes, stops, riders, cards,
+readers, team, alerts), plus making and switching the manager itself from the team calls. His name in the log is «مدير النظام» and his id is the administrator's; he has no school account row. The
+operator's limits are his too: **he does not start, scan or close a trip** (403), so a trip always has the crew's name on it. The page's bar shows «لوحة مدير النظام» instead of «حسابي»; the Student
+Affairs «النقل المدرسي» board and `/api/bus-staff` still work for him inside a school as before.
+
+Tests: `scripts/test-admin-bus.mjs` (the tab's operations, the way in and what stays shut), `scripts/test-role-matrix.mjs` (`/bus`, `/api/bus`: bus staff and the administrator inside a school).
 
 Bus staff use the **same Khotwa app** (the website and the iPhone app) with their own role. The gateway confines them to `/bus` and `/api/bus`: no student
 lists, no phone numbers, no inbox. Switching an account off ends its session at once and takes it off every bus. A driver cannot browse the school's children:
