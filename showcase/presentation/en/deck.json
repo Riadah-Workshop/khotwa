@@ -1,0 +1,120 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T08:44:09Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "Khotwa and Fushati",
+ "cover": "cover",
+ "order": [
+  "cover",
+  "why",
+  "challenges",
+  "solution",
+  "engineering",
+  "ecosystem",
+  "features",
+  "new",
+  "sync",
+  "roles",
+  "r-admin",
+  "r-manager",
+  "r-agent",
+  "r-parent",
+  "r-fadmin",
+  "r-fagent",
+  "r-bus",
+  "scr-sa",
+  "scr-parent",
+  "scr-cafe",
+  "scr-mgr",
+  "sa-new",
+  "parent-new",
+  "parent-excuse",
+  "mobile-all",
+  "bus-why",
+  "bus-flow",
+  "bus-live",
+  "scr-bus",
+  "demo-intro",
+  "demo-parent",
+  "demo-cafe",
+  "demo-new",
+  "ben-who",
+  "ben-impact",
+  "ben-kpi",
+  "cmp-1",
+  "cmp-2",
+  "biz-market",
+  "biz-pricing",
+  "biz-scen",
+  "biz-econ",
+  "biz-year",
+  "biz-matrix",
+  "biz-ksa",
+  "tech-tiles",
+  "tech-sec",
+  "vision",
+  "thanks"
+ ],
+ "sections": {
+  "s1": {
+   "description": "Why digital, and what Khotwa and Fushati change",
+   "start": "cover"
+  },
+  "s2": {
+   "description": "System overview and how the pieces connect",
+   "start": "ecosystem"
+  },
+  "s3": {
+   "description": "Seven user roles, each with its own workflow",
+   "start": "roles"
+  },
+  "s4": {
+   "description": "Annotated app and dashboard screens",
+   "start": "scr-sa"
+  },
+  "s4b": {
+   "description": "What is new for the agent, the parent and the mobile app",
+   "start": "sa-new"
+  },
+  "s4c": {
+   "description": "School transport: principles, the trip, the live position, screens",
+   "start": "bus-why"
+  },
+  "s5": {
+   "description": "The Fushati purchase, step by step",
+   "start": "demo-intro"
+  },
+  "s6": {
+   "description": "Benefits, impact and the comparison",
+   "start": "ben-who"
+  },
+  "s7": {
+   "description": "Business model and projections",
+   "start": "biz-market"
+  },
+  "s8": {
+   "description": "Technology, integration and security",
+   "start": "tech-tiles"
+  },
+  "s9": {
+   "description": "Closing",
+   "start": "vision"
+  }
+ },
+ "faces": {
+  "dm-sans": {
+   "family": "DM Sans",
+   "href": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&display=swap"
+  }
+ },
+ "designSystems": []
+}

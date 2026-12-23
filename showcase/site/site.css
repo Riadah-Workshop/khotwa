@@ -1,0 +1,6 @@
+.subnav{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 18px}
+.subnav a{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:10px 18px;font-weight:500;color:var(--ink);text-decoration:none}
+.subnav a[aria-current=page]{background:var(--forest);color:#F6F2E8;border-color:var(--forest)}
+.site-head .lang{margin-inline-start:4px}
+.site-main{padding-bottom:30px}
+.needjs{background:var(--ambbg);border:1px solid #E7C98F;border-radius:12px;padding:12px 16px;margin:20px 0}

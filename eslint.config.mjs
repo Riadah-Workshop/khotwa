@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     "mobile/**",
     // Browser tests run by Playwright against a built container; installed on their own (docs/BROWSER-TESTS.md).
     "e2e/**",
+    // The presentation and simulation sources are plain browser scripts and slide files, built into lib/showcase-pages.generated.ts (docs/SHOWCASE.md).
+    "showcase/**",
+    "lib/showcase-pages.generated.ts",
   ]),
 ]);
 

@@ -1,0 +1,32 @@
+<section id="imp" class="pane">
+  <h2 data-i="imp_h"></h2><p class="sub" data-i="imp_note"></p>
+  <div class="grid2">
+   <div class="card">
+    <div class="field"><label data-i="days"></label><div class="rr"><input type="range" id="i-days" min="100" max="220" step="1" value="180"><span class="val" id="v-days"></span></div></div>
+    <div class="field"><label data-i="rate"></label><div class="rr"><input type="range" id="i-rate" min="20" max="200" step="5" value="60"><span class="val" id="v-rate"></span></div></div>
+    <div id="tasks"></div>
+   </div>
+   <div>
+    <div class="kpis" id="ikpi"></div>
+    <div class="card"><h3 data-i="cash_h"></h3>
+     <div class="field"><label data-i="sales"></label><div class="rr"><input type="range" id="i-sales" min="500" max="15000" step="250" value="3000"><span class="val" id="v-sales"></span></div></div>
+     <div class="field"><label data-i="share"></label><div class="rr"><input type="range" id="i-share" min="0" max="100" step="5" value="85"><span class="val" id="v-share"></span></div></div>
+     <div class="kpis" id="ckpi" style="margin:0"></div>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section id="rev" class="pane">
+  <h2 data-i="rev_h"></h2><p class="sub" data-i="rev_note"></p>
+  <div class="scr" id="scen"></div>
+  <div class="grid2">
+   <div class="card" id="rin"></div>
+   <div>
+    <div class="kpis" id="rk"></div>
+    <div class="card"><svg id="chart" viewBox="0 0 600 270" width="100%" role="img" aria-label=""></svg></div>
+   </div>
+  </div>
+  <div class="card tw" style="margin-top:18px"><table id="rt"></table></div>
+  <div class="card tw" style="margin-top:18px"><h3 data-i="matrix_h"></h3><p class="hint" id="mxn"></p><table class="mx" id="mx"></table></div>
+ </section>

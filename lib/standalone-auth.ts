@@ -27,6 +27,7 @@ import {isBusStaff} from './bus-account.ts';
 import type {SchoolRole} from './school-tenancy';
 import {escapeHtml} from './html-escape.ts';
 import {isLegalPath,legalLinks,legalResponse} from './legal-pages.ts';
+import {showcasePath,showcaseResponse} from './showcase.ts';
 import {base64Url as encoded,fromBase64Url as decoded} from './crypto-utils.ts';
 
 type AuthEnv={
@@ -314,6 +315,9 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/api/webhooks/moyasar'&&request.method==='POST')return {request:new Request(request,{headers})};
  // The privacy policy and the terms of use: public pages for everybody, signed in or not, and for the app stores (lib/legal-pages.ts).
  if(isLegalPath(path))return {response:legalResponse(request,path)};
+ // The presentation and the simulations: public pages with made-up data, for everybody (lib/showcase.ts, docs/SHOWCASE.md).
+ const showcase=showcasePath(path);
+ if(showcase)return {response:await showcaseResponse(request,showcase)};
  // The app asks which version is current before anybody signs in; the answer holds nothing private (app/api/app/version).
  if(path==='/api/app/version'&&request.method==='GET')return {request:new Request(request,{headers})};
  // A school's visitor portal: whoever scans the QR code reaches the form and sends a request without an account. The route checks the school's
