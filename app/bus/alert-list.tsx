@@ -42,7 +42,7 @@ export default function AlertList({alerts, language, resolve}: {alerts: AlertOut
           </div>}
         </div>
         <div className="bus-actions">
-          <Badge tone="red">{alert.kind === 'unexpected_rider' ? t('للمراجعة', 'To review') : t('عاجل', 'Urgent')}</Badge>
+          <Badge tone="red">{alert.kind === 'unexpected_rider' ? t('باص خطأ', 'Wrong bus') : t('عاجل', 'Urgent')}</Badge>
           {open !== alert.id && <button type="button" className="kx-btn is-small" onClick={() => { setOpen(alert.id); setText(''); setError(''); }}><Check size={16}/><span className="kx-btn-text">{t('معالجة', 'Settle')}</span></button>}
         </div>
       </li>)}

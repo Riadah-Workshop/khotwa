@@ -30,7 +30,7 @@ const KNOWN_ROLES = new Set<string>(CHANGE_ROLES);
 const QUIET: Record<string, true | Set<string>> = {'/api/app/report': true, '/api/parent/push': true, '/api/inbox': new Set(['read', 'read-all']),
   // The bus: a reader's boardings and the trip's own steps are already kept, row by row and unchangeable, in khotwa_bus_events; the change log keeps the setting-up.
   // The bus's position (every ten seconds while a trip is open) is telemetry kept in its own tables for 30 days, not a change of the school's data.
-  '/api/bus-device': true, '/api/bus': new Set(['poll', 'start', 'arrive', 'scan', 'skip', 'void', 'rear-check', 'close', 'place', 'position'])};
+  '/api/bus-device': true, '/api/bus': new Set(['poll', 'start', 'arrive', 'scan', 'skip', 'void', 'rear-check', 'close', 'place', 'position', 'breakdown'])};
 /** The only fields read from a request: id-like or short enumerated values. Everything else in a body is ignored. */
 const TARGET_KEYS = ['id', 'studentId', 'caseId', 'accountId', 'userId', 'schoolId', 'cafeteriaId', 'menuId', 'itemId', 'roundId', 'familyId', 'siblingId', 'visitId', 'paperId', 'templateId', 'transferId', 'messageId', 'recordId', 'table', 'key', 'date', 'day', 'status', 'type', 'kind', 'role', 'active', 'stage'];
 const COUNT_KEYS = ['ids', 'studentIds', 'students', 'rows', 'items', 'cases', 'records', 'recipients'];

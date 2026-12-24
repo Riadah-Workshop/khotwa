@@ -47,15 +47,15 @@ export async function dayPlan(db: D1Database, input: {schoolId: string; routeId:
 /** The stops and the children a trip of this plan starts with, as rows for khotwa_bus_trip_stops and khotwa_bus_trip_riders. Children with no place and children who are absent are put on two last stops with no place, so every child is on the trip. */
 export const NO_PLACE_STOP = 'بلا موقع محدد';
 export const ABSENT_STOP = 'غائبون اليوم';
-export type TripSeed = {stops: {id: string; seq: number; name: string; lat: number | null; lng: number | null}[]; riders: {studentId: string; name: string; grade: string; classroom: string; stopId: string}[]};
+export type TripSeed = {stops: {id: string; seq: number; name: string; lat: number | null; lng: number | null; /** Minutes from the start of the trip to this stop in the plan; null for the two stops that have no place. */ etaMin: number | null}[]; riders: {studentId: string; name: string; grade: string; classroom: string; stopId: string}[]};
 
 export function tripSeed(day: DayPlan, newId: () => string = () => crypto.randomUUID()): TripSeed {
-  const stops: TripSeed['stops'] = day.plan.stops.map((stop) => ({id: newId(), seq: stop.seq, name: `نقطة ${stop.seq}`, lat: stop.lat, lng: stop.lng}));
+  const stops: TripSeed['stops'] = day.plan.stops.map((stop) => ({id: newId(), seq: stop.seq, name: `نقطة ${stop.seq}`, lat: stop.lat, lng: stop.lng, etaMin: stop.etaMin}));
   let seq = stops.length;
   const noPlace = day.riders.filter((rider) => rider.state === 'no_place');
   const absent = day.riders.filter((rider) => rider.state === 'absent');
-  const noPlaceStop = noPlace.length ? {id: newId(), seq: ++seq, name: NO_PLACE_STOP, lat: null, lng: null} : null;
-  const absentStop = absent.length ? {id: newId(), seq: ++seq, name: ABSENT_STOP, lat: null, lng: null} : null;
+  const noPlaceStop = noPlace.length ? {id: newId(), seq: ++seq, name: NO_PLACE_STOP, lat: null, lng: null, etaMin: null} : null;
+  const absentStop = absent.length ? {id: newId(), seq: ++seq, name: ABSENT_STOP, lat: null, lng: null, etaMin: null} : null;
   if (noPlaceStop) stops.push(noPlaceStop);
   if (absentStop) stops.push(absentStop);
   return {

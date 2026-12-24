@@ -20,6 +20,10 @@ struct BusTripScreen: View {
     @State private var reasonTarget: BusReasonTarget?
     @State private var confirmClose = false
     @State private var rearLine = ""
+    @State private var confirmBreakdown = false
+    /// Children the driver said «he stays with me» for: only this screen forgets them (the school's alert stays until a person settles it).
+    @State private var staying: Set<String> = []
+    @State private var lastWrong = 0
 
     var body: some View {
         ScrollView {
@@ -60,6 +64,10 @@ struct BusTripScreen: View {
         .onChange(of: store.trip?.isAllAccounted == true) { counted in
             if counted && canRun { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         }
+        // A child on a bus that is not his (the phone buzzes when one appears) and the breakdown question: kept in one modifier so the compiler can check this long chain.
+        .modifier(BusTripWatchers(wrongCount: store.trip?.wrongList.count ?? 0, canRun: canRun, confirmBreakdown: $confirmBreakdown, lastWrong: $lastWrong) {
+            Task { _ = await store.reportBreakdown() }
+        })
         .alert(lang.t("تعذر إتمام الإجراء", "Could not do that"), isPresented: Binding(get: { store.actionError != nil }, set: { if !$0 { store.actionError = nil } })) {
             Button(lang.t("حسنًا", "OK"), role: .cancel) {}
         } message: { Text(store.actionError ?? "") }
@@ -138,6 +146,14 @@ struct BusTripScreen: View {
             AlertStrip(text: allCountedText(trip), icon: "checkmark.circle.fill", tone: .green)
         }
         if trip.isOpen {
+            ForEach(trip.wrongList.filter { !staying.contains($0.eventId) }) { item in wrongBusCard(item) }
+            if trip.isBrokenDown {
+                AlertStrip(
+                    text: lang.t("أُبلغ عن تعطّل الباص الساعة ", "The bus breakdown was reported at ") + BusText.clock(trip.breakdownAt ?? "") + lang.t(". أُشعر أولياء الأمور وجارٍ إرسال بديل.", ". The parents were told and a replacement is on its way."),
+                    icon: "wrench.and.screwdriver.fill",
+                    tone: .red
+                )
+            }
             ForEach(trip.due) { due in
                 AlertStrip(text: dueText(due), icon: "bell.badge.fill", tone: .red)
             }
@@ -146,6 +162,7 @@ struct BusTripScreen: View {
         }
         ForEach(BusGroups.byStop(trip)) { group in stopSection(trip, group) }
         logCard(trip)
+        if trip.isOpen && !trip.isBrokenDown && (canRun || store.home?.me.isOperator == true) { breakdownCard }
         if canRun && trip.isOpen { closeCard(trip) }
         if !trip.isOpen { closedCard(trip) }
     }
@@ -263,6 +280,39 @@ struct BusTripScreen: View {
         .card()
     }
 
+    /// «This child is not on your route»: his name, where he belongs, and the two answers (taken off, or he stays with the driver).
+    private func wrongBusCard(_ item: BusWrongBus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(lang.t("هذا الطالب ليس من مسارك", "This child is not on your route"), systemImage: "nosign")
+                .font(.headline)
+                .foregroundColor(Tone.red.ink)
+            Text(item.studentName).font(.subheadline.weight(.semibold))
+            Text(BusText.wrongBusRoutes(item, lang) + " " + lang.t("أنزله قبل أن تتحرك الحافلة.", "Take him off before the bus moves.")).font(.footnote)
+            Text(lang.t("أُبلغت إدارة النقل وولي أمره.", "The transport office and his parent have been told.")).font(.footnote).foregroundColor(.secondary)
+            if canRun {
+                HStack(spacing: 10) {
+                    Button { Task { _ = await store.takeOffWrongBus(eventId: item.eventId) } } label: { Label(lang.t("أنزلته", "I took him off"), systemImage: "figure.walk") }
+                        .buttonStyle(PrimaryButtonStyle(tone: .red))
+                        .disabled(store.working)
+                    Button { staying.insert(item.eventId) } label: { Text(lang.t("سيبقى معي", "He stays with me")) }
+                        .buttonStyle(SoftButtonStyle(tone: .slate))
+                }
+            }
+        }
+        .card()
+    }
+
+    private var breakdownCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: lang.t("تعطّل الباص", "The bus broke down"))
+            Text(lang.t("إن تعطّلت الحافلة اضغط هنا: يصل أولياء أمور الطلاب الذين لم ينزلوا إشعار بأن بديلًا في الطريق.", "If the bus breaks down press here: the parents of the children who have not got off are told a replacement is on its way.")).font(.footnote).foregroundColor(.secondary)
+            Button { confirmBreakdown = true } label: { Label(lang.t("تعطّل الباص", "The bus broke down"), systemImage: "wrench.and.screwdriver.fill") }
+                .buttonStyle(PrimaryButtonStyle(tone: .red))
+                .disabled(store.working)
+        }
+        .card()
+    }
+
     private func closeCard(_ trip: BusTrip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: lang.t("إغلاق الرحلة", "Close the trip"))
@@ -332,5 +382,37 @@ struct BusTripScreen: View {
             confirm: lang.t("تراجع", "Take back"),
             submit: { code, note in await store.takeBack(eventId: row.id, reason: code, note: note) }
         )
+    }
+}
+
+/// The buzz for a child on the wrong bus and the «did the bus break down?» question, as one modifier (the screen's own chain of modifiers is long).
+private struct BusTripWatchers: ViewModifier {
+    @EnvironmentObject private var lang: LanguageStore
+    let wrongCount: Int
+    let canRun: Bool
+    @Binding var confirmBreakdown: Bool
+    @Binding var lastWrong: Int
+    let report: () -> Void
+
+    init(wrongCount: Int, canRun: Bool, confirmBreakdown: Binding<Bool>, lastWrong: Binding<Int>, report: @escaping () -> Void) {
+        self.wrongCount = wrongCount
+        self.canRun = canRun
+        self._confirmBreakdown = confirmBreakdown
+        self._lastWrong = lastWrong
+        self.report = report
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: wrongCount) { count in
+                if count > lastWrong && canRun { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+                lastWrong = count
+            }
+            .confirmationDialog(lang.t("الإبلاغ عن تعطّل الباص؟", "Report that the bus broke down?"), isPresented: $confirmBreakdown, titleVisibility: .visible) {
+                Button(lang.t("نعم، تعطّل الباص", "Yes, it broke down"), role: .destructive) { report() }
+                Button(lang.t("لا", "No"), role: .cancel) {}
+            } message: {
+                Text(lang.t("سيصل أولياء أمور الطلاب الذين لم ينزلوا إشعار بأن الحافلة تعطّلت وأن بديلًا في الطريق، وتُبلَّغ إدارة النقل.", "The parents of the children who have not got off are told the bus broke down and a replacement is on its way, and the transport office is alerted."))
+            }
     }
 }

@@ -4,11 +4,12 @@
 // Everything here takes the school from the signed session, never from the request, and names it in every query. The routes check who the caller is
 // and which buses are theirs; this file checks the trip belongs to the school.
 import {
-  EVENTS_PER_MINUTE, alightsAt, boardsAt, closeProblems, dueChecks, effectiveEvents, eventTime, joinFlags, recentScan, scanDecision, splitFlags, statusesOf, tripState,
+  EVENTS_PER_MINUTE, alightsAt, boardsAt, closeProblems, dueChecks, effectiveEvents, eventTime, joinFlags, reasonParts, recentScan, scanDecision, splitFlags, statusesOf, tripState,
 } from './bus-rules.ts';
 import type {BusProblem, CloseProblem, Direction, EventKind, EventMethod, RiderStatus, ScanWish, TripCounts, TripEvent, TripRider, TripStop} from './bus-rules.ts';
 import {excusedOn} from './bus-absence.ts';
 import {dayPlan, tripSeed} from './bus-plan.ts';
+import {plannedAt} from './bus-late.ts';
 import type {RouteProvider} from './bus-planner.ts';
 
 export type Actor = {kind: 'account' | 'device'; id: string; name: string};
@@ -17,9 +18,9 @@ export type Student = {id: string; name: string; grade: string; classroom: strin
 type TripRow = {
   id: string; school_id: string; route_id: string; bus_id: string; direction: Direction; service_date: string; bus_name: string; route_name: string; status: 'open' | 'closed';
   started_at: string; started_by: string; started_by_name: string; rear_check_at: string; rear_check_by: string; closed_at: string; closed_by: string; closed_by_name: string;
-  boarded: number; alighted: number; skipped: number;
+  boarded: number; alighted: number; skipped: number; breakdown_at: string; breakdown_by_name: string;
 };
-type StopRow = {stop_id: string; seq: number; name: string; lat: number | null; lng: number | null; arrived_at: string; arrived_by: string; arrived_lat: number | null; arrived_lng: number | null};
+type StopRow = {stop_id: string; seq: number; name: string; lat: number | null; lng: number | null; arrived_at: string; arrived_by: string; arrived_lat: number | null; arrived_lng: number | null; planned_at: string};
 type RiderDb = {student_id: string; student_name: string; grade: string; classroom: string; stop_id: string};
 type EventDb = {
   id: string; request_id: string; kind: EventKind; student_id: string; student_name: string; stop_id: string; method: EventMethod; reason: string; voids_event_id: string; flags: string;
@@ -28,7 +29,7 @@ type EventDb = {
 export type LoadedTrip = {trip: TripRow; stops: StopRow[]; riders: RiderDb[]; events: EventDb[]};
 
 const TRIP_COLUMNS = `id, school_id, route_id, bus_id, direction, service_date, bus_name, route_name, status, started_at, started_by, started_by_name, rear_check_at, rear_check_by,
-  closed_at, closed_by, closed_by_name, boarded, alighted, skipped`;
+  closed_at, closed_by, closed_by_name, boarded, alighted, skipped, breakdown_at, breakdown_by_name`;
 const EVENT_COLUMNS = 'id, request_id, kind, student_id, student_name, stop_id, method, reason, voids_event_id, flags, actor_kind, actor_id, actor_name, occurred_at, received_at, device_at';
 
 const toEvent = (row: EventDb): TripEvent => ({
@@ -40,7 +41,7 @@ export async function loadTrip(db: D1Database, schoolId: string, tripId: string)
   const trip = await db.prepare(`SELECT ${TRIP_COLUMNS} FROM khotwa_bus_trips WHERE id = ? AND school_id = ?`).bind(tripId, schoolId).first<TripRow>();
   if (!trip) return null;
   const [stops, riders, events] = await db.batch([
-    db.prepare('SELECT stop_id, seq, name, lat, lng, arrived_at, arrived_by, arrived_lat, arrived_lng FROM khotwa_bus_trip_stops WHERE trip_id = ? ORDER BY seq').bind(tripId),
+    db.prepare('SELECT stop_id, seq, name, lat, lng, arrived_at, arrived_by, arrived_lat, arrived_lng, planned_at FROM khotwa_bus_trip_stops WHERE trip_id = ? ORDER BY seq').bind(tripId),
     db.prepare('SELECT student_id, student_name, grade, classroom, stop_id FROM khotwa_bus_trip_riders WHERE trip_id = ? ORDER BY student_name').bind(tripId),
     db.prepare(`SELECT ${EVENT_COLUMNS} FROM khotwa_bus_events WHERE trip_id = ? ORDER BY occurred_at, received_at, id`).bind(tripId),
   ]);
@@ -55,6 +56,10 @@ export type LogOut = {
 export type TripOut = {
   id: string; busId: string; busName: string; routeId: string; routeName: string; direction: Direction; date: string; status: 'open' | 'closed';
   startedAt: string; startedByName: string; rearCheckAt: string; closedAt: string; closedByName: string;
+  /** When the crew pressed the breakdown button (empty: the bus has not broken down) and who pressed it. */
+  breakdownAt: string; breakdownByName: string;
+  /** Children who showed their card on this bus, are still on it, and are not on its list: the driver's screen asks him to take each off. Filled by `tripView` (it asks the database where each belongs). */
+  wrong: WrongBus[];
   stops: {id: string; seq: number; name: string; arrivedAt: string; riders: number; lat: number | null; lng: number | null}[];
   riders: {studentId: string; name: string; grade: string; classroom: string; stopId: string; status: RiderStatus; lastAt: string; method: string; flags: string[]; onList: boolean}[];
   counts: TripCounts;
@@ -86,6 +91,7 @@ export function tripOut(loaded: LoadedTrip, nowMs: number): TripOut {
   return {
     id: trip.id, busId: trip.bus_id, busName: trip.bus_name, routeId: trip.route_id, routeName: trip.route_name, direction: trip.direction, date: trip.service_date, status: trip.status,
     startedAt: trip.started_at, startedByName: trip.started_by_name, rearCheckAt: trip.rear_check_at, closedAt: trip.closed_at, closedByName: trip.closed_by_name,
+    breakdownAt: trip.breakdown_at, breakdownByName: trip.breakdown_by_name, wrong: [],
     stops: loaded.stops.map((row) => ({id: row.stop_id, seq: row.seq, name: row.name, arrivedAt: row.arrived_at, riders: loaded.riders.filter((rider) => rider.stop_id === row.stop_id).length, lat: row.lat, lng: row.lng})),
     riders: rows.map((row) => ({studentId: row.studentId, name: row.studentName, grade: row.grade, classroom: row.classroom, stopId: row.stopId, status: row.status, lastAt: row.lastAt, method: row.method, flags: splitFlags(row.flags), onList: row.onList})),
     counts,
@@ -98,7 +104,23 @@ export function tripOut(loaded: LoadedTrip, nowMs: number): TripOut {
 
 export async function tripView(db: D1Database, schoolId: string, tripId: string, nowMs: number): Promise<TripOut | null> {
   const loaded = await loadTrip(db, schoolId, tripId);
-  return loaded ? tripOut(loaded, nowMs) : null;
+  return loaded ? {...tripOut(loaded, nowMs), wrong: await outstandingWrong(db, loaded)} : null;
+}
+
+/** The children on a bus that is not theirs who are still on it (the newest few): a boarding flagged `not_on_route` that nobody took back and that was not followed by his leaving. */
+async function outstandingWrong(db: D1Database, loaded: LoadedTrip): Promise<WrongBus[]> {
+  if (loaded.trip.status !== 'open' || !loaded.events.some((row) => row.kind === 'board' && row.flags.includes('not_on_route'))) return [];
+  const statuses = statusesOf(effectiveEvents(loaded.events.map(toEvent)));
+  const taken = new Set(loaded.events.filter((row) => row.kind === 'void').map((row) => row.voids_event_id));
+  const seen = new Set<string>();
+  const rows = [...loaded.events].reverse().filter((row) => {
+    if (row.kind !== 'board' || !splitFlags(row.flags).includes('not_on_route') || taken.has(row.id) || seen.has(row.student_id)) return false;
+    seen.add(row.student_id);
+    return statuses.get(row.student_id) === 'on_bus';
+  }).slice(0, 5);
+  const out: WrongBus[] = [];
+  for (const row of rows) out.push({eventId: row.id, studentId: row.student_id, studentName: row.student_name, routes: await ownRoutes(db, loaded.trip.school_id, row.student_id, loaded.trip.direction)});
+  return out;
 }
 
 /** The open trip of each of these buses, if any (the driver's app opens on it). */
@@ -115,9 +137,9 @@ export async function openTripsOf(db: D1Database, schoolId: string, busIds: read
  */
 export async function startTrip(db: D1Database, input: {schoolId: string; routeId: string; actor: Actor; day: string; nowIso: string; /** A road network to ask for the order of an auto route's stops; the offline method is used without it or when it cannot answer. */ provider?: RouteProvider | null}): Promise<{ok: true; tripId: string; created: boolean} | {ok: false; problem: BusProblem}> {
   const route = await db.prepare(
-    `SELECT r.id, r.name, r.direction, r.bus_id, r.plan_mode, r.active AS route_active, b.name AS bus_name, b.active AS bus_active
+    `SELECT r.id, r.name, r.direction, r.bus_id, r.plan_mode, r.planned_start, r.active AS route_active, b.name AS bus_name, b.active AS bus_active
        FROM khotwa_bus_routes r JOIN khotwa_buses b ON b.id = r.bus_id WHERE r.id = ? AND r.school_id = ? AND b.school_id = ?`,
-  ).bind(input.routeId, input.schoolId, input.schoolId).first<{id: string; name: string; direction: Direction; bus_id: string; plan_mode: string; route_active: number; bus_name: string; bus_active: number}>();
+  ).bind(input.routeId, input.schoolId, input.schoolId).first<{id: string; name: string; direction: Direction; bus_id: string; plan_mode: string; planned_start: string; route_active: number; bus_name: string; bus_active: number}>();
   if (!route) return {ok: false, problem: 'not_found'};
   if (!route.route_active || !route.bus_active) return {ok: false, problem: 'inactive'};
   const same = async (): Promise<{ok: true; tripId: string; created: boolean} | {ok: false; problem: BusProblem} | null> => {
@@ -152,6 +174,9 @@ export async function startTrip(db: D1Database, input: {schoolId: string; routeI
           ).bind(tripId, route.id, input.schoolId),
         ]),
     ]);
+    // The usual time of each stop is kept with the trip, so «the bus is late» is judged against what the route said when it started, whatever is changed in the route later. A route with no
+    // times keeps none, and a bus with no usual time is never called late. A failure here never stops the trip from starting.
+    try { await keepPlannedTimes(db, {tripId, routeId: route.id, schoolId: input.schoolId, day: input.day, plannedStart: route.planned_start, seed}); } catch (error) { console.error('khotwa_bus_planned_times_failed', error instanceof Error ? error.name : 'unknown'); }
     // A child whose parent sent an absence excuse for today is «not riding» from the first minute; a failure here never stops the trip from starting.
     try { await syncAbsences(db, {schoolId: input.schoolId, day: input.day, nowMs: Date.parse(input.nowIso), tripId}); } catch (error) { console.error('khotwa_bus_absence_sync_failed', error instanceof Error ? error.name : 'unknown'); }
     return {ok: true, tripId, created: true};
@@ -160,6 +185,22 @@ export async function startTrip(db: D1Database, input: {schoolId: string; routeI
     if (error instanceof Error && /UNIQUE/i.test(error.message)) return (await same()) ?? {ok: false, problem: 'bus_busy'};
     throw error;
   }
+}
+
+/**
+ * Write the usual time of each stop of a trip that just started. A hand-drawn route: the time set on each stop. An automatic route: the route's start time plus the minutes the plan gives the stop.
+ * A stop with no time set, an automatic route with no start time, and the stops with no place keep an empty time.
+ */
+async function keepPlannedTimes(db: D1Database, input: {tripId: string; routeId: string; schoolId: string; day: string; plannedStart: string; seed: {stops: {id: string; etaMin: number | null}[]} | null}): Promise<void> {
+  const times: {stopId: string; at: string}[] = [];
+  if (input.seed) {
+    for (const stop of input.seed.stops) if (stop.etaMin !== null) times.push({stopId: stop.id, at: plannedAt(input.day, input.plannedStart, stop.etaMin)});
+  } else {
+    const rows = (await db.prepare("SELECT id, planned_time FROM khotwa_bus_stops WHERE route_id = ? AND school_id = ? AND planned_time <> ''").bind(input.routeId, input.schoolId).all<{id: string; planned_time: string}>()).results;
+    for (const row of rows) times.push({stopId: row.id, at: plannedAt(input.day, row.planned_time)});
+  }
+  const statements = times.filter((time) => time.at).map((time) => db.prepare('UPDATE khotwa_bus_trip_stops SET planned_at = ? WHERE trip_id = ? AND stop_id = ?').bind(time.at, input.tripId, time.stopId));
+  if (statements.length) await db.batch(statements);
 }
 
 /** The bus reached a stop. The first time counts (a second press changes nothing). The place, when the phone gave one, is kept with it. */
@@ -184,8 +225,11 @@ const eventOut = (row: EventDb, stops: ReadonlyMap<string, string>): EventOut =>
 });
 
 /** What a writer tells the notice sender: which row, for which child, on which bus, at which stop. */
-export type Noticeable = {event: EventOut; busName: string; routeName: string; direction: Direction; voided?: {id: string; kind: 'board' | 'alight'}};
-export type Written = {ok: true; event: EventOut; duplicate: boolean; notice: Noticeable} | {ok: false; problem: BusProblem; trip?: TripRow};
+export type Noticeable = {event: EventOut; busName: string; routeName: string; direction: Direction; voided?: {id: string; kind: 'board' | 'alight'; /** The row taken back was a child on a bus that is not his. */ wrong?: boolean}};
+
+/** A child who showed his card on a bus that is not his: who he is and the bus and route he does ride (the ones of this trip's direction first). Empty `routes` when he rides none. */
+export type WrongBus = {eventId: string; studentId: string; studentName: string; routes: {busName: string; routeName: string; direction: Direction}[]};
+export type Written = {ok: true; event: EventOut; duplicate: boolean; notice: Noticeable; /** Set when the row is a boarding on a bus that is not the child's and has not been taken back: the driver's app shows it at once. */ wrong?: WrongBus} | {ok: false; problem: BusProblem; trip?: TripRow};
 
 type Common = {schoolId: string; tripId: string; actor: Actor; requestId: string; nowMs: number};
 
@@ -222,10 +266,33 @@ async function insertEvent(db: D1Database, input: Common & {kind: EventKind; stu
 const stopNames = (loaded: LoadedTrip): Map<string, string> => new Map(loaded.stops.map((row) => [row.stop_id, row.name] as const));
 const noticeOf = (loaded: LoadedTrip, row: EventDb, voided?: Noticeable['voided']): Noticeable => ({event: eventOut(row, stopNames(loaded)), busName: loaded.trip.bus_name, routeName: loaded.trip.route_name, direction: loaded.trip.direction, voided});
 
+/** The bus and route a child rides himself (a bus and a route that are active), the ones that run the direction of this trip first. A child who rides none has an empty list. */
+async function ownRoutes(db: D1Database, schoolId: string, studentId: string, direction: Direction): Promise<WrongBus['routes']> {
+  const rows = (await db.prepare(
+    `SELECT b.name AS busName, r.name AS routeName, r.direction AS direction
+       FROM khotwa_bus_riders x JOIN khotwa_bus_routes r ON r.id = x.route_id JOIN khotwa_buses b ON b.id = r.bus_id
+      WHERE x.school_id = ? AND x.student_id = ? AND r.school_id = ? AND b.school_id = ? AND r.active = 1 AND b.active = 1 ORDER BY r.name LIMIT 6`,
+  ).bind(schoolId, studentId, schoolId, schoolId).all<{busName: string; routeName: string; direction: Direction}>()).results;
+  return [...rows.filter((row) => row.direction === direction), ...rows.filter((row) => row.direction !== direction)].slice(0, 4);
+}
+
+/** A boarding on a bus that is not the child's and that nobody has taken back: what the driver's app is told (the child, and where he belongs). */
+async function wrongOf(db: D1Database, loaded: LoadedTrip, row: EventDb, own?: WrongBus['routes']): Promise<WrongBus | undefined> {
+  if (row.kind !== 'board' || !splitFlags(row.flags).includes('not_on_route')) return undefined;
+  if (loaded.events.some((other) => other.kind === 'void' && other.voids_event_id === row.id)) return undefined;
+  return {eventId: row.id, studentId: row.student_id, studentName: row.student_name, routes: own ?? await ownRoutes(db, loaded.trip.school_id, row.student_id, loaded.trip.direction)};
+}
+
+/** The row as the writers answer it: written already (`duplicate`) and, for a boarding on the wrong bus, with who he is and where he belongs. */
+async function again(db: D1Database, loaded: LoadedTrip, row: EventDb): Promise<Written> {
+  const wrong = await wrongOf(db, loaded, row);
+  return {ok: true, event: eventOut(row, stopNames(loaded)), duplicate: true, notice: noticeOf(loaded, row), ...(wrong ? {wrong} : {})};
+}
+
 /** The row already written for this request (a phone that did not hear the answer asks again). */
 async function earlier(db: D1Database, loaded: LoadedTrip, requestId: string): Promise<Written | null> {
   const row = await db.prepare(`SELECT ${EVENT_COLUMNS} FROM khotwa_bus_events WHERE trip_id = ? AND request_id = ?`).bind(loaded.trip.id, requestId).first<EventDb>();
-  return row ? {ok: true, event: eventOut(row, stopNames(loaded)), duplicate: true, notice: noticeOf(loaded, row)} : null;
+  return row ? again(db, loaded, row) : null;
 }
 
 /**
@@ -236,8 +303,8 @@ async function earlier(db: D1Database, loaded: LoadedTrip, requestId: string): P
 export async function recordScan(db: D1Database, input: Common & {student: Student; wish: ScanWish; method: 'qr' | 'device' | 'manual'; deviceAt?: unknown; reason?: string; stopId?: string}): Promise<Written> {
   const loaded = await loadTrip(db, input.schoolId, input.tripId);
   if (!loaded) return {ok: false, problem: 'not_found'};
-  const again = await earlier(db, loaded, input.requestId);
-  if (again) return again;
+  const before = await earlier(db, loaded, input.requestId);
+  if (before) return before;
   if (loaded.trip.status !== 'open') return {ok: false, problem: 'trip_closed'};
   if (await tooFast(db, input.actor.id, input.nowMs)) return {ok: false, problem: 'too_fast'};
 
@@ -248,7 +315,7 @@ export async function recordScan(db: D1Database, input: Common & {student: Stude
     // One card shown twice is one scan. A reader that only boards (or only leaves) never takes a row that is the other way for a second showing of the card: a child who
     // got on the wrong bus and off again within the minute really did both. Only the middle reader, which cannot tell, takes any recent row as the same showing.
     const row = recent && (input.wish === 'toggle' || input.wish === recent.kind) ? loaded.events.find((event) => event.id === recent.id) : undefined;
-    if (row) return {ok: true, event: eventOut(row, stopNames(loaded)), duplicate: true, notice: noticeOf(loaded, row)};
+    if (row) return again(db, loaded, row);
   }
   const decision = scanDecision(statuses.get(input.student.id) ?? 'pending', input.wish);
   if (!decision.ok) return {ok: false, problem: decision.problem};
@@ -261,7 +328,9 @@ export async function recordScan(db: D1Database, input: Common & {student: Stude
   const atStop = (direction === 'to_school') === (decision.kind === 'board');
   const stopId = atStop ? current : '';
   const flags = [...decision.flags];
-  if (!listed) flags.push('not_on_route');
+  // A child who is not on the trip's list is on the wrong bus unless he rides this route now (he was put on it after the trip started).
+  const ofRouteNow = listed ? true : !!(await db.prepare('SELECT 1 AS yes FROM khotwa_bus_riders WHERE school_id = ? AND route_id = ? AND student_id = ?').bind(input.schoolId, loaded.trip.route_id, input.student.id).first());
+  if (!listed) { if (!ofRouteNow) flags.push('not_on_route'); }
   else if (atStop && current && (decision.kind === 'board' ? boardsAt(direction, {stopId: listed.stop_id}) : alightsAt(direction, {stopId: listed.stop_id})) !== current) flags.push('wrong_stop');
   const time = eventTime(input.deviceAt, input.nowMs);
 
@@ -270,19 +339,24 @@ export async function recordScan(db: D1Database, input: Common & {student: Stude
   });
   if (written === 'closed') return {ok: false, problem: 'trip_closed'};
   if (written === 'again') return (await earlier(db, loaded, input.requestId)) ?? {ok: false, problem: 'busy'};
-  if (!listed && decision.kind === 'board') {
+  let wrong: WrongBus | undefined;
+  if (!listed && !ofRouteNow && decision.kind === 'board') {
+    // The school's alert says which bus the child was on and which one he belongs to, so whoever reads it knows where to send him.
+    const own = await ownRoutes(db, input.schoolId, input.student.id, direction);
+    const belongs = own.length ? ` • باصه: ${own[0].busName} / ${own[0].routeName}` : ' • لا مسار مسجّل له';
     await db.prepare("INSERT OR IGNORE INTO khotwa_bus_alerts(id, school_id, trip_id, student_id, student_name, kind, detail, created_at) VALUES(?, ?, ?, ?, ?, 'unexpected_rider', ?, ?)")
-      .bind(crypto.randomUUID(), input.schoolId, input.tripId, input.student.id, input.student.name, `${loaded.trip.bus_name} / ${loaded.trip.route_name}`, new Date(input.nowMs).toISOString()).run();
+      .bind(crypto.randomUUID(), input.schoolId, input.tripId, input.student.id, input.student.name, `${loaded.trip.bus_name} / ${loaded.trip.route_name}${belongs}`, new Date(input.nowMs).toISOString()).run();
+    wrong = await wrongOf(db, loaded, written, own);
   }
-  return {ok: true, event: eventOut(written, stopNames(loaded)), duplicate: false, notice: noticeOf(loaded, written)};
+  return {ok: true, event: eventOut(written, stopNames(loaded)), duplicate: false, notice: noticeOf(loaded, written), ...(wrong ? {wrong} : {})};
 }
 
 /** «Not riding today», with the reason: the child is on the trip's list and is not on the bus. Takes the place of a scan, so the trip can close. */
 export async function recordSkip(db: D1Database, input: Common & {student: Student; reason: string}): Promise<Written> {
   const loaded = await loadTrip(db, input.schoolId, input.tripId);
   if (!loaded) return {ok: false, problem: 'not_found'};
-  const again = await earlier(db, loaded, input.requestId);
-  if (again) return again;
+  const before = await earlier(db, loaded, input.requestId);
+  if (before) return before;
   if (loaded.trip.status !== 'open') return {ok: false, problem: 'trip_closed'};
   if (!loaded.riders.some((rider) => rider.student_id === input.student.id)) return {ok: false, problem: 'not_found'};
   if (await tooFast(db, input.actor.id, input.nowMs)) return {ok: false, problem: 'too_fast'};
@@ -299,8 +373,8 @@ export async function recordSkip(db: D1Database, input: Common & {student: Stude
 export async function voidEvent(db: D1Database, input: Common & {eventId: string; reason: string}): Promise<Written> {
   const loaded = await loadTrip(db, input.schoolId, input.tripId);
   if (!loaded) return {ok: false, problem: 'not_found'};
-  const again = await earlier(db, loaded, input.requestId);
-  if (again) return again;
+  const before = await earlier(db, loaded, input.requestId);
+  if (before) return before;
   if (loaded.trip.status !== 'open') return {ok: false, problem: 'trip_closed'};
   const target = loaded.events.find((row) => row.id === input.eventId);
   if (!target || target.kind === 'void' || loaded.events.some((row) => row.kind === 'void' && row.voids_event_id === target.id)) return {ok: false, problem: 'cannot_void'};
@@ -312,8 +386,35 @@ export async function voidEvent(db: D1Database, input: Common & {eventId: string
   });
   if (written === 'closed') return {ok: false, problem: 'trip_closed'};
   if (written === 'again') return (await earlier(db, loaded, input.requestId)) ?? {ok: false, problem: 'busy'};
-  const voided = target.kind === 'board' || target.kind === 'alight' ? {id: target.id, kind: target.kind} : undefined;
+  const voided = target.kind === 'board' || target.kind === 'alight'
+    ? {id: target.id, kind: target.kind, wrong: reasonParts(input.reason).code === 'wrong_bus' && splitFlags(target.flags).includes('not_on_route')}
+    : undefined;
   return {ok: true, event: eventOut(written, stopNames(loaded)), duplicate: false, notice: noticeOf(loaded, written, voided)};
+}
+
+// ---- a bus that broke down ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The crew pressed the breakdown button. The trip keeps when and by whom (once: a second press changes nothing), and the school gets an alert that stays until a person reads it and says what
+ * was done (a closed trip does not settle it). The parents are told by lib/bus-notify.ts `sendBreakdownNotices`, which the route calls after this.
+ */
+export async function recordBreakdown(db: D1Database, input: {schoolId: string; tripId: string; actor: Actor; nowMs: number}): Promise<{ok: true; at: string; already: boolean} | {ok: false; problem: BusProblem}> {
+  const trip = await db.prepare('SELECT status, bus_name, route_name, breakdown_at FROM khotwa_bus_trips WHERE id = ? AND school_id = ?').bind(input.tripId, input.schoolId).first<{status: string; bus_name: string; route_name: string; breakdown_at: string}>();
+  if (!trip) return {ok: false, problem: 'not_found'};
+  if (trip.status !== 'open') return {ok: false, problem: 'trip_closed'};
+  if (trip.breakdown_at) return {ok: true, at: trip.breakdown_at, already: true};
+  const at = new Date(input.nowMs).toISOString();
+  const [marked] = await db.batch([
+    db.prepare("UPDATE khotwa_bus_trips SET breakdown_at = ?, breakdown_by_name = ? WHERE id = ? AND school_id = ? AND status = 'open' AND breakdown_at = ''").bind(at, input.actor.name.slice(0, 120), input.tripId, input.schoolId),
+    db.prepare("INSERT OR IGNORE INTO khotwa_bus_alerts(id, school_id, trip_id, student_id, student_name, kind, detail, created_at) SELECT ?, ?, ?, '', '', 'breakdown', ?, ? WHERE EXISTS (SELECT 1 FROM khotwa_bus_trips WHERE id = ? AND school_id = ? AND status = 'open')")
+      .bind(crypto.randomUUID(), input.schoolId, input.tripId, `${trip.bus_name} / ${trip.route_name} • ${input.actor.name.slice(0, 80)}`, at, input.tripId, input.schoolId),
+  ]);
+  if (!marked.meta.changes) {
+    // Another phone pressed it first, or the trip closed in between.
+    const now = await db.prepare('SELECT status, breakdown_at FROM khotwa_bus_trips WHERE id = ? AND school_id = ?').bind(input.tripId, input.schoolId).first<{status: string; breakdown_at: string}>();
+    return now?.breakdown_at ? {ok: true, at: now.breakdown_at, already: true} : {ok: false, problem: 'trip_closed'};
+  }
+  return {ok: true, at, already: false};
 }
 
 // ---- the sticker behind the bus, and closing ------------------------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 'use client';
 // The page of the transport's office, the owner (صاحب النقل المدرسي) and the operations manager (مدير العمليات): today's trips and the alerts, then the setting-up (buses, routes and children, papers, cards, team, company). The operator watches and sets up;
 // the driver and the escort run the trips (app/bus/crew-home.tsx), so here a trip can be looked at and corrected but not started, scanned or closed.
-import {useCallback, useState} from 'react';
-import {Banknote, Bus, Check, FileText, Map, MapPin, QrCode, RefreshCw, Users, X} from 'lucide-react';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {Banknote, Bus, Check, FileText, Map, MapPin, QrCode, RefreshCw, ShieldAlert, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './bus.css';
 import {Badge, Card, Empty, Notice, PageHead, TabPanel, Tabs} from '../ui/kx';
@@ -18,12 +18,12 @@ import TeamTab from './operator-team';
 import PrintSheet from './print-sheet';
 import type {PrintItem} from './print-sheet';
 import TripPanel from './trip-panel';
-import {busPost} from './bus-api';
+import {busGet, busPost} from './bus-api';
 import type {Act, OperatorProps} from './operator-types';
-import type {Home} from './bus-types';
+import type {AlertOut, Home} from './bus-types';
 import {say, timeText} from '../../lib/bus-client';
 import type {Language} from '../../lib/bus-client';
-import {DIRECTION_LABELS} from '../../lib/bus-rules';
+import {ALERT_LABELS, DIRECTION_LABELS} from '../../lib/bus-rules';
 
 type Tab = 'today' | 'live' | 'buses' | 'routes' | 'papers' | 'cards' | 'team' | 'company';
 
@@ -51,12 +51,37 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
   const props: OperatorProps = {home, language, act, busy, showPrint};
   const alertCount = home.alerts.length;
 
+  // A page left open hears about a new alert (a child on the wrong bus, a bus that broke down) within half a minute: it asks only for the alerts, and reloads the whole page only when the
+  // list is not the one it shows. There is no phone push for the transport office; this is how the manager sees it while the page is open.
+  const shownAlerts = useRef('');
+  useEffect(() => { shownAlerts.current = home.alerts.map((alert) => alert.id).sort().join(','); }, [home.alerts]);
+  useEffect(() => {
+    let live = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void busGet<{alerts: AlertOut[]}>('?alerts=1').then((answer) => {
+        if (live && answer.ok && answer.json && answer.json.alerts.map((alert) => alert.id).sort().join(',') !== shownAlerts.current) reload();
+      });
+    }, 30_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [reload]);
+  // The alerts that came after the page was opened, until the manager says he has seen them (the first list is what he opened the page on).
+  const [seenAlerts, setSeenAlerts] = useState<string[] | null>(null);
+  if (seenAlerts === null) setSeenAlerts(home.alerts.map((alert) => alert.id));
+  const freshAlerts = seenAlerts ? home.alerts.filter((alert) => !seenAlerts.includes(alert.id)) : [];
+
   if (viewing) return <TripPanel tripId={viewing} language={language} canRun={false} onBack={() => { setViewing(''); reload(); }}/>;
 
   return <>
     <PageHead icon={<Bus size={26}/>} tone="green" title={t('النقل المدرسي', 'School bus')}
       description={t('تابع رحلات اليوم والتنبيهات، وجهّز الحافلات والمسارات والبطاقات والفريق. السائق والمرافق هما من يشغّلان الرحلة بهاتفيهما.', 'Follow today\'s trips and the alerts, and set up the buses, routes, cards and team. The driver and the escort run the trip with their phones.')}
       actions={<button type="button" className="kx-btn" onClick={reload}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>}/>
+    {freshAlerts.length > 0 && <Notice tone="red" icon={<ShieldAlert size={18}/>} role="alert" title={t('تنبيه جديد من الحافلات', 'New alert from the buses')}>
+      <ul className="bus-list">
+        {freshAlerts.slice(0, 5).map((alert) => <li key={alert.id} className="bus-row"><div><span className="bus-name">{say(ALERT_LABELS[alert.kind], language)}</span><span className="bus-sub">{alert.studentName && `${alert.studentName} • `}{alert.detail} • {timeText(alert.createdAt)}</span></div></li>)}
+      </ul>
+      <button type="button" className="kx-btn is-small" onClick={() => { setSeenAlerts(home.alerts.map((alert) => alert.id)); setTab('today'); }}><Check size={16}/><span className="kx-btn-text">{t('اطّلعت، افتح التنبيهات', 'Seen, open the alerts')}</span></button>
+    </Notice>}
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
     {notice && <Notice tone="green" icon={<Check size={18}/>} role="status">{notice}</Notice>}
     {print && <>

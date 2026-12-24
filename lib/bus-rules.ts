@@ -100,7 +100,7 @@ export function cleanPlace(lat: unknown, lng: unknown): {ok: true; place: {lat: 
 
 export const MANUAL_REASONS = ['card_forgotten', 'card_damaged', 'device_down', 'other'] as const;
 export const SKIP_REASONS = ['absent', 'with_parent', 'other'] as const;
-export const VOID_REASONS = ['wrong_child', 'double_scan', 'other'] as const;
+export const VOID_REASONS = ['wrong_child', 'double_scan', 'wrong_bus', 'other'] as const;
 export const REASON_LABELS: Record<string, {ar: string; en: string}> = {
   card_forgotten: {ar: 'نسي البطاقة', en: 'Forgot the card'},
   card_damaged: {ar: 'البطاقة تالفة', en: 'Card damaged'},
@@ -109,6 +109,7 @@ export const REASON_LABELS: Record<string, {ar: string; en: string}> = {
   with_parent: {ar: 'مع ولي الأمر', en: 'With the parent'},
   wrong_child: {ar: 'مسح طالب خطأ', en: 'Wrong child scanned'},
   double_scan: {ar: 'مسح مكرر', en: 'Scanned twice'},
+  wrong_bus: {ar: 'أُنزل لأنه في الباص الخطأ', en: 'Taken off: the wrong bus'},
   other: {ar: 'سبب آخر', en: 'Other'},
 };
 const REASON_CODES = {manual: MANUAL_REASONS, skip: SKIP_REASONS, void: VOID_REASONS} as const;
@@ -298,20 +299,51 @@ export function clockText(iso: string): string {
 export const BUS_NOTICE_TITLE = 'الحافلة المدرسية';
 
 /** What the parent reads in the inbox. The stop is named only when the child boarded or left at a stop (the school is '' and says «المدرسة»). */
-export function noticeBody(input: {kind: 'board' | 'alight' | 'void'; studentName: string; busName: string; stopName: string; occurredAt: string; voidedKind?: 'board' | 'alight'}): string {
+export type NoticeKind = 'board' | 'alight' | 'void' | 'wrong' | 'void_wrong';
+export function noticeBody(input: {kind: NoticeKind; studentName: string; busName: string; stopName: string; occurredAt: string; voidedKind?: 'board' | 'alight'}): string {
   const name = firstName(input.studentName) || 'ابنك';
   const clock = clockText(input.occurredAt);
   const bus = input.busName ? ` (${input.busName})` : '';
   const place = input.stopName ? input.stopName : 'المدرسة';
   if (input.kind === 'board') return `صعد ${name} إلى الحافلة${bus} من ${place} الساعة ${clock}.`;
   if (input.kind === 'alight') return `نزل ${name} من الحافلة${bus} عند ${place} الساعة ${clock}.`;
+  // A card shown on a bus that is not the child's: told at once, in words that say what the school did and what it asks of the parent.
+  if (input.kind === 'wrong') return `حاول ${name} ركوب حافلة${bus} ليست حافلته الساعة ${clock}، وتم تنبيه السائق لإنزاله قبل انطلاقها. إن لم يكن هذا متوقعًا فتواصل مع المدرسة.`;
+  if (input.kind === 'void_wrong') return `أُنزل ${name} من الحافلة${bus} التي ليست حافلته، وهو الآن خارجها. للاستفسار تواصل مع المدرسة.`;
   const what = input.voidedKind === 'alight' ? 'نزوله' : 'صعوده';
   return `تصحيح: أُلغي تسجيل ${what} الذي وصلك قبل قليل عن ${name}${bus}. نعتذر عن الخطأ.`;
 }
 
+// ---- a late bus and a broken-down bus ---------------------------------------------------------------------------------------------------
+
+/**
+ * When the parent is told the bus is late (docs/SCHOOL-BUS.md «A late bus»). `thresholdMin` is how much later than its usual time the bus must be expected before anybody is told:
+ * ten minutes, so that a parent who is told is told for a reason and does not learn to switch the notices off. A child is told at most `maxPerChild` times on one trip, and the
+ * second only when the delay has grown by `growStepMin` since the first. The check runs from the crew's position points, at most once in `checkEveryMs`; a position older than
+ * `freshPositionSec` is not used, and without one nobody is told (the notice carries the time the bus is expected, and a phone that is not sending is not a bus that is out). A delay
+ * above `maxLateMin` is no delay but a trip that was started at the wrong time, and tells nobody.
+ */
+export const BUS_LATE = {thresholdMin: 10, maxPerChild: 2, growStepMin: 15, checkEveryMs: 60_000, freshPositionSec: 120, maxLateMin: 120} as const;
+
+/** «The bus is late»: with the time it is now expected when there is one (about, in whole minutes), and else by how much it is late. */
+export function lateBody(input: {studentName: string; busName: string; expectedInMin: number | null; lateByMin: number}): string {
+  const name = firstName(input.studentName) || 'ابنك';
+  const bus = input.busName ? ` (${input.busName})` : '';
+  if (input.expectedInMin !== null) return `حافلة ${name}${bus} متأخرة عن موعدها المعتاد، والوصول المتوقع بعد ${Math.max(1, Math.round(input.expectedInMin))} دقيقة تقريبًا. يتغيّر هذا الوقت تلقائيًا في صفحة الحافلة.`;
+  return `حافلة ${name}${bus} متأخرة عن موعدها المعتاد بنحو ${Math.max(1, Math.round(input.lateByMin))} دقيقة. سيظهر الوقت المتوقع في صفحة الحافلة حين يصل موقعها.`;
+}
+/** The crew pressed the breakdown button. A child who is already on the bus is told that too; a child who is waiting is told his bus will not come as it was. */
+export function breakdownBody(input: {studentName: string; busName: string; onBus: boolean}): string {
+  const name = firstName(input.studentName) || 'ابنك';
+  const bus = input.busName ? ` (${input.busName})` : '';
+  return input.onBus
+    ? `تعطّلت الحافلة${bus} و${name} على متنها مع طاقمها، وجارٍ إرسال حافلة بديلة. للاستفسار تواصل مع المدرسة.`
+    : `تعطّلت حافلة ${name}${bus}، وجارٍ إرسال حافلة بديلة. للاستفسار تواصل مع المدرسة.`;
+}
+
 // ---- alerts and problems --------------------------------------------------------------------------------------------------------------
 
-export const ALERT_KINDS = ['left_on_bus', 'unaccounted', 'unexpected_rider', 'no_rear_check'] as const;
+export const ALERT_KINDS = ['left_on_bus', 'unaccounted', 'unexpected_rider', 'no_rear_check', 'breakdown'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const isAlertKind = (value: unknown): value is AlertKind => typeof value === 'string' && (ALERT_KINDS as readonly string[]).includes(value);
 export const ALERT_LABELS: Record<AlertKind, {ar: string; en: string}> = {
@@ -319,6 +351,7 @@ export const ALERT_LABELS: Record<AlertKind, {ar: string; en: string}> = {
   unaccounted: {ar: 'طالب لم يُمسح ولم يُسجَّل غيابه عند محاولة إغلاق الرحلة', en: 'A child was neither scanned nor marked absent when the trip was about to close'},
   unexpected_rider: {ar: 'طالب صعد في باص ليس باصه', en: 'A child boarded a bus that is not his'},
   no_rear_check: {ar: 'لم يُمسح ملصق مؤخرة الباص بعد آخر صعود أو نزول', en: 'The sticker behind the bus was not scanned after the last boarding or leaving'},
+  breakdown: {ar: 'تعطّل الباص أثناء الرحلة', en: 'The bus broke down during the trip'},
 };
 
 export const BUS_PROBLEMS = {

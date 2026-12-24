@@ -66,13 +66,17 @@ export default function ChildBus({child, language}: {child: BusChild; language: 
   if (!mine) return <Card tone="teal" icon={<Bus size={18}/>} title={t('الحافلة المدرسية', 'School bus')}><Empty icon={<Bus size={24}/>}>{t('ابنك غير مسجّل في خدمة الحافلة. إن كان يركب حافلة المدرسة فاطلب من مشغّل النقل تسجيله.', 'Your child is not registered for the bus. If he rides the school bus, ask the bus operator to register him.')}</Empty></Card>;
 
   const state = STATE[mine.bus.today.state];
+  // His last row today is a boarding on a bus that is not his, and nobody took him off yet.
+  const wrongNow = mine.bus.today.state === 'on_bus' && mine.bus.today.lines[mine.bus.today.lines.length - 1]?.wrong === true;
   return <>
     <Card tone="teal" icon={<Bus size={18}/>} title={t('الحافلة المدرسية', 'School bus')} description={t('يصلك إشعار عند صعود ابنك إلى الحافلة ونزوله منها، وتجد تفاصيله في صندوق الإشعارات.', 'You get a notice when your child gets on and off the bus; the details are in your inbox.')}>
-      <Badge tone={state.tone}>{state[language]}</Badge>
+      <Badge tone={wrongNow ? 'red' : state.tone}>{wrongNow ? t('على حافلة غير حافلته', 'On a bus that is not his') : state[language]}</Badge>
       {mine.bus.today.lines.length > 0 && <ul className="kx-list">
         {mine.bus.today.lines.map((line) => <li key={`${line.at}-${line.kind}`}>
           <span dir="ltr">{line.clock}</span>
-          <span>{line.kind === 'board' ? t('صعد الحافلة', 'Got on') : line.kind === 'alight' ? t('نزل من الحافلة', 'Got off') : t('لا يركب اليوم', 'Not riding today')}{line.busName && ` • ${line.busName}`}{line.stopName && ` • ${line.stopName}`}</span>
+          {line.wrong
+            ? <span><Badge tone="red">{t('حافلة ليست حافلته', 'Not his bus')}</Badge> {t('حاول ركوب حافلة غير حافلته وأُبلغ السائق لإنزاله', 'He tried to board a bus that is not his and the driver was told to take him off')}{line.busName && ` • ${line.busName}`}</span>
+            : <span>{line.kind === 'board' ? t('صعد الحافلة', 'Got on') : line.kind === 'alight' ? t('نزل من الحافلة', 'Got off') : t('لا يركب اليوم', 'Not riding today')}{line.busName && ` • ${line.busName}`}{line.stopName && ` • ${line.stopName}`}</span>}
         </li>)}
       </ul>}
     </Card>

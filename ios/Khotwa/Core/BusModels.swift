@@ -235,6 +235,24 @@ struct BusLogRow: Decodable, Equatable, Identifiable {
     let voided: Bool
 }
 
+/// A child who showed his card on a bus that is not his, and the bus and route he does ride (the ones of this trip's direction first).
+struct BusWrongBus: Decodable, Equatable, Identifiable {
+    let eventId: String
+    let studentId: String
+    let studentName: String
+    let routes: [BusWrongRoute]
+
+    var id: String { eventId }
+}
+
+struct BusWrongRoute: Decodable, Equatable, Identifiable {
+    let busName: String
+    let routeName: String
+    let direction: String
+
+    var id: String { busName + "/" + routeName + "/" + direction }
+}
+
 struct BusTrip: Decodable, Equatable, Identifiable {
     let id: String
     let busId: String
@@ -257,7 +275,14 @@ struct BusTrip: Decodable, Equatable, Identifiable {
     let log: [BusLogRow]
     /// True while the trip is open and no child is still waiting: every child is on the bus, got off, or is not riding.
     let allAccounted: Bool?
+    /// Children on this bus who are not on its list and still on it: the driver is asked to take each off. Missing in an older server's answer.
+    let wrong: [BusWrongBus]?
+    /// When the crew pressed the breakdown button (empty or missing: the bus has not broken down), and who pressed it.
+    let breakdownAt: String?
+    let breakdownByName: String?
 
+    var wrongList: [BusWrongBus] { wrong ?? [] }
+    var isBrokenDown: Bool { !(breakdownAt ?? "").isEmpty }
     var isOpen: Bool { status == "open" }
     var isAllAccounted: Bool { allAccounted == true }
 }
@@ -289,6 +314,14 @@ struct BusWritten: Decodable, Equatable {
     let ok: Bool
     let duplicate: Bool
     let event: BusEvent
+    let trip: BusTrip?
+    /// Set when the card was shown on a bus that is not the child's: who he is and where he belongs.
+    let wrongBus: BusWrongBus?
+}
+
+/// What the breakdown step answers.
+struct BusBreakdownDone: Decodable, Equatable {
+    let ok: Bool
     let trip: BusTrip?
 }
 

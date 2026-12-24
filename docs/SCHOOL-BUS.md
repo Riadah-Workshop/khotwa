@@ -110,16 +110,61 @@ and class are all anyone on a bus ever sees of him.
    recent row counts there; a reader that only boards, or only leaves, never swallows a row that is the other way.
 4. **When the camera or card fails.** The driver enters the child by hand with a reason: `card_forgotten`, `card_damaged`, `device_down`, or `other` with a few
    words. «Not riding today» (`absent`, `with_parent`, `other`) takes the child's place so the trip can close. The parent gets the **same notice** either way.
-5. **A child who is not on the list** is accepted, marked `not_on_route`, and an alert is raised for the school.
-6. **Corrections.** A wrong row is taken back by a `void` row (reason `wrong_child`, `double_scan`, `other`); the original stays in the log, marked. A row is
+5. **A child who is not on the list** is accepted, marked `not_on_route`, and an alert is raised for the school. He is a stranger unless he is on **this route now** (a child put on
+   the route after the trip started is not). See «The wrong bus» below.
+6. **Corrections.** A wrong row is taken back by a `void` row (reason `wrong_child`, `double_scan`, `wrong_bus`, `other`); the original stays in the log, marked. A row is
    taken back once; a correction cannot be taken back.
 7. **At the school / the end of the route.** Children leave with the card. Then the driver walks to the back and **scans the sticker** fixed there.
 8. **Close.** The trip closes only when nobody is on the bus, no child is still «pending» (every one has boarded, left or been marked not riding), and the
    sticker was scanned **after the last change**. Otherwise the answer says why, and the refusal itself is raised to Student Affairs (`left_on_bus`,
    `unaccounted`, `no_rear_check`). A closed trip takes no more rows and is never reopened.
 
-Alerts: `left_on_bus`, `unaccounted`, `unexpected_rider`, `no_rear_check`. A clean close settles the first, second and last by itself; an unexpected rider stays
-until a person reads it and writes what was done.
+Alerts: `left_on_bus`, `unaccounted`, `unexpected_rider`, `no_rear_check`, `breakdown`. A clean close settles the first, second and fourth by itself; an unexpected rider and a
+breakdown stay until a person reads them and writes what was done.
+
+### The wrong bus
+
+Every child is tied to a route and so to a bus. When a child's card is read on a bus that is **not his** (he is neither on the trip's list nor on the route now), three things
+happen at once, from the one scan:
+
+* **The driver's screen** is answered with `wrongBus` (the child, and the bus and route he does ride, those of this trip's direction first) and shows a red banner **«هذا الطالب ليس من
+  مسارك»** with his name and his own bus and route, and the phone buzzes three times. The trip view (`trip.wrong`) lists every such child who is still on the bus, so the escort's phone, a
+  fixed reader's scan and the operator's screen show him too, whichever way he was read. The driver chooses **«أنزلته»** (a `void` with the reason `wrong_bus`, which the parent is told) or
+  **«سيبقى معي»** (this screen forgets him; the school's alert stays). A fixed reader's answer carries only `wrong: true` (it hangs in a bus full of other children, so no route is sent to it).
+* **The school**: the `unexpected_rider` alert, now saying which bus he was on and which he belongs to («الباص الأول / ذهاب الورود • باصه: الباص الثاني / ذهاب الشمال», or «لا مسار مسجّل له»).
+  The transport manager's page asks for the alerts alone every 30 seconds while it is open (`GET /api/bus?alerts=1`), reloads itself only when the list changed, and shows a red banner for
+  an alert that came after the page was opened.
+* **The parent**: an `important` inbox notice **instead of** «صعد»: «حاول X ركوب حافلة (…) ليست حافلته الساعة …، وتم تنبيه السائق لإنزاله قبل انطلاقها.» When the driver takes him off with
+  the reason `wrong_bus`, a follow-up: «أُنزل X من الحافلة (…) التي ليست حافلته.» Any other reason for taking the row back sends the ordinary correction. The push says «حاول أحد أبنائك
+  ركوب حافلة ليست حافلته» and names nobody. The parent's page shows the row in red and the state «على حافلة غير حافلته» until he is taken off.
+
+The child stays recorded as having boarded (the school must know where he is); only the words about him change.
+
+### A late bus and its expected time
+
+Each stop of a trip keeps its **usual time** (`khotwa_bus_trip_stops.planned_at`), written when the trip starts: a hand-drawn route's time on the stop, or an automatic route's start time plus
+the minutes the day's plan gives the stop (`lib/bus-late.ts plannedAt`, Riyadh time). A stop with no time, and the «no place» and «absent» stops, are never called late.
+
+The expected arrival is **approximate**: from the bus's newest position (no older than 120 seconds) through the stops it has not reached, the straight line made 1.35 times longer for the road, at 25 km/h, with 45
+seconds at each stop on the way — the same constants as the route planner. It is worked out again for every position and every look at the parent's page (`live.expectedInMin`, `live.lateByMin`), so the
+screen follows the bus (the parent's page asks every 10 seconds while his trip is open).
+
+The parent is **notified** (`lib/bus-late-run.ts`) only when all of these hold: the bus is late for his child's stop by **10 minutes or more** (`BUS_LATE.thresholdMin`; either the usual time has passed
+without the bus arriving, or the way still to go ends 10 minutes after it); there is a **recent position**; the child is still **waiting** (to school: not yet boarded; home: on the bus and his stop not reached); the delay is
+not above two hours (a trip started at the wrong time tells nobody); and no breakdown was reported. The notice is «حافلة X (الباص) متأخرة عن موعدها المعتاد، والوصول المتوقع بعد N دقيقة تقريبًا.» A child is told **at most
+twice on one trip**, the second time only when the delay has grown by 15 minutes since the first. The rows in `khotwa_bus_trip_notices` (trip, child, kind, number) are what stop a notice being sent twice and what the next check reads.
+
+There is no scheduler in the platform, so the check runs when something already happens: after each kept position of the driver's phone and when a crew or office screen reads the open trip, and at most
+once a minute for a trip (one `UPDATE` of `late_checked_at` claims it). **A trip that was never started, or whose phone sends no position, is not detected.**
+
+### A bus that broke down
+
+The **«تعطّل الباص»** button (the crew of the bus or the operations manager; the website asks first, the iPhone confirms) writes `breakdown_at` and `breakdown_by_name` on the trip (once), raises a `breakdown` alert for the
+school, and tells the parent of **every child who is still waiting or still on the bus** (not one who got off, not one who is not riding): «تعطّلت حافلة X (…)، وجارٍ إرسال حافلة بديلة.», and for a child already on board «… و X على
+متنها مع طاقمها …». The notice is `important`, one per child and trip (`bus-breakdown-<trip>-<child>-1`); a notice that failed is sent again while somebody has the trip open. After it nobody is told «late», and the
+parent's page shows «تعطّلت الحافلة» in place of an arrival time. There is **no automatic «the bus is moving again»** notice.
+
+There is no phone push for the transport manager (the push is for parents' phones): he sees the alerts on his page, which refreshes itself.
 
 ### The evidence
 
@@ -167,7 +212,9 @@ platform depends on one make.
 * A **push** so the phone lights up. It carries **no child name, no bus, no place and no time** (a lock screen is read by anyone holding the phone); the details
   are in the inbox. A push that fails is retried by a sweep (5 attempts over two hours) whenever the app reads a trip.
 * A child whose number nobody has signed in with has the notice waiting in the inbox; none is invented.
-* The page `/api/parent/bus`: the child's bus and stop (each direction), today's rows in order, and the card to show.
+* The page `/api/parent/bus`: the child's bus and stop (each direction), today's rows in order (a boarding on the wrong bus is marked), the card to show, and, while his trip is open and he is waiting for the bus
+  or on it, the bus on the map with **the expected arrival**, the delay, and «the bus broke down».
+* Three more notices, all `important` except the late one: the wrong bus, a late bus and a breakdown (see above). Their pushes say «حاول أحد أبنائك ركوب حافلة ليست حافلته»، «حافلة أحد أبنائك متأخرة عن موعدها»، «تعطّلت حافلة أحد أبنائك» and name nobody.
 
 Student Affairs' «sent» list does not show these (they are not messages anybody wrote).
 
@@ -308,6 +355,7 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 ## What the owner does
 
+0. For the wrong-bus, late-bus and breakdown notices (migration `0060`): merge, redeploy, and that is all. It adds columns with empty defaults and the table `khotwa_bus_trip_notices`, and rebuilds `khotwa_bus_alerts` to allow the kind `breakdown`; until it is applied the diagnostics page lists `khotwa_bus_trip_notices`, `khotwa_bus_trip_stops.planned_at` and the three new trip columns as missing. A trip that started before the migration has no usual times, so it is never called late.
 1. **Merge, then redeploy** in Coolify: the migration `0058` (the owner kind, the fleet's make and type, the automatic routes, the papers, the fee and the school's place) is applied with the others; it rebuilds `khotwa_bus_accounts` to allow the new kind and keeps every row. Until it is applied the diagnostics page lists `khotwa_bus_documents` and the new columns as missing. The migrations `0053`, `0054`, `0055` (live position, trails, pick-up places), `0056` (the sign-in number of drivers and escorts) and `0057` (the speed limit and the safe-driving score of each trip) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
    `login_stamps`). Nothing is needed in GitHub secrets. Until `0056` is applied the diagnostics page lists `khotwa_bus_accounts.login_identifier` as missing and a number sign-in finds no account; until `0057` is applied it lists `khotwa_bus_settings` and `khotwa_bus_trip_scores`, and the tracking screens show their error line (the trip still closes: scoring is best effort).
 2. The system administrator makes the school's **owner** (or Student Affairs makes the operations manager); the owner sets the monthly fee, the school's place and the operations manager; the operations manager creates the

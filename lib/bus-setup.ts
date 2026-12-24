@@ -357,6 +357,7 @@ export function eraseSchoolBus(db: D1Database, schoolId: string): D1PreparedStat
   const ofTrips = `trip_id IN (SELECT id FROM khotwa_bus_trips WHERE school_id = ?)`;
   return [
     db.prepare('DELETE FROM khotwa_bus_notices WHERE school_id = ?').bind(schoolId),
+    db.prepare('DELETE FROM khotwa_bus_trip_notices WHERE school_id = ?').bind(schoolId),
     db.prepare('DELETE FROM khotwa_bus_alerts WHERE school_id = ?').bind(schoolId),
     db.prepare('DELETE FROM khotwa_bus_events WHERE school_id = ?').bind(schoolId),
     db.prepare(`DELETE FROM khotwa_bus_trip_riders WHERE ${ofTrips}`).bind(schoolId),
