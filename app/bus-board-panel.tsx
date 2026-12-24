@@ -7,7 +7,7 @@ import './ui/kx.css';
 import './bus/bus.css';
 import {Badge, Card, Empty, Notice, TabPanel, Tabs} from './ui/kx';
 import AlertList from './bus/alert-list';
-import LivePanel from './bus/live-panel';
+import TrackingPanel from './bus/tracking-panel';
 import {schoolGet, schoolPost, staffGet, staffPost} from './bus/bus-api';
 import type {BusAnswer} from './bus/bus-api';
 import {NewPassword, NewStaffForm} from './bus/staff-login';
@@ -68,7 +68,7 @@ export default function BusBoardPanel({language, readOnly, students}: {language:
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
     <Tabs idPrefix="busboard" label={t('أقسام النقل المدرسي', 'School bus sections')} rtl={!en} value={tab} onChange={(id) => setTab(id as Tab)} items={[
       {id: 'today', label: t('رحلات اليوم', 'Today\'s trips'), icon: <Bus size={18}/>, tone: 'green', badge: alertCount},
-      {id: 'live', label: t('الخريطة المباشرة', 'Live map'), icon: <Map size={18}/>, tone: 'blue'},
+      {id: 'live', label: t('التتبع والقيادة', 'Tracking and driving'), icon: <Map size={18}/>, tone: 'blue'},
       {id: 'child', label: t('سجل طالب', 'A child\'s record'), icon: <UserRound size={18}/>, tone: 'blue'},
       {id: 'staff', label: t('الحسابات', 'Accounts'), icon: <Users size={18}/>, tone: 'teal'},
     ]}/>
@@ -109,7 +109,7 @@ export default function BusBoardPanel({language, readOnly, students}: {language:
         </li>)}</ul>}
       </Card>}
     </TabPanel>
-    <TabPanel idPrefix="busboard" id="live" active={tab === 'live'}>{tab === 'live' && <LivePanel language={language} source="school"/>}</TabPanel>
+    <TabPanel idPrefix="busboard" id="live" active={tab === 'live'}>{tab === 'live' && <TrackingPanel language={language} endpoint="/api/bus-school" idPrefix="trkbd"/>}</TabPanel>
     <TabPanel idPrefix="busboard" id="child" active={tab === 'child'}><ChildRecord language={language} students={students}/></TabPanel>
     <TabPanel idPrefix="busboard" id="staff" active={tab === 'staff'}><StaffAccounts language={language} readOnly={readOnly}/></TabPanel>
   </section>;

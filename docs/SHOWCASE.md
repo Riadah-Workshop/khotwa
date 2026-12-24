@@ -1,17 +1,18 @@
 # Presentation and simulations («تقديمي» and «المحاكاة»)
 
 Public pages on the website that show Khotwa and Fushati to people who have no account: a **presentation** (the slides of the Khotwa and Fushati deck) and
-four **simulations** (phones side by side, driven by the visitor). They open for everybody, signed in or not, in Arabic (default) and English (`?lang=en`),
+five **simulations** (phones side by side, driven by the visitor). They open for everybody, signed in or not, in Arabic (default) and English (`?lang=en`),
 and each page keeps the same address when its content changes.
 
 | Address | What it shows |
 |---|---|
-| `/presentation` | The 49 slides, one at a time, scaled to the window. Jump list by section, previous/next, presenter notes (`N`), full screen (`F`), arrow keys (the direction follows the language), swipe, a link to one slide (`#bus-live`), print to PDF (one slide per page). |
+| `/presentation` | The 51 slides, one at a time, scaled to the window. Jump list by section, previous/next, presenter notes (`N`), full screen (`F`), arrow keys (the direction follows the language), swipe, a link to one slide (`#bus-live`), print to PDF (one slide per page). |
 | `/simulation` | «How the simulation works»: what it is, how to use it, what is real and what is sample, privacy, and a card for each simulation. |
 | `/simulation/fushati` | Fushati: the parent and the cafeteria employee (sign in, top-up, QR card, allowed items, scan, verification, sale, parent update). |
 | `/simulation/fushati-admin` | Fushati: the cafeteria manager and the employee: adding a product by barcode (known barcode asks only for the quantity; a new barcode asks for the name once and waits at price 0 for the manager), pricing and approval, permissions, stock, sales and reports. |
 | `/simulation/agent` | The Student Affairs agent's day with the parent: the round, the repeated-absence follow-up and WhatsApp notice, the absence excuse («قيد المراجعة» → «تمت المراجعة»), leave, a complaint, an activity approval. |
 | `/simulation/bus` | The school bus: transport manager set-up, the parent's pick-up place with consent and absence excuse, the driver's trip (start, arrive, the 3-minute check, scan, hand entry with a reason, «all students counted»), the rear sticker, and the close that is refused until it is done. |
+| `/simulation/tracking` | Live tracking, history and safe driving on one trip: the driver's phone sends a position, the transport manager sees the bus live with its driver and a running score, the school manager sees only his school's buses, and the administrator sees every school. The buttons drive the bus (speed up, brake hard, stop 5 minutes) and the same rules as the platform count the findings (over the limit, sudden change of speed, long stop away from a stop); closing saves the score, and the history replays the trip on the map. |
 
 `/simulation/` and `/presentation/` (one trailing slash) are accepted. Any other address under them is not public and goes to the sign-in as before.
 

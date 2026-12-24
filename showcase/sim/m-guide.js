@@ -17,9 +17,10 @@
     sm_fushati: ["Fushati: parent and employee", "فسحتي: ولي الأمر والموظف"], sm_fushati_d: ["From topping up the wallet and the QR card to a sale at the counter and the parent's update.", "من شحن المحفظة وبطاقة QR إلى البيع عند الكاونتر وتحديث ولي الأمر."],
     sm_fadmin: ["Fushati: manager and employee", "فسحتي: المدير والموظف"], sm_fadmin_d: ["Adding products by barcode, pricing and approving them, permissions, stock, sales and reports.", "إضافة المنتجات بالباركود وتسعيرها واعتمادها، والصلاحيات والمخزون والمبيعات والتقارير."],
     sm_agent: ["Student Affairs agent", "وكيل شؤون الطلاب"], sm_agent_d: ["A day: the round, repeated absence, excuse, leave, complaint and activity approval.", "يوم كامل: الجولة والغياب المتكرر والعذر والاستئذان والشكوى وموافقة النشاط."],
+    sm_track: ["Bus tracking and safe driving", "تتبع الحافلات والقيادة الآمنة"], sm_track_d: ["Live position, trip history with replay, the safe-driving score, and who sees what: transport manager, school manager, administrator.", "الموقع المباشر وسجل الرحلات مع إعادة التشغيل ودرجة القيادة الآمنة، ومن يرى ماذا: مدير النقل ومدير المدرسة ومدير النظام."],
     sm_bus: ["School bus", "الحافلة المدرسية"], sm_bus_d: ["Parent, driver and transport manager on one trip, from set-up to a safe close.", "ولي الأمر والسائق ومدير النقل في رحلة واحدة، من التجهيز إلى الإغلاق الآمن."]
   });
-  var LIST = [["fushati", "/simulation/fushati"], ["fadmin", "/simulation/fushati-admin"], ["agent", "/simulation/agent"], ["bus", "/simulation/bus"]];
+  var LIST = [["fushati", "/simulation/fushati"], ["fadmin", "/simulation/fushati-admin"], ["agent", "/simulation/agent"], ["bus", "/simulation/bus"], ["track", "/simulation/tracking"]];
   Sim.links = false;
   Sim.mod("guide", {
     init: function () { return {}; },

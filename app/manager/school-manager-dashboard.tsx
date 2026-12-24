@@ -1,11 +1,12 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
-import {Bell, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, UserRound, X} from 'lucide-react';
+import {Bell, Bus, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, UserRound, X} from 'lucide-react';
 import '../ui/kx.css';
 import './manager.css';
 import {Badge, Card, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
 import InboxPanel from '../inbox/inbox-panel';
+import TrackingPanel from '../bus/tracking-panel';
 import {useInboxCount} from '../inbox/use-inbox-count';
 import {attendanceName, attendanceTone, buildReportCsv, formatMoney, monthLabel, rankedBars, reportFileName, sumValues, trendColumns} from './manager-logic';
 import {insightsCsvRows} from '../../lib/manager-insights';
@@ -14,7 +15,7 @@ import type {ManagerReport, Slice} from './manager-logic';
 import {downloadText} from '../../lib/download';
 import {addDays, riyadhToday} from '../../lib/dates';
 
-type Section = 'overview' | 'work' | 'trends' | 'cafeteria';
+type Section = 'overview' | 'work' | 'trends' | 'cafeteria' | 'bus';
 type CafeteriaSummary = {name: string; purchases: number; sales_minor: number};
 type LoadState = {key: string; data: ManagerReport | null; error: string};
 
@@ -97,7 +98,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
   }, [printAll]);
 
   const openSection = useCallback((value: string) => {
-    if (value === 'overview' || value === 'work' || value === 'trends' || value === 'cafeteria') setSection(value);
+    if (value === 'overview' || value === 'work' || value === 'trends' || value === 'cafeteria' || value === 'bus') setSection(value);
   }, []);
 
   function downloadCsv() {
@@ -161,6 +162,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
           {id: 'work', label: t('عمل وكيل الشؤون', 'Student Affairs work'), icon: <ClipboardList size={18}/>, tone: 'teal'},
           {id: 'trends', label: t('الطلاب والاتجاه', 'Students & trend'), icon: <GraduationCap size={18}/>, tone: 'violet'},
           {id: 'cafeteria', label: t('مقصف فسحتي', 'Fushati cafeteria'), icon: <ShoppingBasket size={18}/>, tone: 'amber'},
+          {id: 'bus', label: t('النقل المدرسي', 'School transport'), icon: <Bus size={18}/>, tone: 'green'},
         ]}/>
 
         <TabPanel idPrefix="mgr" id="overview" active={showing('overview')}>
@@ -222,6 +224,10 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
               {cafeterias.map(c => <Stat key={c.name} icon={<ShoppingBasket size={22}/>} tone="amber" label={c.name} value={<>{formatMoney(c.sales_minor)} <small>{t('ر.س', 'SAR')}</small></>} hint={t(`العمليات: ${c.purchases}`, `Purchases: ${c.purchases}`)}/>)}
             </div>}
           </Card>
+        </TabPanel>
+
+        <TabPanel idPrefix="mgr" id="bus" active={section === 'bus'}>
+          {section === 'bus' && <TrackingPanel language={lang} endpoint="/api/manager/bus" idPrefix="trkmg"/>}
         </TabPanel>
       </>}
 

@@ -49,6 +49,7 @@ const SCHOOL_ID_FROM_REQUEST = {
   'app/api/admin/records/route.ts': 'main_admin only',
   'app/api/admin/students/route.ts': 'main_admin only',
   'app/api/admin/restore/route.ts': 'main_admin only',
+  'app/api/admin/bus-tracking/route.ts': "main_admin only (route checks the role); read only: the ?school= is looked up in khotwa_schools (a malformed id, 'default' or an unknown id is a 404) and only names which school's bus tracking the administrator reads",
   'app/api/parent/report/route.ts': "a parent only: the ?schoolId= must be one of the schools the platform's own membership records link to her phone (parentLinkedSchools), and the child must be on her own grant there; a school she is not linked to answers 404 as if it did not exist",
   'app/api/inbox/route.ts': "main_admin only, in one place: the ?schools= list of the audience preview names the schools an ANNOUNCEMENT is aimed at; it never chooses the school a request runs in (that stays the session's), and the route refuses it for every other role",
 };

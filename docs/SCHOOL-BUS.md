@@ -9,12 +9,13 @@ a child is unaccounted for, and a log nobody can quietly edit.
 Rules (pure, tested): `lib/bus-rules.ts`. Signed codes: `lib/bus-card.ts`. Trip logic: `lib/bus-trips.ts`. Setup: `lib/bus-setup.ts`. Parent notices:
 `lib/bus-notify.ts`. Accounts: `lib/bus-staff.ts`, `lib/bus-account.ts`. School side: `lib/bus-school.ts`. Shared HTTP helpers: `lib/bus-http.ts`.
 Routes: `app/api/bus` (bus staff), `app/api/bus-device` (readers), `app/api/bus-staff` and `app/api/bus-school` (Student Affairs), `app/api/parent/bus`
-(parents). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`, `drizzle/0055_school_bus_live.sql`.
+(parents), `app/api/manager/bus` (school manager, read only), `app/api/admin/bus-tracking` (system administrator). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`, `drizzle/0055_school_bus_live.sql`, `drizzle/0056_bus_staff_id_login.sql`, `drizzle/0057_bus_tracking_safety.sql`.
 Website screens: `app/bus/` (home `/bus` for the operator, driver and escort: `operator*.tsx`, `crew-home.tsx`, `trip-panel.tsx`, `bus-scanner.tsx`, `print-sheet.tsx`),
-`app/bus/bus-tracker.ts`, `bus-map.tsx`, `live-panel.tsx`, `absence-list.tsx` (live position, the map, absences),
+`app/bus/bus-tracker.ts`, `bus-map.tsx`, `absence-list.tsx` (live position, the map, absences), `app/bus/tracking-*.tsx` (tracking and safe driving, below),
 `app/bus-board-panel.tsx` (Student Affairs, «النقل المدرسي»), `app/parent/child-bus.tsx`, `bus-live-card.tsx`, `bus-home-card.tsx` (parent, «الحافلة»). Pure helpers for the screens (labels, head-counts,
 the offline queue): `lib/bus-client.ts`; for places and positions: `lib/bus-places.ts`.
-Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-places.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, plus the role matrix, the read-only check and the tenancy scan.
+Tracking and safe driving: `lib/bus-safety.ts` (pure analysis), `lib/bus-tracking.ts` (database).
+Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-places.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, `scripts/test-bus-safety.mjs`, `scripts/test-bus-tracking.mjs`, plus the role matrix, the read-only check and the tenancy scan.
 
 ## The screens
 
@@ -26,7 +27,7 @@ Both the website (`app/bus/`) and the iPhone app (`ios/Khotwa/Features/Bus/`) ca
   scan a card with the camera or type the code, **add by hand** (with a reason, same parent notice), find a child by name only inside the open trip,
   the log with «take back», and the **close card** that lists what is missing (rear-of-bus sticker, head-count, children not accounted for).
 * **Offline**: scans are kept on the phone (150 at most, 24 hours) and sent when the connection is back, with their own time; hand entries need a connection.
-* **Operator and Student Affairs**: a «الخريطة المباشرة» tab (open trips, where each bus is, not-updating warning, the trail of a trip); the operator and the drivers also see the children who will not ride today / the next school day.
+* **Transport manager, Student Affairs, school manager, system administrator**: tracking and safe driving (the section below): now, history with replay, and the drivers. The operator and the drivers also see the children who will not ride today / the next school day.
 * **Student Affairs**: the day's trips, alerts (resolve with a note), one trip's evidence, one child's record, and the bus accounts.
 * **Parent**: today's state of the child on the bus, the day's lines, the assignment, the child's card QR, where the bus is now (while the child waits for it or is on it), and the child's pick-up place on the map (with consent).
 **On the iPhone** (`BusStaffHome`): the driver and the escort have the day's routes, start, the trip screen (counts, due reminders, stops with «we arrived», the camera that
@@ -42,8 +43,9 @@ card QR. A scan without a signal is kept on the phone (150, a day) and sent when
 | **Operator** («مشغّل النقل المدرسي») | `bus_staff`, kind `operator`. **One active operator per school.** | Sets everything up: buses, crew, routes, stops, riders, printed cards, the sticker behind each bus, readers. Creates drivers and escorts. Can enter a child by hand, mark «not riding today» and take a wrong row back. **Cannot start, scan or close a trip.** |
 | **Driver** («سائق الحافلة») | `bus_staff`, kind `driver` | Runs the trips of the buses he crews: start, press «arrived at the stop», scan cards with the phone camera, enter a child by hand when the card or camera fails (with a reason), scan the sticker at the back, close. Adds stops with their place and puts a child on a stop **only by scanning that child's card**. |
 | **Escort** («مرافق الحافلة») | `bus_staff`, kind `escort` | The same as the driver for the bus he crews. |
-| **Student Affairs / school administrator** | ordinary | Creates and switches off bus accounts, sees the day's trips and their counts, the alerts, one child's history, and settles an alert in his own words. |
-| **System administrator** («مدير النظام») | main admin | The **«النقل المدرسي» tab** of the admin console (below): makes, lists, switches off and deletes the bus accounts of any school, and enters a school's transport as its manager. |
+| **Student Affairs / school administrator** | ordinary | Creates and switches off bus accounts, sees the day's trips and their counts, the alerts, one child's history, and settles an alert in his own words. Sees the tracking and the safe-driving scores of the school's buses (read only). |
+| **School manager** («مدير المدرسة») | `manager` (read only) | A «النقل المدرسي» tab in the manager's report: the same tracking and scores for **his school's buses only**, nothing to change. |
+| **System administrator** («مدير النظام») | main admin | The **«النقل المدرسي» tab** of the admin console (below): makes, lists, switches off and deletes the bus accounts of any school, and enters a school's transport as its manager. The **«تتبع الباصات» tab**: every open trip of every school on one map, each school's scores, the drivers who need a look, and any school's own tracking screens. |
 | **Parent** | ordinary | Gets a notice per boarding and leaving, sees where the child rides, today's rows and the child's card (to show on the phone). |
 
 ### Drivers and escorts sign in with their ID, not an e-mail
@@ -218,14 +220,60 @@ permission text is in `ios/project.yml` (`NSLocationWhenInUseUsageDescription`, 
 
 **Staff are not pushed.** The platform's push goes to parents' phones only; the absence list, the live map and the banner are **in-app** until staff push exists.
 
+## Tracking, history and safe driving
+
+*(Migration `0057`; code in `lib/bus-safety.ts` (pure), `lib/bus-tracking.ts`, screens in `app/bus/tracking-*.tsx`, `app/admin/bus-fleet-panel.tsx`.)*
+
+Everything is made from what the crew's phone already sends (the position every 10 seconds with the phone's speed, «Live position» above). Nothing new is asked of the driver.
+
+**What the system looks at in a trip.** `analyseTrip` reads the points of one trip and finds, in time order:
+
+| What | When it is found | Costs the score |
+| --- | --- | --- |
+| **Speeding** («سرعة فوق الحد») | a continuous stretch above the school's limit (default **80 km/h**; the transport manager sets 30–120). Two points or more, or one point at least 25 over (a single point is a GPS jump otherwise). Minor up to 10 over, moderate up to 25, severe beyond. | −3 / −8 / −15, at most 50 |
+| **Sudden change of speed** («تباطؤ/تسارع مفاجئ») | between two consecutive points at most 20 s apart: a change of at least 35 km/h and at least 1.8 m/s². | −4 each, at most 30 |
+| **Long stop away from the route** («توقف طويل») | still (under 3 km/h, within 40 m) for 5 minutes or more, farther than 150 m from every stop and every «arrived» place of the trip; waiting at the very start or end is not a stop. When the route's stops have no places, it is listed «for information» and costs nothing. | −5 each, at most 15 |
+| **Gap in the tracking** («انقطاع التتبع») | more than 2 minutes without a point while the trip is open (also before the first and after the last point of a closed trip). | −2 each, at most 10 |
+
+The score is **100 minus the costs**, from 0 to 100: **90 and over excellent, 75–89 good, 60–74 needs follow-up, under 60 at risk**. A trip with fewer than 6 points or less than 2 minutes followed gets **no score**
+(«لا تكفي البيانات»): nothing fair can be said, and it is not counted for or against anyone. A speed the phone did not give is worked out from the move between two points; a jump over 200 km/h is a GPS error and is ignored.
+The screens show the same numbers (`ScoreHelp` reads them from `SAFETY`), so the page and the server cannot disagree.
+
+**What it cannot see, said plainly on every screen.** The position arrives about every 10 seconds, so a split-second brake is not seen: a «sudden change» is a flag worth a look, not proof. It is for follow-up and coaching, not for
+a decision on its own. The phone's own motion sensor (a real harsh-braking measure) is not used in this version.
+
+**Who is the driver of a trip.** The driver who started it; when the escort (or the operator) started it, the bus's **one** assigned driver; with no driver or two drivers on the bus, nobody, and the trip belongs to the bus only
+(it is in the bus ranking and the history, not in any driver's record). A trip is never put on a driver by guessing between two.
+
+**What is kept.** When a trip closes the server keeps one row of figures (`khotwa_bus_trip_scores`: score, distance, top speed, counts, the limit it was judged by, the driver) for **180 days**; a failure here never undoes the close.
+The trail itself (the points) stays **30 days** as before, so the replay of a trip is available for 30 days and its score for 180. Changing the speed limit applies to the trips that close afterwards; a saved score is never rewritten and its replay says the limit it was judged by.
+
+**Who sees what** (every query names the school of the signed session; nothing here writes except the speed limit):
+
+| Office | Where | What |
+| --- | --- | --- |
+| **Transport manager** (operator; the system administrator inside the school) | `GET /api/bus?track=…`, tab «التتبع والقيادة» | Every bus, driver, trip, history, replay and ranking of his school; **sets the speed limit** (`set-speed-limit`). A driver or an escort is refused. |
+| **Student Affairs** (and the administrator inside the school) | `GET /api/bus-school?track=…`, same tab | The same, read only. |
+| **School manager** | `GET /api/manager/bus?track=…`, tab «النقل المدرسي» of his report | The same, read only, **his school's buses only**. The manager role cannot write. |
+| **System administrator** | `GET /api/admin/bus-tracking` (every school) and `?school=<id>&track=…` (one school), tab «تتبع الباصات» | All schools: every open trip on one map, each school's mean score, the drivers below «good», and any school's own screens. |
+| Parents, absence officer, cafeteria roles, drivers and escorts | none | Never. A parent still sees only the live bus of his own child during his child's trip (above), without any driver's name or score. |
+
+`track` is `live` (open trips with the driver, the speed and the score so far), `history` (`from`, `to`, optionally `bus`; at most 92 days, never later than today), `replay` (`trip`) or `ranking` (`from`, `to`).
+
+**The screens.** *Now*: the open trips on the map with the driver, the speed (red when over the limit), the score so far and what was found; select a trip to see its path and markers. *History and replay*: the trips of a period (today, 7, 30, 92 days;
+one bus or all) with score and findings; open one to play it on the map with a slider and a play button, with markers for each finding (orange; red when severe) and a list that jumps to each. *Drivers*: the school's mean, who needs a look first,
+each driver's mean score, counts and distance, and the buses. The «how is the score worked out» note is on every screen.
+
+**Privacy.** A driver's score and route are about an employee: only the offices above see them, nothing is sent to parents, and the scores are deleted after 180 days. The trail is the same location data the school already keeps for 30 days.
+
 ## Limits
 
 Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route; 100 riders to a route; 3 readers and 6 crew to a bus. Names 2–60 letters.
 
 ## What the owner does
 
-1. **Merge, then redeploy** in Coolify: the migrations `0053`, `0054`, `0055` (live position, trails, pick-up places) and `0056` (the sign-in number of drivers and escorts) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
-   `login_stamps`). Nothing is needed in GitHub secrets. Until `0056` is applied the diagnostics page lists `khotwa_bus_accounts.login_identifier` as missing and a number sign-in finds no account.
+1. **Merge, then redeploy** in Coolify: the migrations `0053`, `0054`, `0055` (live position, trails, pick-up places), `0056` (the sign-in number of drivers and escorts) and `0057` (the speed limit and the safe-driving score of each trip) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
+   `login_stamps`). Nothing is needed in GitHub secrets. Until `0056` is applied the diagnostics page lists `khotwa_bus_accounts.login_identifier` as missing and a number sign-in finds no account; until `0057` is applied it lists `khotwa_bus_settings` and `khotwa_bus_trip_scores`, and the tracking screens show their error line (the trip still closes: scoring is best effort).
 2. Student Affairs opens the new «النقل المدرسي» section, creates the **operator**; the operator creates the
    buses, drivers and escorts. The operator is invited by e-mail like the other staff; a driver or an escort is made with the national ID or residence number and a password, handed over by the person who made the account.
 3. Print each child's card and each bus's sticker. Fix the sticker at the **back** of the bus.
@@ -234,6 +282,9 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 ## Not in this version
 
+* **Tracking and safe driving on the iPhone**: the staff screens (transport manager, Student Affairs, school manager, administrator) are on the website in this version; the iPhone keeps the map of the open trips it had. A driver's own view of his score is not built (a coaching decision for the owner).
+* **Measured braking and cornering** from the phone's motion sensor, and a per-school list of speed zones (a school street at 30): the limit is one number per school.
+* **A transport company that serves several schools**: the transport manager belongs to one school, as every account does; one login across schools would be a separate change.
 * **Phase 2, waiting for the owner's keys:** the best order of pick-ups and the best way (with live traffic) from the school and back, the AI's Arabic advice to the
   transport manager on the website, drawing the route again when absences change, the driver's route map in the app, and a draggable Google pin for parents. The route and the
   times are computed by a routing service with traffic data (Google Maps); the AI model only writes the advice in words. The Google Maps and AI keys are put into Coolify by

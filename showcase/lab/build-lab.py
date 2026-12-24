@@ -6,23 +6,23 @@ here = pathlib.Path(__file__).resolve().parent
 sim = here.parent / "sim"
 rd = lambda p: p.read_text(encoding="utf-8")
 css = rd(sim / "core.css") + '\n:root{--font:"Readex Pro",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}\n'
-mods = ["m-fushati.js", "m-fadmin.js", "m-agent.js", "m-bus.js", "m-guide.js"]
+mods = ["m-fushati.js", "m-fadmin.js", "m-agent.js", "m-bus.js", "m-track.js", "m-guide.js"]
 js = rd(sim / "core.js") + "\n" + "\n".join(rd(sim / m) for m in mods)
 shell = '''Sim.D({
  hdr_title:["Khotwa × Fushati Lab","مختبر خطوة × فسحتي"],
- hdr_sub:["Try the Khotwa and Fushati simulations (cafeteria, manager, Student Affairs agent, school bus), then estimate the impact and test the revenue model.","جرّب محاكاة خطوة وفسحتي (المقصف والمدير ووكيل شؤون الطلاب والحافلة المدرسية)، ثم قدّر الأثر واختبر نموذج الإيرادات."],
- tab_guide:["How it works","كيف تعمل المحاكاة"],tab_fushati:["Fushati: parent and employee","فسحتي: ولي الأمر والموظف"],tab_fadmin:["Fushati: manager and employee","فسحتي: المدير والموظف"],tab_agent:["Student Affairs agent","وكيل شؤون الطلاب"],tab_bus:["School bus","الحافلة المدرسية"],
+ hdr_sub:["Try the Khotwa and Fushati simulations (cafeteria, manager, Student Affairs agent, school bus, bus tracking), then estimate the impact and test the revenue model.","جرّب محاكاة خطوة وفسحتي (المقصف والمدير ووكيل شؤون الطلاب والحافلة المدرسية وتتبع الحافلات)، ثم قدّر الأثر واختبر نموذج الإيرادات."],
+ tab_guide:["How it works","كيف تعمل المحاكاة"],tab_fushati:["Fushati: parent and employee","فسحتي: ولي الأمر والموظف"],tab_fadmin:["Fushati: manager and employee","فسحتي: المدير والموظف"],tab_agent:["Student Affairs agent","وكيل شؤون الطلاب"],tab_bus:["School bus","الحافلة المدرسية"],tab_track:["Bus tracking","تتبع الحافلات"],
  tab2:["Impact","الأثر"],tab3:["Revenue and ROI","الإيرادات والعائد"],
  page_title:["Khotwa and Fushati lab","مختبر خطوة وفسحتي"]
 });
 Sim.links=false;
 '''
-tabs = [("guide", "tab_guide"), ("fushati", "tab_fushati"), ("fadmin", "tab_fadmin"), ("agent", "tab_agent"), ("bus", "tab_bus"), ("imp", "tab2"), ("rev", "tab3")]
+tabs = [("guide", "tab_guide"), ("fushati", "tab_fushati"), ("fadmin", "tab_fadmin"), ("agent", "tab_agent"), ("bus", "tab_bus"), ("track", "tab_track"), ("imp", "tab2"), ("rev", "tab3")]
 nav = "".join('<button role="tab" data-tab="%s" aria-selected="%s" data-i="%s"></button>' % (i, "true" if n == 0 else "false", k) for n, (i, k) in enumerate(tabs))
-panes = "".join('<section id="%s" class="pane%s"><div data-mod="%s"></div></section>\n' % (i, " on" if n == 0 else "", i) for n, (i, k) in enumerate(tabs[:5]))
+panes = "".join('<section id="%s" class="pane%s"><div data-mod="%s"></div></section>\n' % (i, " on" if n == 0 else "", i) for n, (i, k) in enumerate(tabs[:6]))
 impl = rd(here / "impact-rev.html")
 imprev = rd(here / "impact-rev.js")
-meta = "Interactive bilingual (English and Arabic) lab for a school management and school cafeteria platform. Learn how the simulations work, then walk through five simulated flows on phones: a cafeteria purchase by a parent and an employee, a cafeteria manager adding products with an employee, a Student Affairs agent's day, and a school bus trip with parent, driver and transport manager. Also estimate staff time saved and test a five year revenue and return model. Uses sample data only."
+meta = "Interactive bilingual (English and Arabic) lab for a school management and school cafeteria platform. Learn how the simulations work, then walk through six simulated flows on phones: a cafeteria purchase by a parent and an employee, a cafeteria manager adding products with an employee, a Student Affairs agent's day, a school bus trip with parent, driver and transport manager, and live tracking with the safe-driving score. Also estimate staff time saved and test a five year revenue and return model. Uses sample data only."
 html = '''<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>

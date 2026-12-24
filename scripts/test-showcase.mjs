@@ -94,7 +94,7 @@ for (const [p, variants] of Object.entries(SHOWCASE_PAGES)) {
 const sandbox = {location: {search: ''}, document: {querySelector: () => null, querySelectorAll: () => [], documentElement: {}}};
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-const SIM_FILES = ['core.js', 'm-fushati.js', 'm-fadmin.js', 'm-agent.js', 'm-bus.js', 'm-guide.js'];
+const SIM_FILES = ['core.js', 'm-fushati.js', 'm-fadmin.js', 'm-agent.js', 'm-bus.js', 'm-track.js', 'm-guide.js'];
 for (const f of SIM_FILES) vm.runInContext(read('showcase', 'sim', f), sandbox, {filename: f});
 const I = sandbox.Sim.I;
 const allWords = {...I, ...SITE_I};
@@ -124,7 +124,8 @@ ok(SHOWCASE_PAGES['/simulation'].en.html.includes('href="/presentation?lang=en"'
 // ---- the presentation ----------------------------------------------------------------------------------------------------------------
 const decks = {ar: JSON.parse(read('showcase', 'presentation', 'ar', 'deck.json')), en: JSON.parse(read('showcase', 'presentation', 'en', 'deck.json'))};
 deep(decks.ar.order, decks.en.order, 'the Arabic and English decks have the same slides in the same order');
-ok(decks.ar.order.length >= 49 && decks.ar.order.includes('r-bus') && decks.ar.order.includes('scr-bus') && decks.ar.order.includes('demo-new'), 'the deck holds the school bus and the new-features slides');
+ok(decks.ar.order.length >= 51 && decks.ar.order.includes('r-bus') && decks.ar.order.includes('scr-bus') && decks.ar.order.includes('demo-new'), 'the deck holds the school bus and the new-features slides');
+ok(decks.ar.order.includes('bus-track') && decks.ar.order.includes('bus-safe') && decks.ar.order.indexOf('bus-track') === decks.ar.order.indexOf('bus-live') + 1, 'the deck holds the tracking and safe-driving slides after the live position');
 for (const lang of ['ar', 'en']) {
   const html = SHOWCASE_PAGES['/presentation'][lang].html;
   const ids = [...html.matchAll(/<div class="pvsl" data-id="([^"]+)"/g)].map((m) => m[1]);

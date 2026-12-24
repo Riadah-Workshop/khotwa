@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Activity, Archive, Bus, CalendarDays, History, Megaphone, Building2, ChartColumn, Check, CircleHelp, DoorOpen, KeyRound, Languages, LayoutGrid, LockKeyhole, LockOpen, LogOut, Pencil, Plus, Power, RefreshCw, School as SchoolIcon, Search, ShieldCheck, ShoppingBasket, Trash2, TriangleAlert, Upload, UserPlus, Users, X} from 'lucide-react';
+import {Activity, Archive, Bus, CalendarDays, History, Megaphone, Building2, ChartColumn, Check, CircleHelp, DoorOpen, KeyRound, Languages, LayoutGrid, LockKeyhole, LockOpen, LogOut, Pencil, Plus, Power, RefreshCw, School as SchoolIcon, Search, ShieldCheck, ShoppingBasket, Trash2, TriangleAlert, Upload, UserPlus, Users, X, MapPin} from 'lucide-react';
 import {SCHOOL_TABLES} from '../../lib/school-sql';
 import {SAUDI_REGIONS, saudiRegion, saudiCity} from '../../lib/saudi-locations';
 import {SCHOOL_STAGES} from '../../lib/school-stages';
@@ -15,6 +15,7 @@ import DiagnosticsPanel from './diagnostics-panel';
 import ChangeLogPanel from './change-log-panel';
 import HolidaysPanel from './holidays-panel';
 import BusAccountsPanel from './bus-accounts-panel';
+import BusFleetPanel from './bus-fleet-panel';
 import StudentCleanup from './student-cleanup';
 import FushatiCleanup from './fushati-cleanup';
 import BackupRestore from './backup-restore';
@@ -24,7 +25,7 @@ type School = {id: string; code: string; name: string; region: string; city: str
 type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer' | 'bus_staff'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null; signInLocked?: boolean; busKind?: 'operator' | 'driver' | 'escort'};
 type RecordRow = Record<string, string | number | null>;
 type SchoolDraft = {name: string; code: string; region: string; city: string; stage: string};
-type AdminSection = 'overview' | 'schools' | 'users' | 'bus' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'changes' | 'calendar' | 'security';
+type AdminSection = 'overview' | 'schools' | 'users' | 'bus' | 'fleet' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'changes' | 'calendar' | 'security';
 
 const labels: Record<string, [string, string]> = {students: ['الطلاب', 'Students'], cases: ['الحالات', 'Cases'], contacts: ['التواصل', 'Contacts'], followups: ['المتابعات', 'Follow-ups'], settings: ['الإعدادات', 'Settings'], attendance: ['الحضور', 'Attendance'], attendance_rounds: ['جولات الحضور', 'Attendance rounds'], attendance_audit: ['سجل تدقيق الحضور', 'Attendance audit'], absence_followups: ['متابعة الغياب', 'Absence follow-ups'], absence_events: ['أحداث الغياب', 'Absence events'], case_revisions: ['سجل تغييرات الحالات', 'Case revisions'], parent_grants: ['تصاريح أولياء الأمور', 'Parent grants'], student_families: ['الأسر', 'Student families'], school_trips: ['الرحلات والأنشطة', 'Trips and activities'], school_trip_students: ['مشاركو الرحلات', 'Trip participants'], school_tasks: ['المهام', 'Tasks'], school_evidence: ['الشواهد', 'Evidence'], student_care: ['رعاية الطلاب', 'Student care'], care_intake: ['مدخلات الرعاية', 'Care intake'], desk_closures: ['إغلاقات المكتب', 'Desk closures'], platform_papers: ['أوراق المنصة', 'Platform papers'], compatibility_runs: ['اختبارات التوافق', 'Compatibility runs'], student_movements: ['حركة الطلاب', 'Student movements']};
 const errorCodes: Record<string, [string, string]> = {SMTP_AUTH_FAILED: ['فشل المصادقة لدى Hostinger (SMTP 535)', 'Hostinger authentication failed (SMTP 535)'], SMTP_STAGE_CONNECT: ['فشل اتصال SMTP', 'SMTP connection failed'], SMTP_CONNECTION_FAILED: ['فشل الاتصال بخادم البريد', 'SMTP server connection failed'], SMTP_CONNECTION_TIMEOUT: ['انتهت مهلة اتصال البريد', 'SMTP connection timed out'], SMTP_SENDER_MISMATCH: ['عنوان المرسل غير مطابق لحساب SMTP', 'Sender does not match SMTP account'], EMAIL_SENDER_MISSING: ['لم يُضبط عنوان مرسل البريد', 'Email sender not configured'], SMTP_STAGE_AUTH: ['فشل المصادقة أثناء تسجيل دخول SMTP', 'SMTP authentication step failed'], EMAIL_UNKNOWN_ERROR: ['خطأ غير محدد في البريد؛ راجع Coolify', 'Unspecified mail error; check Coolify logs']};
@@ -142,7 +143,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
   useEffect(() => { setRows([]); setRecordPage(0); setRecordHasMore(false); }, [recordSchool, table, query]);
 
   const openSection = useCallback((value: string) => {
-    if (['overview', 'schools', 'users', 'bus', 'cafeteria', 'announcements', 'records', 'calendar', 'diagnostics', 'changes', 'security'].includes(value)) setSection(value as AdminSection);
+    if (['overview', 'schools', 'users', 'bus', 'fleet', 'cafeteria', 'announcements', 'records', 'calendar', 'diagnostics', 'changes', 'security'].includes(value)) setSection(value as AdminSection);
   }, []);
 
   const activeAccounts = accounts.filter(a => a.active);
@@ -218,6 +219,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
         {id: 'schools', label: t('المدارس', 'Schools'), icon: <Building2 size={18}/>, tone: 'green'},
         {id: 'users', label: t('المستخدمون', 'Users'), icon: <Users size={18}/>, tone: 'blue'},
         {id: 'bus', label: t('النقل المدرسي', 'School transport'), icon: <Bus size={18}/>, tone: 'green'},
+        {id: 'fleet', label: t('تتبع الباصات', 'Bus tracking'), icon: <MapPin size={18}/>, tone: 'blue'},
         {id: 'cafeteria', label: t('المقاصف', 'Cafeterias'), icon: <ShoppingBasket size={18}/>, tone: 'amber'},
         {id: 'announcements', label: t('الإعلانات', 'Announcements'), icon: <Megaphone size={18}/>, tone: 'violet'},
         {id: 'records', label: t('السجلات', 'Records'), icon: <Archive size={18}/>, tone: 'red'},
@@ -341,6 +343,10 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
           <Badge tone={INVITATION_TONE[u.invitation_status] || 'slate'}>{statuses[u.invitation_status]?.[en ? 1 : 0] || u.invitation_status}</Badge>
           <Badge tone={u.password_set_at ? 'green' : 'amber'} icon={u.password_set_at ? <Check size={13}/> : undefined}>{u.password_set_at ? t('تم تعيين كلمة المرور', 'Password set') : t('بانتظار التفعيل', 'Pending activation')}</Badge>
           <Badge tone={u.first_login_at ? 'green' : 'slate'} icon={u.first_login_at ? <Check size={13}/> : undefined}>{u.first_login_at ? t('أول دخول ناجح', 'First login completed') : t('لم يسجل الدخول', 'Not logged in yet')}</Badge></>}/>
+      </TabPanel>
+
+      <TabPanel idPrefix="admin" id="fleet" active={section === 'fleet'}>
+        {section === 'fleet' && <BusFleetPanel en={en}/>}
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="cafeteria" active={section === 'cafeteria'}>

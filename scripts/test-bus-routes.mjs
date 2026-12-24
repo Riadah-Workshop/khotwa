@@ -6,6 +6,9 @@
 //   5. The school: the day's trips, the alerts, a child's history, the staff accounts
 //   6. One school never reading or writing another's, and the evidence that cannot be changed
 import assert from 'node:assert/strict';
+// The shared clock moves `new Date()` as well as `Date.now()`: the parent's absence excuse is checked against the day on the real clock, so a clock that moved only Date.now() made this
+// test depend on the day it was run on.
+import {setClock} from './support/fixed-clock.mjs';
 import {runner} from './support/checks.mjs';
 import {PASSWORD, busStaffId, createHarness} from './support/school-harness.mjs';
 import {readCode} from '../lib/bus-card.ts';
@@ -16,10 +19,6 @@ const check = runner(() => { checks += 1; }, {named: true});
 const quiet = async (fn) => { const log = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = log; } };
 
 const harness = await createHarness({bus: true});
-const realNow = Date.now.bind(Date);
-let skew = 0;
-Date.now = () => realNow() + skew;
-const setClock = (iso) => { skew = Date.parse(iso) - realNow(); };
 try {
   const {sessions, serve, gate, DB, env, tenancy, seeded, sharedChildren, schoolByKey, phones, renewSessions} = harness;
   const A = schoolByKey.a, B = schoolByKey.b;
@@ -849,6 +848,5 @@ try {
 
   console.log(`School bus routes: ${checks} checks passed`);
 } finally {
-  Date.now = realNow;
   await harness.close();
 }

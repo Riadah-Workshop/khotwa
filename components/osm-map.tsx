@@ -14,7 +14,7 @@ export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
-  kind: 'cafeteria' | 'agent' | 'agent-stale' | 'bus' | 'bus-stale' | 'stop' | 'home';
+  kind: 'cafeteria' | 'agent' | 'agent-stale' | 'bus' | 'bus-stale' | 'stop' | 'home' | 'event' | 'event-severe';
   label: string;
   /** Draws the arrival circle around the marker. */
   radiusM?: number;

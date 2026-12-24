@@ -19,7 +19,7 @@ const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 
 export const LAB_ARTIFACT = 'https://claude.ai/artifact/U4FE9YWd6p5hjW1W5DRfRo';
-const SIM_FILES = ['core.js', 'm-fushati.js', 'm-fadmin.js', 'm-agent.js', 'm-bus.js', 'm-guide.js'];
+const SIM_FILES = ['core.js', 'm-fushati.js', 'm-fadmin.js', 'm-agent.js', 'm-bus.js', 'm-track.js', 'm-guide.js'];
 
 /** The simulation pages: address, module, the title keys of its heading. */
 export const SIM_PAGES = [
@@ -28,17 +28,18 @@ export const SIM_PAGES = [
   {path: '/simulation/fushati-admin', key: 'fadmin', files: ['m-fadmin.js'], title: 'ttl_fadmin', head: ['fa_h', 'fa_sub']},
   {path: '/simulation/agent', key: 'agent', files: ['m-agent.js'], title: 'ttl_agent', head: ['ag_h', 'ag_sub']},
   {path: '/simulation/bus', key: 'bus', files: ['m-bus.js'], title: 'ttl_bus', head: ['bs_h', 'bs_sub']},
+  {path: '/simulation/tracking', key: 'track', files: ['m-track.js'], title: 'ttl_track', head: ['tk_h', 'tk_sub']},
 ];
-const NAV_KEYS = {'/simulation': 'nav_guide', '/simulation/fushati': 'nav_fushati', '/simulation/fushati-admin': 'nav_fadmin', '/simulation/agent': 'nav_agent', '/simulation/bus': 'nav_bus'};
+const NAV_KEYS = {'/simulation': 'nav_guide', '/simulation/fushati': 'nav_fushati', '/simulation/fushati-admin': 'nav_fadmin', '/simulation/agent': 'nav_agent', '/simulation/bus': 'nav_bus', '/simulation/tracking': 'nav_track'};
 
 /** Words of the shell around the simulations and the viewer: [English, Arabic]. */
 export const SITE_I = {
   site_pres: ['Presentation', 'تقديمي'], site_sim: ['Simulation', 'المحاكاة'], nav_label: ['The simulations', 'المحاكاة المتاحة'],
   nav_guide: ['How it works', 'كيف تعمل المحاكاة'], nav_fushati: ['Fushati: parent and employee', 'فسحتي: ولي الأمر والموظف'], nav_fadmin: ['Fushati: manager and employee', 'فسحتي: المدير والموظف'],
-  nav_agent: ['Student Affairs agent', 'وكيل شؤون الطلاب'], nav_bus: ['School bus', 'الحافلة المدرسية'],
+  nav_agent: ['Student Affairs agent', 'وكيل شؤون الطلاب'], nav_bus: ['School bus', 'الحافلة المدرسية'], nav_track: ['Bus tracking and safe driving', 'تتبع الحافلات والقيادة الآمنة'],
   ttl_guide: ['How the simulation works | Khotwa', 'كيف تعمل المحاكاة | خطوة'], ttl_fushati: ['Fushati simulation: parent and employee | Khotwa', 'محاكاة فسحتي: ولي الأمر والموظف | خطوة'],
   ttl_fadmin: ['Fushati simulation: manager and employee | Khotwa', 'محاكاة فسحتي: المدير والموظف | خطوة'], ttl_agent: ['Student Affairs agent simulation | Khotwa', 'محاكاة وكيل شؤون الطلاب | خطوة'],
-  ttl_bus: ['School bus simulation | Khotwa', 'محاكاة الحافلة المدرسية | خطوة'], ttl_pres: ['Khotwa and Fushati: presentation', 'خطوة وفسحتي: تقديمي'],
+  ttl_bus: ['School bus simulation | Khotwa', 'محاكاة الحافلة المدرسية | خطوة'], ttl_track: ['Bus tracking and safe driving simulation | Khotwa', 'محاكاة تتبع الحافلات والقيادة الآمنة | خطوة'], ttl_pres: ['Khotwa and Fushati: presentation', 'خطوة وفسحتي: تقديمي'],
   need_js: ['The simulations run in your browser and need JavaScript. Turn it on and reload the page.', 'تعمل المحاكاة داخل المتصفح وتحتاج تفعيل JavaScript. فعّله ثم أعد تحميل الصفحة.'],
   foot_note: ['Simulations use made-up data and are not connected to the live system.', 'المحاكاة ببيانات وهمية وغير مرتبطة بالنظام الفعلي.'],
   foot_privacy: ['Privacy policy', 'سياسة الخصوصية'], foot_terms: ['Terms of use', 'شروط الاستخدام'], foot_signin: ['Sign in', 'تسجيل الدخول'],

@@ -42,6 +42,8 @@
   "bus-why",
   "bus-flow",
   "bus-live",
+  "bus-track",
+  "bus-safe",
   "scr-bus",
   "demo-intro",
   "demo-parent",
@@ -86,7 +88,7 @@
    "start": "sa-new"
   },
   "s4c": {
-   "description": "النقل المدرسي: المبادئ والرحلة والموقع والشاشات",
+   "description": "النقل المدرسي: المبادئ والرحلة والموقع والتتبع والقيادة الآمنة والشاشات",
    "start": "bus-why"
   },
   "s5": {

@@ -15,15 +15,18 @@ export type BusMapProps = {
   stops?: BusSpot[];
   homes?: BusSpot[];
   trail?: {lat: number; lng: number}[];
+  /** Where something to look at happened on a trip (a stretch above the speed limit, a sudden slow-down): orange, or red when severe. */
+  events?: (BusSpot & {severe?: boolean})[];
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
 };
 
-export default function BusMap({language, height = 360, fitKey, buses = [], stops = [], homes = [], trail = [], selectedId = null, onSelect}: BusMapProps) {
+export default function BusMap({language, height = 360, fitKey, buses = [], stops = [], homes = [], trail = [], events = [], selectedId = null, onSelect}: BusMapProps) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const markers: MapMarker[] = [
     ...stops.map((stop): MapMarker => ({id: `stop-${stop.id}`, lat: stop.lat, lng: stop.lng, kind: 'stop', label: stop.label})),
     ...homes.map((home): MapMarker => ({id: `home-${home.id}`, lat: home.lat, lng: home.lng, kind: 'home', label: home.label})),
+    ...events.map((event): MapMarker => ({id: event.id, lat: event.lat, lng: event.lng, kind: event.severe ? 'event-severe' : 'event', label: event.label})),
     ...buses.map((bus): MapMarker => ({id: bus.id, lat: bus.lat, lng: bus.lng, kind: bus.stale ? 'bus-stale' : 'bus', label: bus.label})),
   ];
   const paths: MapPath[] = [];
