@@ -90,6 +90,25 @@ final class BusTests: XCTestCase {
         XCTAssertEqual(answer.event.kind, "board")
     }
 
+    func testAChildOnTheWrongBusAndABreakdownDecodeAndAreTold() throws {
+        let answer = try decode(BusWritten.self, #"""
+        {"ok":true,"duplicate":false,"event":{"id":"e9","kind":"board","studentId":"a","studentName":"أحمد علي","stopId":"","stopName":"","method":"qr","reason":"","flags":["not_on_route"],
+          "occurredAt":"2026-12-22T03:41:00.000Z","actorName":"سائق"},"trip":null,
+         "wrongBus":{"eventId":"e9","studentId":"a","studentName":"أحمد علي","routes":[{"busName":"باص 2","routeName":"الشمال","direction":"to_school"}]}}
+        """#)
+        XCTAssertEqual(answer.wrongBus?.routes.first?.busName, "باص 2")
+        let arabic = TestLanguage.make(.ar, for: self)
+        XCTAssertEqual(BusText.scanLine(answer, arabic), "أحمد: هذا الطالب ليس من مسارك")
+        XCTAssertEqual(BusText.wrongBusRoutes(answer.wrongBus!, arabic), "مساره الصحيح: باص 2 / الشمال")
+        XCTAssertTrue(BusReasons.void.contains("wrong_bus"), "taking him off has its own reason")
+        XCTAssertEqual(BusReasons.label("wrong_bus", arabic), "أُنزل لأنه في الباص الخطأ")
+        XCTAssertEqual(BusText.alert("breakdown", arabic), "تعطّلت الحافلة أثناء الرحلة")
+        // An older server sends neither list nor breakdown: the trip still decodes, with nobody wrong and no breakdown.
+        let plain = try trip()
+        XCTAssertEqual(plain.wrongList.count, 0)
+        XCTAssertFalse(plain.isBrokenDown)
+    }
+
     func testStudentAffairsAndAParentDecode() throws {
         let day = try decode(BusSchoolDay.self, #"""
         {"day":"2026-12-22","today":"2026-12-22","trips":[{"id":"t1","busName":"ب","routeName":"م","direction":"to_school","status":"closed","startedAt":"2026-12-22T03:30:00.000Z",

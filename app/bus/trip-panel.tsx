@@ -3,7 +3,7 @@
 // camera, enter a child by hand with a reason when the card or the camera fails, scan the sticker behind the bus, close. The operator sees the same trip and may enter, skip
 // or take back a row, but cannot start, scan or close (`canRun` is false). A scan made with no signal is kept on the phone and sent when the signal returns.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AlarmClock, Check, Flag, MapPin, RefreshCw, ScanLine, Search, ShieldCheck, Undo2, UserPlus, WifiOff, X} from 'lucide-react';
+import {AlarmClock, Ban, Check, Flag, MapPin, RefreshCw, ScanLine, Search, ShieldCheck, Undo2, UserPlus, Wrench, WifiOff, X} from 'lucide-react';
 import '../ui/kx.css';
 import './bus.css';
 import {Badge, Card, Empty, Notice, Stat} from '../ui/kx';
@@ -22,7 +22,7 @@ import {DIRECTION_LABELS, MANUAL_REASONS, REASON_LABELS, SKIP_REASONS, VOID_REAS
 import type {ScanWish} from '../../lib/bus-rules';
 import {directionsLink} from '../../lib/bus-places';
 
-type Written = {trip: TripOut; duplicate?: boolean; event: {kind: 'board' | 'alight' | 'skip' | 'void'; studentName: string; stopName: string}};
+type Written = {trip: TripOut; duplicate?: boolean; /** The card was shown on a bus that is not this child's. */ wrongBus?: {studentName: string}; event: {kind: 'board' | 'alight' | 'skip' | 'void'; studentName: string; stopName: string}};
 type Form = {kind: 'manual' | 'skip' | 'void'; title: string; studentId: string; eventId: string; wish: 'board' | 'alight'};
 type Found = {id: string; name: string; grade: string; classroom: string};
 type Line = {tone: 'green' | 'amber' | 'red'; text: string};
@@ -54,6 +54,8 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
   const [stopName, setStopName] = useState('');
   const [queued, setQueued] = useState(0);
   const [rejected, setRejected] = useState<string[]>([]);
+  // Children the driver said «he stays with me» for: only this screen forgets them (the school's alert stays until a person settles it).
+  const [staying, setStaying] = useState<string[]>([]);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const flushing = useRef(false);
   const open = trip?.status === 'open';
@@ -66,6 +68,15 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
     if (accounted && !wasAccounted.current && canRun && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([200, 100, 200]);
     wasAccounted.current = accounted;
   }, [accounted, canRun]);
+
+  // A child on a bus that is not his: the phone buzzes three times when one appears, so the driver looks at the screen before the bus moves.
+  const wrongIds = (trip?.wrong ?? []).map((item) => item.eventId).join(',');
+  const seenWrong = useRef(new Set<string>());
+  useEffect(() => {
+    let fresh = false;
+    for (const id of wrongIds.split(',').filter(Boolean)) if (!seenWrong.current.has(id)) { seenWrong.current.add(id); fresh = true; }
+    if (fresh && canRun) buzz([300, 120, 300, 120, 300]);
+  }, [wrongIds, canRun]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
@@ -163,8 +174,14 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
       buzz([80, 60, 80]);
     } else if (outcome.state === 'sent') {
       setTrip(outcome.written.trip);
-      setLine({tone: outcome.written.duplicate ? 'amber' : 'green', text: scanSummary({duplicate: outcome.written.duplicate, event: outcome.written.event}, language)});
-      buzz(outcome.written.duplicate ? [60, 40, 60] : 60);
+      if (outcome.written.wrongBus) {
+        // He is on the list of another bus: said at once and in red, with the banner above the camera telling where he belongs.
+        setLine({tone: 'red', text: t(`${outcome.written.wrongBus.studentName}: هذا الطالب ليس من مسارك.`, `${outcome.written.wrongBus.studentName}: this child is not on your route.`)});
+        buzz([300, 120, 300, 120, 300]);
+      } else {
+        setLine({tone: outcome.written.duplicate ? 'amber' : 'green', text: scanSummary({duplicate: outcome.written.duplicate, event: outcome.written.event}, language)});
+        buzz(outcome.written.duplicate ? [60, 40, 60] : 60);
+      }
     } else {
       setLine({tone: 'red', text: outcome.message});
       buzz([200, 100, 200]);
@@ -188,6 +205,18 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
       : {op: form.kind, studentId: form.studentId, reason, note, ...(form.kind === 'manual' ? {wish: form.wish} : {})};
     const done = await step({...body, requestId: newRequestId()}, 'form', t('تم الحفظ.', 'Saved.'));
     if (done) setForm(null);
+  }
+  /** The child on the wrong bus was taken off: the row is taken back with its reason, and his parent is told he is off the bus. */
+  async function takeOff(eventId: string, name: string) {
+    await step({op: 'void', eventId, reason: 'wrong_bus', note: '', requestId: newRequestId()}, `off-${eventId}`, t(`أُنزل ${name} من الحافلة، وأُبلغ ولي أمره.`, `${name} was taken off the bus and his parent was told.`));
+  }
+  /** The bus broke down: the parents of the children still waiting or on board are told that a replacement is on its way. Asked first, because it tells every one of them. */
+  function reportBreakdown() {
+    ask({
+      message: t('الإبلاغ عن تعطّل الباص؟ سيصل إشعار إلى أولياء أمور الطلاب الذين لم ينزلوا بعد، وتُبلَّغ إدارة النقل.', 'Report that the bus broke down? The parents of the children who have not got off are told, and so is the transport office.'),
+      yes: t('نعم، تعطّل الباص', 'Yes, it broke down'), no: t('لا', 'No'), danger: true,
+      run: () => { void step({op: 'breakdown'}, 'breakdown', t('أُبلغ عن التعطل وأُشعر أولياء الأمور.', 'The breakdown was reported and the parents were told.')); },
+    });
   }
   async function closeTrip() {
     const answer = await busPost<{trip: TripOut}>({op: 'close', tripId});
@@ -247,6 +276,20 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
     {loadError && <Notice tone="amber" icon={<WifiOff size={18}/>} role="status">{loadError}</Notice>}
     {queued > 0 && <Notice tone="amber" icon={<WifiOff size={18}/>} role="status">{t(`${queued} تسجيلات محفوظة على الهاتف بانتظار الاتصال. لا تغلق الصفحة.`, `${queued} scans are kept on the phone waiting for a signal. Do not close the page.`)}</Notice>}
     {rejected.map((message, index) => <Notice key={`${index}-${message}`} tone="red" icon={<X size={18}/>} role="alert">{message}</Notice>)}
+
+    {open && (trip.wrong ?? []).filter((item) => !staying.includes(item.eventId)).map((item) => <Notice key={item.eventId} tone="red" icon={<Ban size={18}/>} role="alert" title={t('هذا الطالب ليس من مسارك', 'This child is not on your route')}>
+      <p><strong>{item.studentName}</strong>{' — '}{item.routes.length
+        ? t(`مساره الصحيح: ${item.routes.map((route) => `${route.busName} / ${route.routeName}`).join('، ')}. أنزله قبل أن تتحرك الحافلة.`, `His own route: ${item.routes.map((route) => `${route.busName} / ${route.routeName}`).join(', ')}. Take him off before the bus moves.`)
+        : t('ليس له مسار مسجّل. أنزله قبل أن تتحرك الحافلة.', 'He has no route on record. Take him off before the bus moves.')}</p>
+      <p className="bus-meta">{t('أُبلغت إدارة النقل وولي أمره.', 'The transport office and his parent have been told.')}</p>
+      <div className="kx-btn-row">
+        <button type="button" className="kx-btn is-solid" data-tone="red" disabled={!!busy} onClick={() => { void takeOff(item.eventId, item.studentName); }}><Ban size={18}/><span className="kx-btn-text">{t('أنزلته', 'I took him off')}</span></button>
+        <button type="button" className="kx-btn" onClick={() => setStaying((previous) => [...previous, item.eventId])}><Check size={18}/><span className="kx-btn-text">{t('سيبقى معي', 'He stays with me')}</span></button>
+      </div>
+    </Notice>)}
+    {open && trip.breakdownAt && <Notice tone="red" icon={<Wrench size={18}/>} role="alert" title={t('أُبلغ عن تعطّل الباص', 'The bus breakdown was reported')}>
+      {t(`الساعة ${timeText(trip.breakdownAt)} بواسطة ${trip.breakdownByName}. أُشعر أولياء أمور الطلاب الذين لم ينزلوا، وجارٍ إرسال بديل.`, `At ${timeText(trip.breakdownAt)} by ${trip.breakdownByName}. The parents of the children who have not got off were told, and a replacement is on its way.`)}
+    </Notice>}
 
     {canRun && open && tracker.state === 'denied' && <Notice tone="red" icon={<MapPin size={18}/>} role="alert" title={t('موقع الهاتف غير مسموح', 'Location is not allowed')}>
       {t('المدرسة وأولياء الأمور لا يرون مكان الحافلة. اسمح بالموقع لهذا الموقع من إعدادات المتصفح ثم أعد تحميل الصفحة.', 'The school and the parents cannot see where the bus is. Allow location for this site in the browser settings, then reload the page.')}
@@ -365,6 +408,11 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
           {open && !row.voided && row.kind !== 'void' && <div className="bus-actions"><button type="button" className="kx-btn is-small" onClick={() => ask({message: t(`إلغاء تسجيل «${eventText(row, language)}»؟`, `Take back "${eventText(row, language)}"?`), yes: t('نعم، ألغِ', 'Yes, take it back'), no: t('لا', 'No'), danger: true, run: () => startForm({kind: 'void', title: eventText(row, language), studentId: row.studentId, eventId: row.id, wish: 'board'})})}><Undo2 size={16}/><span className="kx-btn-text">{t('تراجع', 'Take back')}</span></button></div>}
         </li>)}
       </ul>
+    </Card>}
+
+    {open && !trip.breakdownAt && <Card tone="red" icon={<Wrench size={18}/>} title={t('تعطّل الباص', 'The bus broke down')}
+      description={t('إن تعطّلت الحافلة اضغط هنا: يصل إلى أولياء أمور الطلاب الذين لم ينزلوا إشعار بأن الحافلة تعطّلت وأن بديلًا في الطريق، وتصل إدارة النقل تنبيهًا.', 'If the bus breaks down press here: the parents of the children who have not got off are told that a replacement is on its way, and the transport office gets an alert.')}>
+      <button type="button" className="kx-btn is-solid" data-tone="red" disabled={!!busy} onClick={reportBreakdown}><Wrench size={18}/><span className="kx-btn-text">{t('تعطّل الباص', 'The bus broke down')}</span></button>
     </Card>}
 
     {canRun && open && <Card tone={trip.problems.length ? 'amber' : 'green'} icon={<Flag size={18}/>} title={t('إغلاق الرحلة', 'Close the trip')}

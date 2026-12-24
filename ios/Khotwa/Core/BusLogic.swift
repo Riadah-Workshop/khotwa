@@ -60,8 +60,16 @@ enum BusText {
         case "unaccounted": return lang.t("طالب لم يُمسح ولم يُسجَّل غيابه عند محاولة إغلاق الرحلة", "A child was neither scanned nor marked absent when the trip was about to close")
         case "unexpected_rider": return lang.t("طالب صعد في حافلة ليست حافلته", "A child boarded a bus that is not his")
         case "no_rear_check": return lang.t("لم يُمسح ملصق مؤخرة الحافلة بعد آخر صعود أو نزول", "The sticker behind the bus was not scanned after the last boarding or leaving")
+        case "breakdown": return lang.t("تعطّلت الحافلة أثناء الرحلة", "The bus broke down during the trip")
         default: return kind
         }
+    }
+
+    /// «His own route: bus / route», or that he has none, for a child on a bus that is not his.
+    static func wrongBusRoutes(_ item: BusWrongBus, _ lang: LanguageStore) -> String {
+        if item.routes.isEmpty { return lang.t("ليس له مسار مسجّل.", "He has no route on record.") }
+        let list = item.routes.map { $0.busName + " / " + $0.routeName }.joined(separator: lang.t("، ", ", "))
+        return lang.t("مساره الصحيح: ", "His own route: ") + list
     }
 
     static func firstName(_ name: String) -> String {
@@ -81,6 +89,10 @@ enum BusText {
     }
 
     static func scanLine(_ answer: BusWritten, _ lang: LanguageStore) -> String {
+        if answer.wrongBus != nil {
+            let who = firstName(answer.event.studentName).isEmpty ? answer.event.studentName : firstName(answer.event.studentName)
+            return who + lang.t(": هذا الطالب ليس من مسارك", ": this child is not on your route")
+        }
         let text = line(kind: answer.event.kind, name: answer.event.studentName, stop: answer.event.stopName, lang)
         return answer.duplicate ? lang.t("سُجّل قبل لحظات: ", "Already recorded: ") + text : text
     }
@@ -166,7 +178,7 @@ enum BusText {
 enum BusReasons {
     static let manual = ["card_forgotten", "card_damaged", "device_down", "other"]
     static let skip = ["absent", "with_parent", "other"]
-    static let void = ["wrong_child", "double_scan", "other"]
+    static let void = ["wrong_child", "double_scan", "wrong_bus", "other"]
     /// A note is needed with «other», at least this long and at most this long.
     static let noteMin = 3
     static let noteMax = 120
@@ -180,6 +192,7 @@ enum BusReasons {
         case "with_parent": return lang.t("مع ولي الأمر", "With the parent")
         case "wrong_child": return lang.t("مسح طالب خطأ", "Wrong child scanned")
         case "double_scan": return lang.t("مسح مكرر", "Scanned twice")
+        case "wrong_bus": return lang.t("أُنزل لأنه في الباص الخطأ", "Taken off: the wrong bus")
         case "other": return lang.t("سبب آخر", "Other")
         default: return code
         }

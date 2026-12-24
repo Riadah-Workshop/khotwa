@@ -213,6 +213,29 @@ final class BusStore: RemoteStore {
         return await write(body)
     }
 
+    /// The child on a bus that is not his was taken off: the row is taken back with its reason, and his parent is told he is off the bus.
+    func takeOffWrongBus(eventId: String) async -> Bool {
+        guard let id = trip?.id else { return false }
+        let body = BusCall(op: "void", tripId: id, eventId: eventId, requestId: BusQueue.newRequestId(), reason: "wrong_bus", note: "")
+        return await write(body)
+    }
+
+    /// The bus broke down: the parents of the children still waiting or on board are told a replacement is on its way, and the transport office gets an alert.
+    func reportBreakdown() async -> Bool {
+        guard !working, let id = trip?.id else { return false }
+        working = true
+        defer { working = false }
+        stepError = nil
+        let body = BusCall(op: "breakdown", tripId: id)
+        guard let answer = await run(asAction: true, { try await api.post(BusBreakdownDone.self, "/api/bus", body: body) }) else {
+            stepError = actionError
+            actionError = nil
+            return false
+        }
+        if let fresh = answer.trip { trip = fresh }
+        return true
+    }
+
     private func write(_ body: BusCall) async -> Bool {
         guard !working else { return false }
         working = true

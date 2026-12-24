@@ -30,12 +30,13 @@ import {
   addDevice, busesOfCrew, cardNonces, deleteBus, deleteRoute, deleteStop, loadSetup, orderStops, removeRider, renewRearTag, replaceCard, revokeDevice, saveBus, saveRoute, saveStop, setCrew, setRider,
   setStopPlace,
 } from '../../../lib/bus-setup';
-import {arriveAtStop, closeTrip, openTripsOf, recordRearCheck, recordScan, recordSkip, startTrip, tripView, upcomingAbsences, voidEvent} from '../../../lib/bus-trips';
+import {arriveAtStop, closeTrip, openTripsOf, recordBreakdown, recordRearCheck, recordScan, recordSkip, startTrip, tripView, upcomingAbsences, voidEvent} from '../../../lib/bus-trips';
 import {endLive, liveTrips, recordPing, trailOf} from '../../../lib/bus-live';
 import {scoreTrip, setLimit, trackRead} from '../../../lib/bus-tracking';
 import {homesOf} from '../../../lib/bus-homes';
 import type {Actor, Written} from '../../../lib/bus-trips';
-import {sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
+import {sendBreakdownNotices, sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
+import {checkLate} from '../../../lib/bus-late-run';
 import {loadAlerts, resolveAlert} from '../../../lib/bus-school';
 import {MAY_MANAGE, createBusAccount, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
 import {companyOf, setMonthlyFee, setSchoolPlace} from '../../../lib/bus-company';
@@ -97,12 +98,21 @@ export async function GET(request: Request) {
       const plan = await dayPlan(E.DB, {schoolId: who.schoolId, routeId, day});
       return plan ? json({day: plan, today, now: new Date(nowMs).toISOString()}) : fail('not_found');
     }
+    // The office's alerts alone, cheap enough for a page that is left open to ask every half minute: it reloads itself only when the list changed.
+    if (url.searchParams.get('alerts')) {
+      if (!inOffice(who)) return fail('not_allowed');
+      return json({alerts: (await loadAlerts(E.DB, who.schoolId, {open: 50})).open, now: new Date(nowMs).toISOString()});
+    }
     const tripId = url.searchParams.get('trip');
     if (tripId) {
       const reach = await reachTrip(who, idOf(tripId));
       if (!reach.ok) return fail(reach.problem);
       // A parent whose notice did not go out is told again while somebody has the trip open.
-      if (reach.open) await sweepNotices(E.DB, E, getTenantDb(), who.schoolId, nowMs);
+      if (reach.open) {
+        await sweepNotices(E.DB, E, getTenantDb(), who.schoolId, nowMs);
+        // A bus that is late is noticed while somebody has its trip open as well as when its phone sends a position (at most once a minute for a trip).
+        await checkLate(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId: idOf(tripId), nowMs});
+      }
       const trip = await tripView(E.DB, who.schoolId, idOf(tripId), nowMs);
       if (!trip) return fail('not_found');
       // Where the children still to be picked up live, for the map and the directions: only while the trip is open, and only for the operator and this bus's crew (reachTrip).
@@ -156,7 +166,8 @@ async function answerWritten(who: Who, tripId: string, written: Written, nowMs: 
   if (!written.ok) return fail(written.problem);
   // The parent is told after the row is saved; a notice that cannot be sent never fails the scan (the sweep tries again).
   if (!written.duplicate) await sendBusNotice(E.DB, E, getTenantDb(), {schoolId: who.schoolId, notice: written.notice});
-  return json({ok: true, duplicate: written.duplicate, event: written.event, trip: await tripView(E.DB, who.schoolId, tripId, nowMs)});
+  // A boarding on a bus that is not the child's is answered with who he is and where he belongs, so the driver's screen can say «this child is not on your route» before the bus moves.
+  return json({ok: true, duplicate: written.duplicate, event: written.event, ...(written.wrong ? {wrongBus: written.wrong} : {}), trip: await tripView(E.DB, who.schoolId, tripId, nowMs)});
 }
 
 /** A child of the school by id: active, and (for the trip's own list) on it. */
@@ -254,7 +265,17 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
       schoolId: who.schoolId, tripId, actorId: who.accountId, nowMs,
       raw: {lat: numberOf(body.lat), lng: numberOf(body.lng), speed: numberOf(body.speed), heading: numberOf(body.heading), accuracy: numberOf(body.accuracy), at},
     });
+    // A new position is the moment to ask whether the bus is late (it never fails or slows the answer: the check is one claim a minute and catches its own errors).
+    if (kept.ok && kept.kept) await checkLate(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
     return kept.ok ? json({ok: true, kept: kept.kept}) : fail(kept.problem);
+  }
+
+  if (op === 'breakdown') {
+    // The bus broke down: the crew of this bus or the operations manager says so. Parents of the children still waiting or still on the bus are told that a replacement is on its way.
+    const done = await recordBreakdown(E.DB, {...common, tripId});
+    if (!done.ok) return fail(done.problem);
+    await sendBreakdownNotices(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowIso: new Date(nowMs).toISOString()});
+    return json({ok: true, at: done.at, already: done.already, trip: await tripView(E.DB, who.schoolId, tripId, nowMs)});
   }
 
   if (op === 'place') {
@@ -423,7 +444,7 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
   }
 }
 
-const TRIP_OPS = new Set(['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'place', 'position']);
+const TRIP_OPS = new Set(['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'place', 'position', 'breakdown']);
 
 export async function POST(request: Request) {
   // The shared read-only guard is not used here: it turns every role except the administrator and Student Affairs away, and this route is the one write the bus

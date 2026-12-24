@@ -56,7 +56,8 @@ export async function POST(request: Request) {
       if (!written.ok) return fail(written.problem);
       if (!written.duplicate) await sendBusNotice(E.DB, E, tenant, {schoolId: device.school_id, notice: written.notice, nowIso});
       // What the reader may show on its screen: which, and the first name only (it hangs in a bus full of other people's children).
-      return json({ok: true, duplicate: written.duplicate, kind: written.event.kind, name: firstName(written.event.studentName), at: written.event.occurredAt});
+      // `wrong` is a plain yes: a reader that can beep or turn red does so for a child who is on a bus that is not his (his bus and route are for the driver's screen, not for the bus's wall).
+      return json({ok: true, duplicate: written.duplicate, kind: written.event.kind, name: firstName(written.event.studentName), at: written.event.occurredAt, ...(written.wrong ? {wrong: true} : {})});
     });
   } catch (error) {
     console.error('khotwa_bus_device_failed', error instanceof Error ? error.name : 'unknown');
