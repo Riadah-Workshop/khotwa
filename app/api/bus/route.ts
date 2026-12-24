@@ -4,9 +4,12 @@
 //                             devices, the staff and the open alerts)
 //   GET ?live=1               the open trips (the crew's own, or all of the school's for the operator) with where each bus is now
 //   GET ?trail=<id>           where one trip went (the operator, or the bus's own crew)
+//   GET ?track=live|history|replay|ranking
+//                             the operator's tracking (lib/bus-tracking.ts): the open trips with how they are driven, the trips of some days with their safe-driving scores, one
+//                             trip replayed on the map, the drivers ranked (the operator only; a driver or an escort is refused)
 //   GET ?trip=<id>            one trip as it stands now (riders and their status, who is due a check, what blocks closing, the log); also tells waiting parents
 //   POST {op: ...}            the trip's steps (start, arrive, scan, manual, skip, void, rear-check, close, place, position, find), all for the crew; the operator may also
-//                             enter, skip or take back a row; and the operator's own setting-up (buses, crew, routes, stops, riders, readers, cards, staff, alerts)
+//                             enter, skip or take back a row; and the operator's own setting-up (buses, crew, routes, stops, riders, readers, cards, staff, alerts, the speed limit)
 //
 // Only bus staff sign in to this route (the gateway keeps every other role out and the staff in). The school is the signed session's, never the request's.
 // A driver or an escort reaches only the buses they crew; the operator reaches every bus of the school and cannot start, scan or close a trip.
@@ -29,6 +32,7 @@ import {
 } from '../../../lib/bus-setup';
 import {arriveAtStop, closeTrip, openTripsOf, recordRearCheck, recordScan, recordSkip, startTrip, tripView, upcomingAbsences, voidEvent} from '../../../lib/bus-trips';
 import {endLive, liveTrips, recordPing, trailOf} from '../../../lib/bus-live';
+import {scoreTrip, setLimit, trackRead} from '../../../lib/bus-tracking';
 import {homesOf} from '../../../lib/bus-homes';
 import type {Actor, Written} from '../../../lib/bus-trips';
 import {sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
@@ -78,6 +82,12 @@ export async function GET(request: Request) {
   try {
     const nowMs = Date.now();
     const url = new URL(request.url);
+    // Tracking and the safe-driving score of every bus are the transport manager's (and the system administrator's inside the school); a crew member sees only his own bus on the map.
+    if (url.searchParams.has('track')) {
+      if (who.kind !== 'operator') return fail('not_allowed');
+      const answer = await trackRead(E.DB, {schoolId: who.schoolId, params: url.searchParams, nowMs, today: saudiNow(new Date(nowMs)).day});
+      if (answer) return json(answer.body, answer.status);
+    }
     if (url.searchParams.get('live')) {
       const own = who.kind === 'operator' ? null : await busesOfCrew(E.DB, who.schoolId, who.accountId);
       return json({live: await liveTrips(E.DB, who.schoolId, own, nowMs), now: new Date(nowMs).toISOString()});
@@ -222,7 +232,9 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
   if (op === 'close') {
     const done = await closeTrip(E.DB, {schoolId: who.schoolId, tripId, actor, nowMs});
     if (!done.ok) return json({error: BUS_PROBLEMS[done.problem], problem: done.problem, problems: done.problems ?? [], trip: await tripView(E.DB, who.schoolId, tripId, nowMs)}, statusOf(done.problem));
-    // The bus is no longer shown anywhere once its trip is over; a failure to clean up never undoes a close.
+    // The trip's safe-driving figures are kept before its live row goes; a failure here, like one to clean up, never undoes a close.
+    try { await scoreTrip(E.DB, who.schoolId, tripId, nowMs); } catch (error) { console.error('khotwa_bus_score_failed', error instanceof Error ? error.name : 'unknown'); }
+    // The bus is no longer shown anywhere once its trip is over.
     try { await endLive(E.DB, who.schoolId, tripId, nowMs); } catch (error) { console.error('khotwa_bus_live_end_failed', error instanceof Error ? error.name : 'unknown'); }
     return json({ok: true, trip: done.trip});
   }
@@ -312,6 +324,10 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
     case 'save-bus': {
       const saved = await saveBus(E.DB, {schoolId: who.schoolId, actor: who.accountId, id: idOf(body.id) || undefined, name: body.name, plate: body.plate, capacity: body.capacity, active: body.active});
       return saved.ok ? json({ok: true, id: saved.id}) : fail(saved.problem);
+    }
+    case 'set-speed-limit': {
+      const saved = await setLimit(E.DB, {schoolId: who.schoolId, limitKmh: body.limitKmh, actorId: who.accountId, actorName: who.name, nowIso: new Date().toISOString()});
+      return saved.ok ? json({ok: true, limitKmh: saved.limitKmh}) : fail(saved.problem);
     }
     case 'delete-bus': return done(await deleteBus(E.DB, who.schoolId, idOf(body.id)));
     case 'set-crew': return done(await setCrew(E.DB, who.schoolId, idOf(body.busId), Array.isArray(body.accountIds) ? body.accountIds.slice(0, BUS_LIMITS.crewPerBus + 1) : []));

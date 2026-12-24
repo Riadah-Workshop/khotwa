@@ -42,6 +42,8 @@
   "bus-why",
   "bus-flow",
   "bus-live",
+  "bus-track",
+  "bus-safe",
   "scr-bus",
   "demo-intro",
   "demo-parent",
@@ -86,7 +88,7 @@
    "start": "sa-new"
   },
   "s4c": {
-   "description": "School transport: principles, the trip, the live position, screens",
+   "description": "School transport: principles, the trip, the live position, tracking and safe driving, screens",
    "start": "bus-why"
   },
   "s5": {

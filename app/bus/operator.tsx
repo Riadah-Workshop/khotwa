@@ -8,7 +8,7 @@ import './bus.css';
 import {Badge, Card, Empty, Notice, PageHead, TabPanel, Tabs} from '../ui/kx';
 import AbsenceList from './absence-list';
 import AlertList from './alert-list';
-import LivePanel from './live-panel';
+import TrackingPanel from './tracking-panel';
 import BusesTab from './operator-buses';
 import CardsTab from './operator-cards';
 import RoutesTab from './operator-routes';
@@ -64,7 +64,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
 
     <Tabs idPrefix="bus" label={t('أقسام النقل المدرسي', 'School bus sections')} rtl={language === 'ar'} value={tab} onChange={(id) => setTab(id as Tab)} items={[
       {id: 'today', label: t('اليوم', 'Today'), icon: <Bus size={18}/>, tone: 'green', badge: alertCount},
-      {id: 'live', label: t('الخريطة المباشرة', 'Live map'), icon: <MapPin size={18}/>, tone: 'blue'},
+      {id: 'live', label: t('التتبع والقيادة', 'Tracking and driving'), icon: <MapPin size={18}/>, tone: 'blue'},
       {id: 'buses', label: t('الحافلات', 'Buses'), icon: <Bus size={18}/>, tone: 'blue'},
       {id: 'routes', label: t('المسارات والطلاب', 'Routes and children'), icon: <Map size={18}/>, tone: 'blue'},
       {id: 'cards', label: t('البطاقات', 'Cards'), icon: <QrCode size={18}/>, tone: 'violet'},
@@ -90,7 +90,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
         </ul>
       </Card>)}
     </TabPanel>
-    <TabPanel idPrefix="bus" id="live" active={tab === 'live'}>{tab === 'live' && <LivePanel language={language} source="bus"/>}</TabPanel>
+    <TabPanel idPrefix="bus" id="live" active={tab === 'live'}>{tab === 'live' && <TrackingPanel language={language} endpoint="/api/bus" canSetLimit idPrefix="trkop"/>}</TabPanel>
     <TabPanel idPrefix="bus" id="buses" active={tab === 'buses'}><BusesTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="routes" active={tab === 'routes'}><RoutesTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="cards" active={tab === 'cards'}><CardsTab {...props}/></TabPanel>

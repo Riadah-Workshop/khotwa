@@ -7,6 +7,9 @@
 //   GET ?alerts=1          the open alerts and the last settled ones
 //   GET ?live=1            the open trips with where each bus is now (null until its driver's phone sends the first point)
 //   GET ?trail=<id>        where one trip went (thinned points; kept 30 days)
+//   GET ?track=live|history|replay|ranking
+//                          tracking and safe driving (lib/bus-tracking.ts): the open trips with how they are driven, the trips of some days with their scores, one trip replayed on
+//                          the map, the drivers ranked. Read only: the speed limit is the transport manager's to set
 //   GET ?absences=1        the children who will not ride today and on the next school day because their parent sent an absence excuse (the days only)
 //   POST {op:'resolve-alert', alertId, resolution}   a person read an alert and says what was done
 //
@@ -24,6 +27,7 @@ import {idOf, readBody, statusOf, textOf} from '../../../lib/bus-http';
 import {loadAlerts, resolveAlert, studentHistory, tripLines} from '../../../lib/bus-school';
 import {tripView, upcomingAbsences} from '../../../lib/bus-trips';
 import {liveTrips, trailOf} from '../../../lib/bus-live';
+import {trackRead} from '../../../lib/bus-tracking';
 
 export const dynamic = 'force-dynamic';
 const E = env as unknown as {DB: D1Database; KHOTWA_PUBLIC_ORIGINS?: string};
@@ -43,6 +47,10 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const nowMs = Date.now();
+    if (url.searchParams.has('track')) {
+      const answer = await trackRead(E.DB, {schoolId: me.schoolId, params: url.searchParams, nowMs, today: saudiNow(new Date(nowMs)).day});
+      if (answer) return json(answer.body, answer.status);
+    }
     const tripId = url.searchParams.get('trip');
     if (tripId) {
       const trip = await tripView(E.DB, me.schoolId, idOf(tripId), nowMs);

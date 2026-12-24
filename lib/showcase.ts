@@ -7,13 +7,14 @@
  *   /simulation/fushati-admin      Fushati: the cafeteria manager and the employee (adding products)
  *   /simulation/agent              the Student Affairs agent's day, with the parent
  *   /simulation/bus                the school bus: parent, driver and transport manager
+ *   /simulation/tracking           live tracking, history and safe driving: driver, transport manager, school and administrator
  *
  * They open for everybody, signed in or not, in Arabic (default) and English (?lang=en). They hold only made-up data: the simulations run in
  * the browser and send nothing. The pages are built from showcase/ by scripts/build-showcase.mjs into lib/showcase-pages.generated.ts (loaded on
  * first use), and every page carries a Content-Security-Policy that allows only its own inline style and script, by hash.
  */
 
-export const SHOWCASE_PATHS = ['/presentation', '/simulation', '/simulation/fushati', '/simulation/fushati-admin', '/simulation/agent', '/simulation/bus'] as const;
+export const SHOWCASE_PATHS = ['/presentation', '/simulation', '/simulation/fushati', '/simulation/fushati-admin', '/simulation/agent', '/simulation/bus', '/simulation/tracking'] as const;
 export type ShowcasePath = (typeof SHOWCASE_PATHS)[number];
 
 /** The page an address stands for, or null. One trailing slash is accepted. */

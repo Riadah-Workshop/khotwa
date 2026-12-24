@@ -24,6 +24,12 @@ export const busGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/b
 export const busPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 export const schoolGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/bus-school${query}`, {method: 'GET'});
 export const schoolPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus-school', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+/**
+ * A tracking question to the endpoint of one of the offices that may look at a school's buses (/api/bus for the transport manager, /api/bus-school for Student Affairs,
+ * /api/manager/bus for the school manager, /api/admin/bus-tracking?school=… for the system administrator): `track` says what is asked, the rest narrows it (lib/bus-tracking.ts).
+ */
+export const trackGet = <T,>(endpoint: string, track: 'live' | 'history' | 'replay' | 'ranking', params: Record<string, string> = {}): Promise<BusAnswer<T>> =>
+  call<T>(`${endpoint}${endpoint.includes('?') ? '&' : '?'}${new URLSearchParams({track, ...params}).toString()}`, {method: 'GET'});
 export const staffGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus-staff', {method: 'GET'});
 export const staffPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus-staff', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 
