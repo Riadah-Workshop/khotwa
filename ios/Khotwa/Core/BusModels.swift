@@ -74,7 +74,8 @@ struct BusMe: Decodable, Equatable {
     let kindLabel: String
     let runsTrips: Bool
 
-    var isOperator: Bool { kind == "operator" }
+    /// The owner of the school transport has the office's screens like the operations manager (the website has the rest of his powers).
+    var isOperator: Bool { kind == "operator" || kind == "owner" }
 }
 
 struct BusStopInfo: Decodable, Equatable, Identifiable {

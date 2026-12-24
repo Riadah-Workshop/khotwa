@@ -7,6 +7,9 @@ import {
   EVENTS_PER_MINUTE, alightsAt, boardsAt, closeProblems, dueChecks, effectiveEvents, eventTime, joinFlags, recentScan, scanDecision, splitFlags, statusesOf, tripState,
 } from './bus-rules.ts';
 import type {BusProblem, CloseProblem, Direction, EventKind, EventMethod, RiderStatus, ScanWish, TripCounts, TripEvent, TripRider, TripStop} from './bus-rules.ts';
+import {excusedOn} from './bus-absence.ts';
+import {dayPlan, tripSeed} from './bus-plan.ts';
+import type {RouteProvider} from './bus-planner.ts';
 
 export type Actor = {kind: 'account' | 'device'; id: string; name: string};
 export type Student = {id: string; name: string; grade: string; classroom: string};
@@ -110,11 +113,11 @@ export async function openTripsOf(db: D1Database, schoolId: string, busIds: read
  * Start today's trip of a route. The stops and the children on the route at this moment are copied into the trip, so changing the route later changes
  * nothing about a trip that began. Asking again for a trip that is open returns it (the escort opens the driver's trip); a finished one is refused.
  */
-export async function startTrip(db: D1Database, input: {schoolId: string; routeId: string; actor: Actor; day: string; nowIso: string}): Promise<{ok: true; tripId: string; created: boolean} | {ok: false; problem: BusProblem}> {
+export async function startTrip(db: D1Database, input: {schoolId: string; routeId: string; actor: Actor; day: string; nowIso: string; /** A road network to ask for the order of an auto route's stops; the offline method is used without it or when it cannot answer. */ provider?: RouteProvider | null}): Promise<{ok: true; tripId: string; created: boolean} | {ok: false; problem: BusProblem}> {
   const route = await db.prepare(
-    `SELECT r.id, r.name, r.direction, r.bus_id, r.active AS route_active, b.name AS bus_name, b.active AS bus_active
+    `SELECT r.id, r.name, r.direction, r.bus_id, r.plan_mode, r.active AS route_active, b.name AS bus_name, b.active AS bus_active
        FROM khotwa_bus_routes r JOIN khotwa_buses b ON b.id = r.bus_id WHERE r.id = ? AND r.school_id = ? AND b.school_id = ?`,
-  ).bind(input.routeId, input.schoolId, input.schoolId).first<{id: string; name: string; direction: Direction; bus_id: string; route_active: number; bus_name: string; bus_active: number}>();
+  ).bind(input.routeId, input.schoolId, input.schoolId).first<{id: string; name: string; direction: Direction; bus_id: string; plan_mode: string; route_active: number; bus_name: string; bus_active: number}>();
   if (!route) return {ok: false, problem: 'not_found'};
   if (!route.route_active || !route.bus_active) return {ok: false, problem: 'inactive'};
   const same = async (): Promise<{ok: true; tripId: string; created: boolean} | {ok: false; problem: BusProblem} | null> => {
@@ -126,18 +129,28 @@ export async function startTrip(db: D1Database, input: {schoolId: string; routeI
   if (found) return found;
   if (await db.prepare("SELECT 1 FROM khotwa_bus_trips WHERE bus_id = ? AND status = 'open'").bind(route.bus_id).first()) return {ok: false, problem: 'bus_busy'};
   const tripId = crypto.randomUUID();
+  // An auto route has no stops of its own: today's stops come from where the children's parents put the pick-up places, the children who are riding today, and the order that keeps the road short.
+  const auto = route.plan_mode === 'auto' ? await dayPlan(db, {schoolId: input.schoolId, routeId: route.id, day: input.day, provider: input.provider ?? null}) : null;
+  const seed = auto ? tripSeed(auto) : null;
   try {
     await db.batch([
       db.prepare(
-        `INSERT INTO khotwa_bus_trips(id, school_id, route_id, bus_id, direction, service_date, bus_name, route_name, status, started_at, started_by, started_by_name)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
-      ).bind(tripId, input.schoolId, route.id, route.bus_id, route.direction, input.day, route.bus_name, route.name, input.nowIso, input.actor.id, input.actor.name),
-      db.prepare(
-        `INSERT INTO khotwa_bus_trip_stops(trip_id, stop_id, seq, name, lat, lng) SELECT ?, id, seq, name, lat, lng FROM khotwa_bus_stops WHERE route_id = ? AND school_id = ?`,
-      ).bind(tripId, route.id, input.schoolId),
-      db.prepare(
-        `INSERT INTO khotwa_bus_trip_riders(trip_id, student_id, student_name, grade, classroom, stop_id) SELECT ?, student_id, student_name, grade, classroom, stop_id FROM khotwa_bus_riders WHERE route_id = ? AND school_id = ?`,
-      ).bind(tripId, route.id, input.schoolId),
+        `INSERT INTO khotwa_bus_trips(id, school_id, route_id, bus_id, direction, service_date, bus_name, route_name, status, started_at, started_by, started_by_name, plan_source, plan_distance_m, plan_minutes)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
+      ).bind(tripId, input.schoolId, route.id, route.bus_id, route.direction, input.day, route.bus_name, route.name, input.nowIso, input.actor.id, input.actor.name, auto ? auto.plan.source : '', auto ? auto.plan.distanceM : 0, auto ? auto.plan.minutes : 0),
+      ...(seed
+        ? [
+          ...seed.stops.map((stop) => db.prepare('INSERT INTO khotwa_bus_trip_stops(trip_id, stop_id, seq, name, lat, lng) VALUES(?, ?, ?, ?, ?, ?)').bind(tripId, stop.id, stop.seq, stop.name, stop.lat, stop.lng)),
+          ...seed.riders.map((rider) => db.prepare('INSERT INTO khotwa_bus_trip_riders(trip_id, student_id, student_name, grade, classroom, stop_id) VALUES(?, ?, ?, ?, ?, ?)').bind(tripId, rider.studentId, rider.name, rider.grade, rider.classroom, rider.stopId)),
+        ]
+        : [
+          db.prepare(
+            `INSERT INTO khotwa_bus_trip_stops(trip_id, stop_id, seq, name, lat, lng) SELECT ?, id, seq, name, lat, lng FROM khotwa_bus_stops WHERE route_id = ? AND school_id = ?`,
+          ).bind(tripId, route.id, input.schoolId),
+          db.prepare(
+            `INSERT INTO khotwa_bus_trip_riders(trip_id, student_id, student_name, grade, classroom, stop_id) SELECT ?, student_id, student_name, grade, classroom, stop_id FROM khotwa_bus_riders WHERE route_id = ? AND school_id = ?`,
+          ).bind(tripId, route.id, input.schoolId),
+        ]),
     ]);
     // A child whose parent sent an absence excuse for today is «not riding» from the first minute; a failure here never stops the trip from starting.
     try { await syncAbsences(db, {schoolId: input.schoolId, day: input.day, nowMs: Date.parse(input.nowIso), tripId}); } catch (error) { console.error('khotwa_bus_absence_sync_failed', error instanceof Error ? error.name : 'unknown'); }
@@ -372,18 +385,6 @@ const SYSTEM_ACTOR: Actor = {kind: 'account', id: 'system', name: 'النظام 
 const ABSENT_NOTE = 'absent: عذر غياب من ولي الأمر';
 const ABSENT_TAKEN_BACK = 'other: عُدِّل عذر الغياب';
 
-/** The children among these (of the school) who have an absence excuse that covers this day. */
-async function excusedOn(db: D1Database, schoolId: string, day: string, studentIds: readonly string[]): Promise<Set<string>> {
-  const out = new Set<string>();
-  for (let from = 0; from < studentIds.length; from += 50) {
-    const chunk = studentIds.slice(from, from + 50);
-    const rows = (await db.prepare(
-      `SELECT DISTINCT student_id FROM khotwa_absence_notices WHERE school_id = ? AND status = 'active' AND from_day <= ? AND to_day >= ? AND student_id IN (${chunk.map(() => '?').join(',')})`,
-    ).bind(schoolId, day, day, ...chunk).all<{student_id: string}>()).results;
-    for (const row of rows) out.add(row.student_id);
-  }
-  return out;
-}
 
 /**
  * Make the open trips of a day agree with the parents' absence excuses. A child on the trip's list who has an excuse for the day and no row yet gets a «not riding» row

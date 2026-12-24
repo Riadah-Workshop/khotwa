@@ -1575,7 +1575,7 @@ else {
   for (const code of known) ok(problems.has(code), 'a refusal the app words in English exists on the server (' + code + ')');
   for (const status of ['pending', 'on_bus', 'off', 'skipped']) ok(rules.includes("'" + status + "'"), 'the server has the rider state ' + status);
   for (const state of ['none', 'waiting', 'on_bus', 'off', 'not_riding']) ok(read('lib/bus-school.ts').includes("'" + state + "'") && (state === 'none' || logic.includes('case "' + state + '"')), 'the parent\'s state ' + state + ' is worded');
-  ok(busModels.includes('var isOperator: Bool { kind == "operator" }') && rules.includes("'operator'"), 'the operator is the kind the server calls operator');
+  ok(busModels.includes('var isOperator: Bool { kind == "operator" || kind == "owner" }') && rules.includes("'operator'") && rules.includes("'owner'"), 'the operations manager and the owner are the kinds the server calls operator and owner');
 
   // Where the bus is on the phone.
   ok(/case \.busStaff:\s*\n\s*BusStaffHome\(account: account\)/.test(read('ios/Khotwa/Features/Gateway/RootView.swift')), 'the bus staff open their own home');

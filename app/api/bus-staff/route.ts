@@ -1,6 +1,6 @@
-// Bus staff accounts, made by the school (docs/SCHOOL-BUS.md). Student Affairs and the system administrator (inside the school they opened) make the operator,
-// the drivers and the escorts, send the invitation again, switch an account off or on and correct a name. The operator makes drivers and escorts through the
-// bus route itself. The invitation e-mail is the one every school account gets; the person sets the password from its link.
+// Bus staff accounts, made by the school (docs/SCHOOL-BUS.md). Student Affairs and the system administrator (inside the school they opened) make the operations manager,
+// the drivers and the escorts, send the invitation again, switch an account off or on and correct a name; only the system administrator makes the transport owner. The owner
+// and the operations manager make theirs through the bus route itself. The invitation e-mail is the one every school account gets; the person sets the password from its link.
 //
 //   GET                              the school's bus staff and its buses (names only: this is the list the school manages the accounts from)
 //   POST {op:'create', kind, fullName, email}          (the operator: with an e-mail; the invitation is sent)
@@ -16,21 +16,21 @@ import {BUS_PROBLEMS} from '../../../lib/bus-rules';
 import type {BusProblem} from '../../../lib/bus-rules';
 import {idOf, readBody, refusalBody, statusOf, textOf} from '../../../lib/bus-http';
 import {loadSetup} from '../../../lib/bus-setup';
-import {createBusAccount, renameBusStaff, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
+import {MAY_MANAGE, createBusAccount, renameBusStaff, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
+import type {Maker} from '../../../lib/bus-staff';
 import type {StaffEnv} from '../../../lib/bus-staff';
 
 export const dynamic = 'force-dynamic';
 const E = env as unknown as StaffEnv & {DB: D1Database; KHOTWA_PUBLIC_ORIGINS?: string};
 const refuse = problemResponder(json, BUS_PROBLEMS);
 const fail = (problem: BusProblem) => refuse(problem, statusOf(problem));
-const ALL = ['operator', 'driver', 'escort'] as const;
 
 /** Student Affairs or the system administrator, in a real school (the administrator opens one first). */
-async function school(): Promise<{schoolId: string; name: string} | null> {
+async function school(): Promise<{schoolId: string; name: string; maker: Maker} | null> {
   const access = await getKhotwaAccess();
   const user = await getChatGPTUser();
   if (!access || !user || (access.role !== 'deputy' && access.role !== 'main_admin') || access.schoolId === 'default') return null;
-  return {schoolId: access.schoolId, name: user.displayName};
+  return {schoolId: access.schoolId, name: user.displayName, maker: access.role === 'main_admin' ? 'admin' : 'school'};
 }
 
 export async function GET() {
@@ -57,23 +57,23 @@ export async function POST(request: Request) {
   try {
     switch (textOf(body.op, 20)) {
       case 'create': {
-        const created = await createBusAccount(E.DB, E, {schoolId: me.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, identifier: body.identifier, password: body.password, maker: 'school', makerName: me.name});
+        const created = await createBusAccount(E.DB, E, {schoolId: me.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, identifier: body.identifier, password: body.password, maker: me.maker, makerName: me.name});
         return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode, ...(created.generatedPassword ? {generatedPassword: created.generatedPassword} : {})}) : json(refusalBody(created), statusOf(created.problem));
       }
       case 'resend': {
-        const sent = await resendBusInvite(E.DB, E, {schoolId: me.schoolId, accountId: idOf(body.id), kinds: ALL});
+        const sent = await resendBusInvite(E.DB, E, {schoolId: me.schoolId, accountId: idOf(body.id), kinds: MAY_MANAGE[me.maker]});
         return sent.ok ? json({ok: true, invitationStatus: sent.invitation.status, invitationErrorCode: sent.invitation.errorCode}) : fail(sent.problem);
       }
       case 'set-password': {
-        const changed = await setBusStaffPassword(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), password: body.password, kinds: ALL});
+        const changed = await setBusStaffPassword(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), password: body.password, kinds: MAY_MANAGE[me.maker]});
         return changed.ok ? json({ok: true, ...(changed.generatedPassword ? {generatedPassword: changed.generatedPassword} : {})}) : json(refusalBody(changed), statusOf(changed.problem));
       }
       case 'set-active': {
-        const changed = await setBusStaffActive(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: ALL});
+        const changed = await setBusStaffActive(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: MAY_MANAGE[me.maker]});
         return changed.ok ? json({ok: true}) : fail(changed.problem);
       }
       case 'rename': {
-        const renamed = await renameBusStaff(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), fullName: body.fullName});
+        const renamed = await renameBusStaff(E.DB, {schoolId: me.schoolId, accountId: idOf(body.id), fullName: body.fullName, kinds: MAY_MANAGE[me.maker]});
         return renamed.ok ? json({ok: true}) : fail(renamed.problem);
       }
       default: return refuse('bad_input');

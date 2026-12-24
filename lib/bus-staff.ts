@@ -7,7 +7,8 @@
 // The account's e-mail column holds a stand-in that is not an address («bus:<number>»), so nothing is ever sent to it, and the maker can set a new
 // password (setBusStaffPassword) because there is no e-mail link to do it.
 //
-// Who may create whom: Student Affairs and the system administrator create any kind (the operator first); the operator creates drivers and escorts.
+// Who may create whom: the system administrator makes the school's transport owner (one at a time) and any other kind; the owner makes the operations manager (the `operator`, one at a
+// time), the drivers and the escorts; the operations manager makes drivers and escorts; Student Affairs makes every kind but the owner.
 import {hashPassword, temporaryPassword} from './account-security.ts';
 import {issueDeputyInvite} from './deputy-invites.ts';
 import {liftLoginLock, loginLockKey} from './login-lock.ts';
@@ -45,14 +46,29 @@ async function passwordFor(typed: unknown, name: string, login: string): Promise
 
 export type CreatedBusAccount = {ok: true; id: string; invitation: Invitation; /** Only when the system made the password: shown once to the maker, never kept. */ generatedPassword?: string} | Fail;
 
+/** Who makes the account: the operations manager, the owner, Student Affairs (`school`), or the system administrator (`admin`). */
+export type Maker = 'operator' | 'owner' | 'school' | 'admin';
+
+/** The kinds each maker may make: the owner only by the system administrator, the operations manager by the owner (or above), the crew by all. */
+export const MAY_MAKE: Record<Maker, readonly BusKind[]> = {
+  admin: ['owner', 'operator', 'driver', 'escort'],
+  school: ['operator', 'driver', 'escort'],
+  owner: ['operator', 'driver', 'escort'],
+  operator: ['driver', 'escort'],
+};
+/** The kinds each maker may work on afterwards (a new invitation, a new password, switching on or off). */
+export const MAY_MANAGE: Record<Maker, readonly BusKind[]> = MAY_MAKE;
+
 /**
- * Make a bus account. A driver or an escort made with a sign-in number (`identifier`) has no e-mail and no invitation; every other account (the operator,
+ * Make a bus account. A driver or an escort made with a sign-in number (`identifier`) has no e-mail and no invitation; every other account (the owner, the operations manager,
  * and the older way of making a driver) is made with an e-mail address and gets the invitation. `maker` limits what the maker may create.
  */
-export async function createBusAccount(db: D1Database, env: StaffEnv, input: {schoolId: string; kind: unknown; fullName: unknown; email?: unknown; identifier?: unknown; password?: unknown; maker: 'operator' | 'school'; makerName: string}): Promise<CreatedBusAccount> {
+export async function createBusAccount(db: D1Database, env: StaffEnv, input: {schoolId: string; kind: unknown; fullName: unknown; email?: unknown; identifier?: unknown; password?: unknown; maker: Maker; makerName: string}): Promise<CreatedBusAccount> {
   if (!isBusKind(input.kind)) return fail('bad_input');
   const kind: BusKind = input.kind;
-  if (input.maker === 'operator' && !runsTrips(kind)) return fail('not_allowed');
+  if (!MAY_MAKE[input.maker].includes(kind)) return fail('not_allowed');
+  // What the row says about who made it: the school (Student Affairs and the system administrator alike, as before), the owner or the operations manager.
+  const grantedBy = input.maker === 'admin' ? 'school' : input.maker;
   const name = cleanLabel(input.fullName, BUS_LIMITS.person.min, BUS_LIMITS.person.max);
   if (!name) return fail('name');
   const byNumber = input.identifier !== undefined && input.identifier !== null && input.identifier !== '';
@@ -67,12 +83,14 @@ export async function createBusAccount(db: D1Database, env: StaffEnv, input: {sc
   const school = await db.prepare('SELECT id, name FROM khotwa_schools WHERE id = ? AND active = 1').bind(input.schoolId).first<{id: string; name: string}>();
   if (!school || school.id === 'default') return fail('not_found');
   const counts = await db.prepare(
-    `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN b.kind = 'operator' AND a.active = 1 THEN 1 ELSE 0 END), 0) AS operators
+    `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN b.kind = 'operator' AND a.active = 1 THEN 1 ELSE 0 END), 0) AS operators,
+            COALESCE(SUM(CASE WHEN b.kind = 'owner' AND a.active = 1 THEN 1 ELSE 0 END), 0) AS owners
        FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id = b.account_id WHERE b.school_id = ?`,
-  ).bind(input.schoolId).first<{total: number; operators: number}>();
+  ).bind(input.schoolId).first<{total: number; operators: number; owners: number}>();
   if ((counts?.total ?? 0) >= BUS_LIMITS.staffPerSchool) return fail('limit');
-  // One operator for the school at a time (the transport company's office); a second is made only after the first is switched off.
+  // One owner and one operations manager for the school at a time; a second is made only after the first is switched off.
   if (kind === 'operator' && (counts?.operators ?? 0) >= 1) return fail('limit');
+  if (kind === 'owner' && (counts?.owners ?? 0) >= 1) return fail('limit');
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   if (byNumber) {
@@ -85,7 +103,7 @@ export async function createBusAccount(db: D1Database, env: StaffEnv, input: {sc
       await db.batch([
         // Active from the start: there is no invitation to follow, the maker hands the number and the password over.
         db.prepare("INSERT INTO khotwa_accounts(id, school_id, email, full_name, role, password_hash, active, session_version, created_at, invitation_status, activated_at, password_set_at) VALUES(?, ?, ?, ?, 'deputy', ?, 1, 1, ?, 'legacy', ?, ?)").bind(id, input.schoolId, email, name, hash, now, now, now),
-        db.prepare('INSERT INTO khotwa_bus_accounts(account_id, school_id, kind, granted_by, granted_by_name, granted_at, login_identifier) VALUES(?, ?, ?, ?, ?, ?, ?)').bind(id, input.schoolId, kind, input.maker, input.makerName.slice(0, 120), now, login),
+        db.prepare('INSERT INTO khotwa_bus_accounts(account_id, school_id, kind, granted_by, granted_by_name, granted_at, login_identifier) VALUES(?, ?, ?, ?, ?, ?, ?)').bind(id, input.schoolId, kind, grantedBy, input.makerName.slice(0, 120), now, login),
       ]);
     } catch (error) {
       if (error instanceof Error && /UNIQUE/i.test(error.message)) return fail('id_taken');
@@ -98,7 +116,7 @@ export async function createBusAccount(db: D1Database, env: StaffEnv, input: {sc
   try {
     await db.batch([
       db.prepare("INSERT INTO khotwa_accounts(id, school_id, email, full_name, role, password_hash, active, session_version, created_at, invitation_status) VALUES(?, ?, ?, ?, 'deputy', '!pending-invitation!', 1, 1, ?, 'queued')").bind(id, input.schoolId, email, name, now),
-      db.prepare('INSERT INTO khotwa_bus_accounts(account_id, school_id, kind, granted_by, granted_by_name, granted_at) VALUES(?, ?, ?, ?, ?, ?)').bind(id, input.schoolId, kind, input.maker, input.makerName.slice(0, 120), now),
+      db.prepare('INSERT INTO khotwa_bus_accounts(account_id, school_id, kind, granted_by, granted_by_name, granted_at) VALUES(?, ?, ?, ?, ?, ?)').bind(id, input.schoolId, kind, grantedBy, input.makerName.slice(0, 120), now),
     ]);
   } catch (error) {
     if (error instanceof Error && /UNIQUE/i.test(error.message)) return fail('duplicate');
@@ -132,8 +150,8 @@ export async function resendBusInvite(db: D1Database, env: StaffEnv, input: {sch
 export async function setBusStaffActive(db: D1Database, input: {schoolId: string; accountId: string; active: boolean; kinds: readonly BusKind[]}): Promise<{ok: true} | Fail> {
   const staff = await staffOf(db, input.schoolId, input.accountId, input.kinds);
   if (!staff) return fail('not_found');
-  if (input.active && staff.kind === 'operator') {
-    const other = await db.prepare("SELECT 1 AS yes FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id = b.account_id WHERE b.school_id = ? AND b.kind = 'operator' AND a.active = 1 AND a.id <> ?").bind(input.schoolId, staff.id).first();
+  if (input.active && (staff.kind === 'operator' || staff.kind === 'owner')) {
+    const other = await db.prepare("SELECT 1 AS yes FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id = b.account_id WHERE b.school_id = ? AND b.kind = ? AND a.active = 1 AND a.id <> ?").bind(input.schoolId, staff.kind, staff.id).first();
     if (other) return fail('limit');
   }
   await db.batch([
@@ -161,10 +179,10 @@ export async function setBusStaffPassword(db: D1Database, input: {schoolId: stri
 }
 
 /** A new name for an account (Student Affairs and the administrator; people change their own through «حسابي»). */
-export async function renameBusStaff(db: D1Database, input: {schoolId: string; accountId: string; fullName: unknown}): Promise<{ok: true} | Fail> {
+export async function renameBusStaff(db: D1Database, input: {schoolId: string; accountId: string; fullName: unknown; kinds?: readonly BusKind[]}): Promise<{ok: true} | Fail> {
   const name = cleanLabel(input.fullName, BUS_LIMITS.person.min, BUS_LIMITS.person.max);
   if (!name) return fail('name');
-  const staff = await staffOf(db, input.schoolId, input.accountId, ['operator', 'driver', 'escort']);
+  const staff = await staffOf(db, input.schoolId, input.accountId, input.kinds ?? ['owner', 'operator', 'driver', 'escort']);
   if (!staff) return fail('not_found');
   await db.prepare('UPDATE khotwa_accounts SET full_name = ? WHERE id = ? AND school_id = ?').bind(name, staff.id, input.schoolId).run();
   return {ok: true};

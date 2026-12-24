@@ -2,10 +2,11 @@
 // What a driver or an escort sees first: the buses he crews, each with its routes, and the button that starts the trip (or opens the one that is already open).
 // The trip itself is app/bus/trip-panel.tsx. A route runs once a day in each direction; one that was run today shows as done and can still be looked at.
 import {useState} from 'react';
-import {Bus, Check, Play, RefreshCw, X} from 'lucide-react';
+import {Bus, Check, Map, Play, RefreshCw, X} from 'lucide-react';
 import '../ui/kx.css';
 import './bus.css';
-import {Badge, Card, Empty, Notice, PageHead} from '../ui/kx';
+import {Badge, Card, Empty, Notice, PageHead, TabPanel, Tabs} from '../ui/kx';
+import RoutePlan from './route-plan';
 import AbsenceList from './absence-list';
 import TripPanel from './trip-panel';
 import {busPost} from './bus-api';
@@ -20,6 +21,10 @@ export default function CrewHome({home, language, reload}: {home: Home; language
   const [tripId, setTripId] = useState(() => home.buses.flatMap((bus) => bus.routes).find((route) => route.trip?.status === 'open')?.trip?.id ?? '');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'trips' | 'route'>('trips');
+  const routes = home.buses.flatMap((bus) => bus.routes.filter((route) => route.active).map((route) => ({route, bus})));
+  const [chosen, setChosen] = useState('');
+  const shown = routes.find((entry) => entry.route.id === chosen) ?? routes[0];
 
   async function start(routeId: string) {
     setBusy(routeId); setError('');
@@ -35,6 +40,20 @@ export default function CrewHome({home, language, reload}: {home: Home; language
       description={t('اختر المسار وابدأ الرحلة. تُحفظ كل حركة باسمك ووقتها، ويصل ولي الأمر إشعار عند صعود الطالب ونزوله.', 'Choose the route and start the trip. Every row is saved under your name and time, and the parent is notified when the child gets on and off.')}
       actions={<button type="button" className="kx-btn" onClick={reload}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>}/>
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
+    <Tabs idPrefix="crew" label={t('أقسام السائق', 'Driver sections')} rtl={language === 'ar'} value={tab} onChange={(id) => setTab(id as 'trips' | 'route')} items={[
+      {id: 'trips', label: t('الرحلات', 'Trips'), icon: <Bus size={18}/>, tone: 'green'},
+      {id: 'route', label: t('المسار', 'Route'), icon: <Map size={18}/>, tone: 'blue'},
+    ]}/>
+    <TabPanel idPrefix="crew" id="route" active={tab === 'route'}>
+      {routes.length === 0 && <Empty icon={<Map size={24}/>}>{t('لا مسارات فعّالة لحافلتك بعد.', 'No active routes for your bus yet.')}</Empty>}
+      {shown && <Card tone="blue" icon={<Map size={18}/>} title={t('مسار اليوم', 'The route of the day')} description={t('ترتيب الصعود لهذا اليوم بحسب أماكن الصعود التي حدّدها أولياء الأمور، مع استثناء الغائبين بعذر. اتبع الأرقام، وافتح الطريق في خرائط هاتفك.', 'Today\'s order of pick-ups from the places the parents put, leaving out the children with an excuse. Follow the numbers and open the road in your phone\'s maps.')}>
+        {routes.length > 1 && <label className="kx-field">{t('المسار', 'Route')}<select className="kx-select" value={shown.route.id} onChange={(event) => setChosen(event.target.value)}>{routes.map((entry) => <option key={entry.route.id} value={entry.route.id}>{entry.bus.name} — {entry.route.name}</option>)}</select></label>}
+        {shown.route.planMode === 'auto'
+          ? <RoutePlan key={shown.route.id} routeId={shown.route.id} language={language} withLinks version={shown.route.riders.length}/>
+          : <ul className="bus-list">{shown.route.stops.map((stop, index) => <li key={stop.id} className="bus-row"><div><span className="bus-name">{index + 1}. {stop.name}</span><span className="bus-sub">{stop.plannedTime || ''} {stop.riders} {t('طلاب', 'children')}</span></div></li>)}</ul>}
+      </Card>}
+    </TabPanel>
+    <TabPanel idPrefix="crew" id="trips" active={tab === 'trips'}>
     <AbsenceList absences={home.absences} language={language}/>
     {home.buses.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد حافلة مسندة إليك. اطلب من مشغّل النقل المدرسي إضافتك إلى طاقم حافلة.', 'No bus is assigned to you. Ask the bus operator to add you to a bus crew.')}</Empty>}
     {home.buses.map((bus) => <Card key={bus.id} tone="green" icon={<Bus size={18}/>} title={bus.name} description={[bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`].filter(Boolean).join(' • ')}>
@@ -54,5 +73,6 @@ export default function CrewHome({home, language, reload}: {home: Home; language
         </li>)}
       </ul>
     </Card>)}
+    </TabPanel>
   </>;
 }

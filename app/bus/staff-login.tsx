@@ -11,12 +11,12 @@ import {Check, Copy, Eye, EyeOff, KeyRound, Mail, Plus} from 'lucide-react';
 import type {Language} from '../../lib/bus-client';
 import './bus.css';
 
-export type StaffKind = 'operator' | 'driver' | 'escort';
+export type StaffKind = 'owner' | 'operator' | 'driver' | 'escort';
 /** What `send` answers. The screen that posts shows a refusal in its own notice (it also reloads its list); these pieces draw only a success. */
 export type StaffAnswer = {ok: boolean; json?: {generatedPassword?: string; invitationStatus?: string} | null};
 export type SendStaff = (body: Record<string, unknown>) => Promise<StaffAnswer>;
 
-const KIND_TEXT: Record<StaffKind, {ar: string; en: string}> = {operator: {ar: 'مدير النقل المدرسي', en: 'School transport manager'}, driver: {ar: 'سائق', en: 'Driver'}, escort: {ar: 'مرافق', en: 'Escort'}};
+const KIND_TEXT: Record<StaffKind, {ar: string; en: string}> = {owner: {ar: 'صاحب النقل المدرسي', en: 'School transport owner'}, operator: {ar: 'مدير العمليات', en: 'Operations manager'}, driver: {ar: 'سائق', en: 'Driver'}, escort: {ar: 'مرافق', en: 'Escort'}};
 type Given = {name: string; number: string; password: string; fresh: boolean};
 
 /** What to hand over: the number and the password, once. Closing it forgets them. */
@@ -59,7 +59,7 @@ export function NewStaffForm({language, busy, kinds, title, onInvited, send}: {l
   const [reveal, setReveal] = useState(false);
   const [working, setWorking] = useState(false);
   const [given, setGiven] = useState<Given | null>(null);
-  const byNumber = kind !== 'operator';
+  const byNumber = kind !== 'operator' && kind !== 'owner';
   const ready = fullName.trim().length >= 3 && (byNumber ? idOk(number) : email.includes('@'));
 
   async function submit(event: FormEvent) {

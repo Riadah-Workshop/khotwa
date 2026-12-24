@@ -77,6 +77,7 @@ const OWN_PROTECTION={
  'parent/absence/file/route.ts':'a parent attaches a file to her own notice only; the gateway keeps every other role out of /api/parent/',
  'parent/push/route.ts':'a parent registers and removes her own phone for notifications only; the gateway keeps every other role out of /api/parent/',
  'bus/route.ts':'the bus staff\'s own API: the route serves bus staff only (checked inside), the crew only on the buses they crew, and the operator only on his own school\'s buses; every step is a row written for the signed school',
+ 'bus/documents/route.ts':'the papers of the school\'s buses and drivers: the route serves the transport\'s office only (the owner, the operations manager, the administrator inside the school; checked inside), every row and file belongs to the signed school, a driver or an escort is refused',
  'bus-device/route.ts':'a reader fixed in a bus: no session, the device key (checked against its hash) identifies it, and it can only send a child\'s card for the open trip of its own bus',
  'absence-officer/route.ts':'the one write the absence officer has: the route serves the absence officer only (checked inside), only today and only until 10:00 Riyadh time, and only the three attendance statuses; the gateway keeps every other role out and the officer in',
  'trip-cleanup/route.ts':'gateway: system administrator only (no check inside the route)',

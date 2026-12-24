@@ -9,21 +9,21 @@ a child is unaccounted for, and a log nobody can quietly edit.
 Rules (pure, tested): `lib/bus-rules.ts`. Signed codes: `lib/bus-card.ts`. Trip logic: `lib/bus-trips.ts`. Setup: `lib/bus-setup.ts`. Parent notices:
 `lib/bus-notify.ts`. Accounts: `lib/bus-staff.ts`, `lib/bus-account.ts`. School side: `lib/bus-school.ts`. Shared HTTP helpers: `lib/bus-http.ts`.
 Routes: `app/api/bus` (bus staff), `app/api/bus-device` (readers), `app/api/bus-staff` and `app/api/bus-school` (Student Affairs), `app/api/parent/bus`
-(parents), `app/api/manager/bus` (school manager, read only), `app/api/admin/bus-tracking` (system administrator). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`, `drizzle/0055_school_bus_live.sql`, `drizzle/0056_bus_staff_id_login.sql`, `drizzle/0057_bus_tracking_safety.sql`.
+(parents), `app/api/manager/bus` (school manager, read only), `app/api/admin/bus-tracking` (system administrator). Migrations: `drizzle/0053_school_bus.sql`, `drizzle/0054_login_stamps_bus_staff.sql`, `drizzle/0055_school_bus_live.sql`, `drizzle/0056_bus_staff_id_login.sql`, `drizzle/0057_bus_tracking_safety.sql`, `drizzle/0058_bus_operations.sql`.
 Website screens: `app/bus/` (home `/bus` for the operator, driver and escort: `operator*.tsx`, `crew-home.tsx`, `trip-panel.tsx`, `bus-scanner.tsx`, `print-sheet.tsx`),
 `app/bus/bus-tracker.ts`, `bus-map.tsx`, `absence-list.tsx` (live position, the map, absences), `app/bus/tracking-*.tsx` (tracking and safe driving, below),
 `app/bus-board-panel.tsx` (Student Affairs, «النقل المدرسي»), `app/parent/child-bus.tsx`, `bus-live-card.tsx`, `bus-home-card.tsx` (parent, «الحافلة»). Pure helpers for the screens (labels, head-counts,
 the offline queue): `lib/bus-client.ts`; for places and positions: `lib/bus-places.ts`.
 Tracking and safe driving: `lib/bus-safety.ts` (pure analysis), `lib/bus-tracking.ts` (database).
-Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-places.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, `scripts/test-bus-safety.mjs`, `scripts/test-bus-tracking.mjs`, plus the role matrix, the read-only check and the tenancy scan.
+The fleet, its papers and the route of the day: `lib/bus-fleet.ts` (the lists, the papers' rules, pure), `lib/bus-documents.ts` (papers and their files), `lib/bus-company.ts` (the fee and the school's place), `lib/bus-planner.ts` (the order of the stops, pure), `lib/bus-plan.ts` (a day's plan from the riders, the parents' places and the absences), `lib/bus-absence.ts`, `app/bus-who.ts` (who is asking), `app/api/bus/documents/route.ts`; screens `app/bus/fleet-fields.tsx`, `operator-papers.tsx`, `operator-company.tsx`, `route-plan.tsx`.
+Tests: `scripts/test-bus-rules.mjs`, `scripts/test-bus-places.mjs`, `scripts/test-bus-routes.mjs`, `scripts/test-bus-client.mjs`, `scripts/test-bus-safety.mjs`, `scripts/test-bus-tracking.mjs`, `scripts/test-bus-planner.mjs`, `scripts/test-bus-operations.mjs`, `scripts/test-bus-screens.mjs`, plus the role matrix, the read-only check and the tenancy scan.
 
 ## The screens
 
 Both the website (`app/bus/`) and the iPhone app (`ios/Khotwa/Features/Bus/`) carry them; the lists below say what each has.
 
-* **Operator** (`/bus`): today's trips and alerts; buses (crew, the rear sticker, readers with the key shown once); routes (ordered stops, riders found by name);
-  cards to print (a route, one child, a replacement); the team (create a driver or escort with a national ID / residence number, give a new password, switch off).
-* **Driver / escort**: the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone), the phone's position sent while the trip is open (website: keep the page open),
+* **Owner and operations manager** (`/bus`): today's trips and alerts, with a warning when papers are expired, end within 30 days or were never uploaded; buses (make, type and seats from lists, plate, crew, the rear sticker, readers with the key shown once); routes (an **automatic** route needs only the children's names; a hand-made one with ordered stops stays); **papers** («المستندات»); cards to print (a route, one child, a replacement); the team (create a driver or escort with a national ID / residence number, give a new password, switch off); **company** («الشركة»: the monthly fee, the school's place, and, for the owner, the operations manager).
+* **Driver / escort**: a «الرحلات» tab and a **«المسار» tab** (the day's route on a map with the stops numbered, who is picked up at each, and links that open the phone's own maps for the road), the day's routes, **start**, a stop list with the next stop, **arrive** (the stop's place is taken once from the phone), the phone's position sent while the trip is open (website: keep the page open),
   scan a card with the camera or type the code, **add by hand** (with a reason, same parent notice), find a child by name only inside the open trip,
   the log with «take back», and the **close card** that lists what is missing (rear-of-bus sticker, head-count, children not accounted for).
 * **Offline**: scans are kept on the phone (150 at most, 24 hours) and sent when the connection is back, with their own time; hand entries need a connection.
@@ -40,7 +40,8 @@ card QR. A scan without a signal is kept on the phone (150, a day) and sent when
 
 | Who | Account | What they can do |
 | --- | --- | --- |
-| **Operator** («مشغّل النقل المدرسي») | `bus_staff`, kind `operator`. **One active operator per school.** | Sets everything up: buses, crew, routes, stops, riders, printed cards, the sticker behind each bus, readers. Creates drivers and escorts. Can enter a child by hand, mark «not riding today» and take a wrong row back. **Cannot start, scan or close a trip.** |
+| **Owner** («صاحب النقل المدرسي») | `bus_staff`, kind `owner`. **One active owner per school**, made by the system administrator. | Sets the **monthly fee per child**, puts the **operations manager** in charge (and switches him off), and does everything the operations manager does. Sees nothing of another school. |
+| **Operations manager** («مدير العمليات», kind `operator`) | `bus_staff`, kind `operator`. **One active per school.** (The name «operator» stays in the code and the older sections below.) | Sets everything up: buses, crew, routes, stops, riders, printed cards, the sticker behind each bus, readers. Creates drivers and escorts. Can enter a child by hand, mark «not riding today» and take a wrong row back. **Cannot start, scan or close a trip.** |
 | **Driver** («سائق الحافلة») | `bus_staff`, kind `driver` | Runs the trips of the buses he crews: start, press «arrived at the stop», scan cards with the phone camera, enter a child by hand when the card or camera fails (with a reason), scan the sticker at the back, close. Adds stops with their place and puts a child on a stop **only by scanning that child's card**. |
 | **Escort** («مرافق الحافلة») | `bus_staff`, kind `escort` | The same as the driver for the bus he crews. |
 | **Student Affairs / school administrator** | ordinary | Creates and switches off bus accounts, sees the day's trips and their counts, the alerts, one child's history, and settles an alert in his own words. Sees the tracking and the safe-driving scores of the school's buses (read only). |
@@ -266,16 +267,51 @@ each driver's mean score, counts and distance, and the buses. The «how is the s
 
 **Privacy.** A driver's score and route are about an employee: only the offices above see them, nothing is sent to parents, and the scores are deleted after 180 days. The trail is the same location data the school already keeps for 30 days.
 
+
+## The owner, the operations manager and who makes whom
+
+Each school has its own transport, and nothing is shared between schools. The school's transport has an **owner** («صاحب النقل المدرسي») and, under him, an **operations manager** («مدير العمليات»; `operator` in the code). One of each is active at a time; to put another in the place, switch the active one off first. Who may make and manage which account (`MAY_MAKE` / `MAY_MANAGE` in `lib/bus-staff.ts`):
+
+| Made by | Owner | Operations manager | Driver | Escort |
+| --- | --- | --- | --- | --- |
+| System administrator | yes | yes | yes | yes |
+| Student Affairs | no | yes | yes | yes |
+| Owner | no | yes | yes | yes |
+| Operations manager | no | no | yes | yes |
+
+The owner and the operations manager have an e-mail and the invitation; drivers and escorts sign in with their ID or residence number and a password. Student Affairs keeps the power it had (making the operations manager) so no school is left without one. The system administrator, inside a school, acts with the owner's powers.
+
+**The monthly fee** per child, in whole riyals (0 to 20000), is set by the owner (or the administrator) in «الشركة» and read by the operations manager. It is the number the cost figures are worked out from; nothing is charged by this system. **The school's place** (on a map, or «I am at the school now») is saved by the office: the morning route ends there and the afternoon route starts from it.
+
+## The fleet and its papers
+
+A bus is made from lists, not typed (`lib/bus-fleet.ts`): the **make** (Toyota, Hyundai, Isuzu, Mitsubishi, Nissan, Mercedes-Benz, Ford, other), the **type** (Hiace, Coaster, large bus) and the **seats** that type is sold with (Hiace 12, 14, 15; Coaster 18, 22, 26, 30; large bus 40, 45, 50, 55, 60), then the plate (three characters at least). A bus made before the lists existed keeps its own seat number until its make and type are picked.
+
+**Papers** (`lib/bus-documents.ts`, tab «المستندات»): the bus licence and the periodic inspection of each bus, the driving licence and the residence permit (iqama) of each driver, each with the day it ends. A paper is one PDF or JPG of at most 2 MB (the type is read from the file's own first bytes, not its name); a new one of the same kind replaces the old, and its file is deleted. Where each stands: *valid*, *ending soon* (30 days or less), *expired*, *missing*. The papers **warn and never stop a trip**: the count shows on «Today» and on the tab. They are in the private bucket under a key nobody can guess and leave only through `/api/bus/documents`, to the owner, the operations manager and the administrator inside the school; a driver or an escort cannot list or download them. A bus's papers go with the bus, a driver's with his account, all with the school. There are no papers for escorts in this version.
+
+## The route of the day
+
+Nobody adds stops or draws the road. An **automatic** route (`plan_mode = 'auto'`) holds only its children; each child's **pick-up place comes from his parent** (the map in the parent's app, with consent). When a trip is started (`lib/bus-plan.ts`, `lib/bus-planner.ts`):
+
+1. the riders of the route are taken, the children whose parent sent an absence excuse for the day are left out, and the pick-up places within 60 m of each other become one stop;
+2. the stops are ordered from the school outwards (nearest first, then improved with a 2-opt pass); in the morning the bus visits them in the reverse order and ends at the school, in the afternoon it starts from the school;
+3. the stops of the trip are written («نقطة 1»، «نقطة 2» …) with the children at each, so the driver's screen, the head-counts and the parents' notices work as for any trip. Children with no pick-up place yet go to a last stop «بلا موقع محدد»; children excused go to «غائبون اليوم»;
+4. the trip keeps the distance and time of its plan and who worked the order out.
+
+The operations manager sees the plan for today or the next school day under each automatic route, on a map, with who has no place and who is away. The driver's **«المسار» tab** shows the same with links that open the phone's own maps application with the stops in order (no key; a long route is cut into legs). A route made by hand with fixed stops keeps working as before.
+
+**How good is the order?** Distances are straight lines times 1.35 for the road, at 25 km/h with 45 seconds a stop; the order is within about 15% of the best order in the tests. It does not know one-way streets or traffic. The order is worked out through a small interface (`RouteProvider`), so a road network with traffic (Google) can be put in its place once the owner adds the key in Coolify; nothing else changes.
+
 ## Limits
 
-Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route; 100 riders to a route; 3 readers and 6 crew to a bus. Names 2–60 letters.
+Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route (a hand-made one); 100 riders to a route; 3 readers and 6 crew to a bus. Names 2–60 letters. Papers: PDF or JPG, 2 MB.
 
 ## What the owner does
 
-1. **Merge, then redeploy** in Coolify: the migrations `0053`, `0054`, `0055` (live position, trails, pick-up places), `0056` (the sign-in number of drivers and escorts) and `0057` (the speed limit and the safe-driving score of each trip) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
+1. **Merge, then redeploy** in Coolify: the migration `0058` (the owner kind, the fleet's make and type, the automatic routes, the papers, the fee and the school's place) is applied with the others; it rebuilds `khotwa_bus_accounts` to allow the new kind and keeps every row. Until it is applied the diagnostics page lists `khotwa_bus_documents` and the new columns as missing. The migrations `0053`, `0054`, `0055` (live position, trails, pick-up places), `0056` (the sign-in number of drivers and escorts) and `0057` (the speed limit and the safe-driving score of each trip) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
    `login_stamps`). Nothing is needed in GitHub secrets. Until `0056` is applied the diagnostics page lists `khotwa_bus_accounts.login_identifier` as missing and a number sign-in finds no account; until `0057` is applied it lists `khotwa_bus_settings` and `khotwa_bus_trip_scores`, and the tracking screens show their error line (the trip still closes: scoring is best effort).
-2. Student Affairs opens the new «النقل المدرسي» section, creates the **operator**; the operator creates the
-   buses, drivers and escorts. The operator is invited by e-mail like the other staff; a driver or an escort is made with the national ID or residence number and a password, handed over by the person who made the account.
+2. The system administrator makes the school's **owner** (or Student Affairs makes the operations manager); the owner sets the monthly fee, the school's place and the operations manager; the operations manager creates the
+   buses, drivers and escorts, uploads their papers, and puts the children on the routes (an automatic route needs the names only; the parents put the pick-up places). The operator is invited by e-mail like the other staff; a driver or an escort is made with the national ID or residence number and a password, handed over by the person who made the account.
 3. Print each child's card and each bus's sticker. Fix the sticker at the **back** of the bus.
 4. Optional readers: buy the hardware, add each from the operator's screen, and paste the key into the device **once**. The key must never be sent in chat,
    an issue or a pull request.
@@ -284,9 +320,10 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 * **Tracking and safe driving on the iPhone**: the staff screens (transport manager, Student Affairs, school manager, administrator) are on the website in this version; the iPhone keeps the map of the open trips it had. A driver's own view of his score is not built (a coaching decision for the owner).
 * **Measured braking and cornering** from the phone's motion sensor, and a per-school list of speed zones (a school street at 30): the limit is one number per school.
-* **A transport company that serves several schools**: the transport manager belongs to one school, as every account does; one login across schools would be a separate change.
+* **A transport company that serves several schools**: the owner and the operations manager belong to one school, as every account does; one company across schools would be a separate change (the records are kept per school so it can be added).
+* **Not yet built from the same request:** notices to the parent when the bus enters the neighbourhood and 30 to 60 seconds before it arrives; alerts to the driver for speeding, hard braking, hard acceleration and sharp turns (they need the phone's motion sensor) and a speed limit per street; the driver's own view of his points; one printable card for the cafeteria and the transport; the school manager's charts (buses per city, children served, the cost from the fee, monthly figures, the trend of riders); the iPhone versions of the new screens.
 * **Phase 2, waiting for the owner's keys:** the best order of pick-ups and the best way (with live traffic) from the school and back, the AI's Arabic advice to the
-  transport manager on the website, drawing the route again when absences change, the driver's route map in the app, and a draggable Google pin for parents. The route and the
+  operations manager on the website, and a draggable Google pin for parents. (The route is already drawn again each day for the children who ride that day; the driver's map is on the website, not yet in the iPhone app.) The route and the
   times are computed by a routing service with traffic data (Google Maps); the AI model only writes the advice in words. The Google Maps and AI keys are put into Coolify by
   the owner, never in chat, an issue or a pull request.
 * A bus phone sending with the screen off on the website (a browser limit). The iPhone app keeps sending with the screen locked (see below); there is no Android app.

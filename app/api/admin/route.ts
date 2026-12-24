@@ -15,6 +15,7 @@ import {newSchoolCode} from '../../../lib/school-code';
 import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-account';
 import {busKindOf,busStaffIds} from '../../../lib/bus-account';
 import {eraseSchoolBus} from '../../../lib/bus-setup';
+import {paperKeys} from '../../../lib/bus-documents';
 import {createBusAccount,setBusStaffActive,setBusStaffPassword} from '../../../lib/bus-staff';
 import type {StaffEnv} from '../../../lib/bus-staff';
 import {BUS_KINDS,BUS_PROBLEMS,isBusLoginEmail} from '../../../lib/bus-rules';
@@ -193,8 +194,14 @@ export async function POST(req:Request){
    const role=await db.prepare('SELECT 1 AS is_manager FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id).first();
    const busStaffAccount=await busKindOf(db,v.id)!==null;
    const officer=await isAbsenceOfficer(db,v.id)||busStaffAccount;
+   // A driver's papers (his licence, his ID) go with his account, from the database and from the private bucket.
+   const driverPapers=busStaffAccount?await paperKeys(db,row.school_id,v.id):[];
+   const papersBucket=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;
+   if(driverPapers.length&&!papersBucket)return json({error:'تعذر حذف الحساب: مستندات السائق في R2 غير متاحة.'},503);
    const completeAudit=await deletionAudit(db,'delete-account','global',v.id);
+   for(const key of driverPapers)await papersBucket!.delete(key);
    await db.batch([
+    ...(busStaffAccount?[db.prepare('DELETE FROM khotwa_bus_documents WHERE school_id=? AND subject_id=?').bind(row.school_id,v.id)]:[]),
     db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id),
@@ -207,13 +214,13 @@ export async function POST(req:Request){
    await completeAudit();
    return json({ok:true});
   }
-  // The school bus tab (docs/SCHOOL-BUS.md): the system administrator makes and switches bus accounts of any school, the transport manager («operator»)
+  // The school bus tab (docs/SCHOOL-BUS.md): the system administrator makes and switches bus accounts of any school, the transport owner («owner») and the operations manager («operator»)
   // first; deleting one is `delete-account` and sending the invitation again is `resend-account`. The same library functions as the school's own route.
   if(body.op==='create-bus-account'){
    // A driver or an escort is made with a sign-in number and no e-mail; the operator (and the older way) with an e-mail.
    const v=z.object({schoolId:id,kind:z.enum(BUS_KINDS),fullName:z.string().trim().min(3).max(150),email:email.optional(),identifier:z.string().trim().max(40).optional(),password:z.string().max(200).optional()}).parse(data);
    if(v.schoolId==='default')return json({error:'MAIN هو قسم بيانات سابق وليس مدرسة لإضافة حسابات جديدة'},400);
-   const made=await createBusAccount(db,env as unknown as StaffEnv,{schoolId:v.schoolId,kind:v.kind,fullName:v.fullName,email:v.email,identifier:v.identifier,password:v.password,maker:'school',makerName:'مدير النظام'});
+   const made=await createBusAccount(db,env as unknown as StaffEnv,{schoolId:v.schoolId,kind:v.kind,fullName:v.fullName,email:v.email,identifier:v.identifier,password:v.password,maker:'admin',makerName:'مدير النظام'});
    if(!made.ok)return json(refusalBody(made),statusOf(made.problem));
    return json({ok:true,id:made.id,invitationStatus:made.invitation.status,invitationErrorCode:made.invitation.errorCode,...(made.generatedPassword?{generatedPassword:made.generatedPassword}:{})});
   }
@@ -259,6 +266,8 @@ export async function POST(req:Request){
    const keys=(await db.prepare(`SELECT file_key FROM "${tableName(v.schoolId,'school_evidence')}" WHERE file_key<>''`).all<{file_key:string}>()).results;
    // The attachments of parents' absence notices go too (docs/ABSENCE-NOTICES.md).
    for(const key of await parentFileKeys(db,v.schoolId))keys.push({file_key:key});
+   // So do the papers of its buses and drivers (licences, inspections, IDs; docs/SCHOOL-BUS.md).
+   for(const key of await paperKeys(db,v.schoolId))keys.push({file_key:key});
    const bucket=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;
    if(keys.length&&!bucket)return json({error:'تعذر حذف المدرسة: مرفقات R2 غير متاحة. المدرسة موقوفة حفاظاً على البيانات.'},503);
    // Remove attachments first to prevent leaving orphaned private data.

@@ -10,7 +10,7 @@ import type {OperatorProps} from './operator-types';
 
 export default function TeamTab({home, language, act, busy}: OperatorProps) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
-  const people = home.staff.filter((member) => member.kind !== 'operator');
+  const people = home.staff.filter((member) => member.kind !== 'operator' && member.kind !== 'owner');
   const sendNew: SendStaff = (body) => act<{generatedPassword?: string}>({op: 'create-staff', ...body});
 
   return <>
