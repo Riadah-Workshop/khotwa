@@ -22,8 +22,8 @@ const stubs = {
 function load(file) {
   const absolute = path.resolve(file);
   if (cache.has(absolute)) return cache.get(absolute).exports;
-  const module = {exports: {}};
-  cache.set(absolute, module);
+  const unit = {exports: {}};
+  cache.set(absolute, unit);
   const js = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true}}).outputText;
   const local = (specifier) => {
     if (specifier in stubs) return stubs[specifier];
@@ -37,8 +37,8 @@ function load(file) {
     }
     throw new Error(`Unexpected import ${specifier} in ${file}`);
   };
-  new Function('exports', 'require', 'module', js)(module.exports, local, module);
-  return module.exports;
+  new Function('exports', 'require', 'module', js)(unit.exports, local, unit);
+  return unit.exports;
 }
 const render = (file, props) => renderToStaticMarkup(React.createElement(load(file).default, props));
 
