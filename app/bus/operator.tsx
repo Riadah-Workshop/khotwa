@@ -82,7 +82,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
       }}/>
       {home.papers && home.papers.expired + home.papers.soon + home.papers.missing > 0 && <Notice tone={home.papers.expired > 0 ? 'red' : 'amber'} icon={<FileText size={18}/>} role="status">
         {t(`مستندات تحتاج متابعة: ${home.papers.expired} منتهية، ${home.papers.soon} تنتهي خلال 30 يومًا، ${home.papers.missing} غير مرفوعة.`, `Papers to follow up: ${home.papers.expired} expired, ${home.papers.soon} ending within 30 days, ${home.papers.missing} not uploaded.`)}
-        <div className="kx-btn-row"><button type="button" className="kx-btn is-small" onClick={() => setTab('papers')}><FileText size={16}/><span className="kx-btn-text">{t('افتح المستندات', 'Open the papers')}</span></button></div>
+        {' '}<button type="button" className="kx-btn is-small" onClick={() => setTab('papers')}><FileText size={16}/><span className="kx-btn-text">{t('افتح المستندات', 'Open the papers')}</span></button>
       </Notice>}
       <AbsenceList absences={home.absences} language={language}/>
       {home.buses.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد حافلات بعد. ابدأ من تبويب «الحافلات».', 'No buses yet. Start with the «Buses» tab.')}</Empty>}

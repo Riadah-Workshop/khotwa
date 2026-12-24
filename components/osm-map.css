@@ -13,6 +13,9 @@
 .osm-bus { width: 30px; height: 30px; background: #1d4ed8; z-index: 4; border-radius: 9px; animation: osm-pulse-blue 2s ease-out infinite; }
 .osm-bus-stale { width: 30px; height: 30px; background: #9ca3af; z-index: 3; border-radius: 9px; }
 .osm-stop { width: 16px; height: 16px; background: #f59e0b; z-index: 2; border-width: 2px; }
+.osm-school { width: 26px; height: 26px; background: #0f766e; z-index: 2; border-radius: 8px; }
+.osm-marker[data-numbered='true'] { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; color: #fff; font: 700 12px/1 system-ui, sans-serif; }
+.osm-marker[data-numbered='true'][data-selected='true'] { width: 32px; height: 32px; }
 .osm-home { width: 18px; height: 18px; background: #7c3aed; z-index: 2; border-width: 2px; border-radius: 6px; }
 .osm-event { width: 20px; height: 20px; background: #f97316; z-index: 3; border-width: 2px; border-radius: 4px; }
 .osm-event-severe { width: 22px; height: 22px; background: #dc2626; z-index: 3; border-width: 2px; border-radius: 4px; }

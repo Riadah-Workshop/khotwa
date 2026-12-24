@@ -5,7 +5,7 @@ import OsmMap from '../../components/osm-map';
 import type {MapMarker, MapPath} from '../../components/osm-map';
 import type {Language} from '../../lib/bus-client';
 
-export type BusSpot = {id: string; label: string; lat: number; lng: number};
+export type BusSpot = {id: string; label: string; lat: number; lng: number; /** A short text inside the marker (the number of a stop). */ text?: string; /** The school: drawn as a square instead of a stop. */ school?: boolean};
 export type BusMapProps = {
   language: Language;
   height?: number;
@@ -24,7 +24,7 @@ export type BusMapProps = {
 export default function BusMap({language, height = 360, fitKey, buses = [], stops = [], homes = [], trail = [], events = [], selectedId = null, onSelect}: BusMapProps) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const markers: MapMarker[] = [
-    ...stops.map((stop): MapMarker => ({id: `stop-${stop.id}`, lat: stop.lat, lng: stop.lng, kind: 'stop', label: stop.label})),
+    ...stops.map((stop): MapMarker => ({id: `stop-${stop.id}`, lat: stop.lat, lng: stop.lng, kind: stop.school ? 'school' : 'stop', label: stop.label, text: stop.text})),
     ...homes.map((home): MapMarker => ({id: `home-${home.id}`, lat: home.lat, lng: home.lng, kind: 'home', label: home.label})),
     ...events.map((event): MapMarker => ({id: event.id, lat: event.lat, lng: event.lng, kind: event.severe ? 'event-severe' : 'event', label: event.label})),
     ...buses.map((bus): MapMarker => ({id: bus.id, lat: bus.lat, lng: bus.lng, kind: bus.stale ? 'bus-stale' : 'bus', label: bus.label})),

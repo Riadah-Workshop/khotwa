@@ -40,8 +40,8 @@ export default function RoutePlan({routeId, language, withLinks = false, version
   const stops = plan?.plan.stops ?? [];
   const toSchool = plan?.route.direction === 'to_school';
   // The school is the end of the morning run and the start of the afternoon one; it is drawn so the line shows the whole trip.
-  const ends = school ? {id: 'school', label: t('المدرسة', 'The school'), lat: school.lat, lng: school.lng} : null;
-  const spots = stops.map((stop) => ({id: String(stop.seq), label: `${stop.seq}`, lat: stop.lat, lng: stop.lng}));
+  const ends = school ? {id: 'school', label: t('المدرسة', 'The school'), lat: school.lat, lng: school.lng, school: true, text: '★'} : null;
+  const spots = stops.map((stop) => ({id: String(stop.seq), label: `${t('محطة', 'Stop')} ${stop.seq}`, text: String(stop.seq), lat: stop.lat, lng: stop.lng}));
   const drawn = ends ? (toSchool ? [...spots, ends] : [ends, ...spots]) : spots;
   const ridersAt = (seq: number) => plan?.riders.filter((rider) => rider.state === 'rides' && rider.stop === seq) ?? [];
   const noPlace = plan?.riders.filter((rider) => rider.state === 'no_place') ?? [];
@@ -64,10 +64,10 @@ export default function RoutePlan({routeId, language, withLinks = false, version
       {stops.length > 0 && <>
         <BusMap language={language} height={340} fitKey={`${routeId}:${plan.day}:${stops.length}`} stops={drawn} selectedId={selected} onSelect={setSelected}/>
         <ul className="bus-list">
-          {stops.map((stop) => <li key={stop.seq} className="bus-row" data-status={selected === String(stop.seq) ? 'on_bus' : undefined}>
+          {stops.map((stop) => <li key={stop.seq} className="bus-row" data-status={selected === `stop-${stop.seq}` ? 'on_bus' : undefined}>
             <div>
               <span className="bus-name">{t('محطة', 'Stop')} {stop.seq}</span>
-              <span className="bus-sub">{ridersAt(stop.seq).map((rider) => rider.name).join('، ')} • {Math.round(stop.legM)} {t('م', 'm')} • {stop.etaMin} {t('د', 'min')}</span>
+              <span className="bus-sub">{ridersAt(stop.seq).map((rider) => rider.name).join('، ')}{stop.legM > 0 ? ` • ${Math.round(stop.legM)} ${t('م من المحطة السابقة', 'm from the stop before')}` : ''} • {t('بعد', 'after')} {stop.etaMin} {t('دقيقة', 'min')}</span>
             </div>
           </li>)}
         </ul>

@@ -98,6 +98,7 @@ for (const language of ['ar', 'en']) {
   const office = render('app/bus/operator.tsx', {home: home(), language, reload: () => {}});
   assert.ok(office.includes(ar ? 'مستندات تحتاج متابعة' : 'Papers to follow up'), 'the papers warning');
   assert.ok(office.includes(ar ? 'الشركة' : 'Company') && office.includes(ar ? 'المستندات' : 'Papers'), 'the new tabs');
+  assert.ok(!/<p[^>]*>(?:(?!<\/p>)[\s\S])*<div/.test(office), 'no block element inside a paragraph (the browser would warn and the markup would be re-arranged)');
   const calm = render('app/bus/operator.tsx', {home: home({papers: {expired: 0, soon: 0, missing: 0}}), language, reload: () => {}});
   assert.ok(!calm.includes(ar ? 'مستندات تحتاج متابعة' : 'Papers to follow up'), 'no warning when all papers are in order');
 }

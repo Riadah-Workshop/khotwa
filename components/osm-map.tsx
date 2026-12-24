@@ -14,8 +14,10 @@ export type MapMarker = {
   id: string;
   lat: number;
   lng: number;
-  kind: 'cafeteria' | 'agent' | 'agent-stale' | 'bus' | 'bus-stale' | 'stop' | 'home' | 'event' | 'event-severe';
+  kind: 'cafeteria' | 'agent' | 'agent-stale' | 'bus' | 'bus-stale' | 'stop' | 'school' | 'home' | 'event' | 'event-severe';
   label: string;
+  /** A short text drawn inside the marker (the number of a stop). */
+  text?: string;
   /** Draws the arrival circle around the marker. */
   radiusM?: number;
 };
@@ -236,12 +238,13 @@ export default function OsmMap({markers, paths = [], selectedId = null, onSelect
               data-map-control
               className={`osm-marker osm-${marker.kind}`}
               data-selected={marker.id === selectedId ? 'true' : undefined}
+              data-numbered={marker.text ? 'true' : undefined}
               aria-label={marker.label}
               aria-pressed={marker.id === selectedId}
               title={marker.label}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => onSelect?.(marker.id === selectedId ? null : marker.id)}
-            />
+            >{marker.text}</button>
           </div>
         );
       })}

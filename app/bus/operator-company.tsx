@@ -46,7 +46,7 @@ export default function CompanyTab({home, language, act, busy}: OperatorProps) {
     <Card tone="blue" icon={<MapPin size={18}/>} title={t('مكان المدرسة', 'Where the school is')}
       description={t('نقطة النهاية لمسار الصباح ونقطة البداية لمسار العودة. بدونها يُرتَّب المسار من وسط بيوت الطلاب ولا يكون الأقصر. اضغط على الخريطة أو استخدم موقعك وأنت في المدرسة.', 'The end of the morning route and the start of the afternoon route. Without it the route is worked out from the middle of the children\'s homes and is not the shortest. Tap the map, or use your own place while you are at school.')}>
       <OsmMap
-        markers={company.school ? [{id: 'school', lat: company.school.lat, lng: company.school.lng, kind: 'stop', label: t('المدرسة', 'The school')}] : []}
+        markers={company.school ? [{id: 'school', lat: company.school.lat, lng: company.school.lng, kind: 'school', label: t('المدرسة', 'The school')}] : []}
         picked={picked} onPick={setPicked} height={300} fitKey={company.school ? 'school' : 'none'}
         labels={{map: t('مكان المدرسة', 'Where the school is'), zoomIn: t('تكبير', 'Zoom in'), zoomOut: t('تصغير', 'Zoom out'), fit: t('عرض الكل', 'Show everything'), attribution: '© OpenStreetMap'}}/>
       <p className="bus-meta">{place ? <>{t('المكان المختار: ', 'The place: ')}<bdi dir="ltr">{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</bdi>{picked ? ` • ${t('لم يُحفظ بعد', 'not saved yet')}` : ''}</> : t('لم يُحدَّد مكان المدرسة بعد.', 'The school\'s place is not set yet.')}</p>
