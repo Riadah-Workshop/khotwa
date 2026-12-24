@@ -19,6 +19,7 @@ import {parentChild} from '../../../../lib/parent-child';
 import type {ParentChild} from '../../../../lib/parent-child';
 import {FAMILY_LIMITS, FAMILY_PROBLEMS, contactInput, noteInput, parentContactView, parentNoteView} from '../../../../lib/family-info';
 import type {ContactRow, NoteRow} from '../../../../lib/family-info';
+import {dropSubjectFiles, fileStoreOf} from '../../../../lib/family-files';
 import {saudiNow} from '../../../../lib/school-calendar';
 import {jsonPrivate as json, problemResponder} from '../../../../lib/api-response';
 
@@ -188,6 +189,8 @@ export async function POST(request: Request) {
     if (body.op === 'note_remove') {
       const row = await ownRow<NoteRow>('khotwa_parent_notes');
       if (!row) return refuse('not_found', 404);
+      // The files on the note (a medical report) go with it.
+      await dropSubjectFiles(env.DB!, fileStoreOf(env), 'note', row.id);
       await env.DB!.prepare('DELETE FROM khotwa_parent_notes WHERE id = ? AND parent_phone = ?').bind(row.id, phone).run();
       return json({ok: true});
     }

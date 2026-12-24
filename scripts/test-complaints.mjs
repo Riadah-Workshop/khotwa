@@ -24,7 +24,7 @@ const check = runner(() => { checks += 1; }, {named: true});
 const TODAY = '2026-12-07'; // a Monday
 
 await check('the kinds and the statuses are closed lists with Arabic and English names', () => {
-  assert.deepEqual([...COMPLAINT_KINDS], ['hit', 'verbal', 'bullying', 'property', 'safety', 'other']);
+  assert.deepEqual([...COMPLAINT_KINDS], ['hit', 'verbal', 'bullying', 'property', 'safety', 'transport', 'other']);
   assert.deepEqual([...COMPLAINT_STATUSES], ['open', 'investigating', 'answered', 'closed']);
   for (const kind of COMPLAINT_KINDS) { assert.equal(isComplaintKind(kind), true); assert.ok(KIND_LABELS[kind].ar && KIND_LABELS[kind].en); }
   for (const status of COMPLAINT_STATUSES) { assert.equal(isComplaintStatus(status), true); assert.ok(STATUS_LABELS[status].ar && STATUS_LABELS[status].en); }

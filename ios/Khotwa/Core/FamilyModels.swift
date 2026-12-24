@@ -310,7 +310,7 @@ struct ComplaintAct: Encodable {
 }
 
 enum ComplaintKinds {
-    static let all = ["hit", "verbal", "bullying", "property", "safety", "other"]
+    static let all = ["hit", "verbal", "bullying", "property", "safety", "transport", "other"]
 
     static func label(_ kind: String, _ lang: LanguageStore) -> String {
         switch kind {
@@ -319,6 +319,7 @@ enum ComplaintKinds {
         case "bullying": return lang.t("تنمر أو مضايقة متكررة", "Bullying or repeated harassment")
         case "property": return lang.t("أخذ أو إتلاف أغراضه", "Belongings taken or damaged")
         case "safety": return lang.t("قلق على السلامة", "A safety worry")
+        case "transport": return lang.t("النقل المدرسي (الحافلة أو السائق)", "School transport (the bus or its driver)")
         default: return lang.t("شكوى أخرى", "Another complaint")
         }
     }

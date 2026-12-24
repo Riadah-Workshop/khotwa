@@ -12,7 +12,7 @@
 import {cleanPlainText} from './plain-text.ts';
 import {isRealDay} from './school-calendar.ts';
 
-export const COMPLAINT_KINDS = ['hit', 'verbal', 'bullying', 'property', 'safety', 'other'] as const;
+export const COMPLAINT_KINDS = ['hit', 'verbal', 'bullying', 'property', 'safety', 'transport', 'other'] as const;
 export type ComplaintKind = (typeof COMPLAINT_KINDS)[number];
 export const isComplaintKind = (value: unknown): value is ComplaintKind => typeof value === 'string' && (COMPLAINT_KINDS as readonly string[]).includes(value);
 
@@ -22,6 +22,7 @@ export const KIND_LABELS: Record<ComplaintKind, {ar: string; en: string}> = {
   bullying: {ar: 'تنمر أو مضايقة متكررة', en: 'Bullying or repeated harassment'},
   property: {ar: 'أخذ أو إتلاف أغراضه', en: 'Belongings taken or damaged'},
   safety: {ar: 'قلق على السلامة', en: 'A safety worry'},
+  transport: {ar: 'النقل المدرسي (الحافلة أو السائق)', en: 'School transport (the bus or its driver)'},
   other: {ar: 'شكوى أخرى', en: 'Another complaint'},
 };
 
