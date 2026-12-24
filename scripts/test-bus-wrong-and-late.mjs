@@ -280,7 +280,7 @@ try {
   });
 
   const point = (lat, lng) => ({op: 'position', tripId: ids.trip3, lat, lng, accuracy: 8, speed: 20, heading: 90, at: new Date().toISOString()});
-  const lateNotices = (studentId) => rows("SELECT n.id, n.body, r.recipient FROM khotwa_notifications n JOIN khotwa_notification_recipients r ON r.notification_id = n.id WHERE n.id LIKE ? AND n.student_id = ? ORDER BY n.created_at, n.id", `bus-late-${ids.trip3}-%`, studentId);
+  const lateNotices = (studentId) => rows("SELECT n.id, n.body, r.recipient FROM khotwa_notifications n JOIN khotwa_notification_recipients r ON r.notification_id = n.id WHERE instr(n.id, ?) = 1 AND n.student_id = ? ORDER BY n.created_at, n.id", `bus-late-${ids.trip3}-`, studentId);
 
   await check('a bus that is on time tells nobody', async () => {
     clockAt('06:36');
@@ -386,7 +386,7 @@ try {
   await check('pressing it again changes nothing, a failed notice is sent again by the next look at the trip, and the parent\'s page says the bus broke down', async () => {
     const again = await bus(driver(), {op: 'breakdown', tripId: ids.trip3});
     assert.deepEqual([again.status, again.json.already], [200, true]);
-    assert.equal((await rows("SELECT 1 FROM khotwa_notifications WHERE id LIKE ?", `bus-breakdown-${ids.trip3}-%`)).length, 2);
+    assert.equal((await rows("SELECT 1 FROM khotwa_notifications WHERE instr(id, ?) = 1", `bus-breakdown-${ids.trip3}-`)).length, 2);
     assert.equal((await rows("SELECT 1 FROM khotwa_bus_alerts WHERE trip_id = ? AND kind = 'breakdown'", ids.trip3)).length, 1);
     // A notice that was lost (its row is gone, as when writing it failed) is sent when somebody has the trip open.
     await DB.prepare("DELETE FROM khotwa_bus_trip_notices WHERE trip_id = ? AND student_id = ? AND kind = 'breakdown'").bind(ids.trip3, seededId).run();
@@ -394,7 +394,7 @@ try {
     clockAt('07:56');
     assert.equal((await call(driver(), `/api/bus?trip=${ids.trip3}`)).status, 200);
     assert.ok(await one('SELECT 1 FROM khotwa_notifications WHERE id = ?', `bus-breakdown-${ids.trip3}-${seededId}-1`), 'sent again');
-    assert.equal((await rows("SELECT 1 FROM khotwa_notifications WHERE id LIKE ?", `bus-breakdown-${ids.trip3}-%`)).length, 2, 'and nobody twice');
+    assert.equal((await rows("SELECT 1 FROM khotwa_notifications WHERE instr(id, ?) = 1", `bus-breakdown-${ids.trip3}-`)).length, 2, 'and nobody twice');
     const page = await call(sessions.parent.a, '/api/parent/bus');
     const child = page.json.schools[0].children.find((c) => c.id === seededId);
     assert.deepEqual([child.bus.live.brokenDown, child.bus.live.expectedInMin], [true, null]);
