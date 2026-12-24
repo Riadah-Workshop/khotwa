@@ -77,12 +77,12 @@ export default function FamilyStatus({child, language, onChanged}: {child: Famil
 
   const record = records.find((entry) => entry.schoolId === child.schoolId && entry.studentId === child.id) ?? null;
   // Fill the form from the saved record once per record (not on every reload, so what the parent is typing is not overwritten).
-  useEffect(() => {
-    if (loading || shownId === (record?.id ?? '-')) return;
+  // (React's own pattern for this: adjust the state while rendering, guarded so it happens once per record, instead of in an effect.)
+  if (!loading && shownId !== (record?.id ?? '-')) {
     setShownId(record?.id ?? '-');
     setParentsStatus(record?.parentsStatus ?? 'together'); setCustody(record?.custody ?? 'both'); setGuardianName(record?.guardianName ?? '');
     setDeedNote(record?.deedNote ?? ''); setPickupRule(record?.pickupRule ?? '');
-  }, [loading, record, shownId]);
+  }
 
   const post = (body: Record<string, unknown>) => requestApi('/api/parent/family', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   async function run(work: () => Promise<string>, fallback: string) {
