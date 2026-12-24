@@ -28,6 +28,7 @@ export const SERVICE_CATALOG=[
  {id:'leave-requests',label:'طلبات الاستئذان',keywords:'استئذان ولي الأمر موافقة رفض خروج اذن leave permission request parent approve decline'},
  {id:'family-notes',label:'ملاحظات الأسر',keywords:'ملاحظات ولي الأمر حالة صحية نفسية حساسية نظام غذائي ظرف أسري جهات اتصال طوارئ parent notes health allergy diet mental emergency contacts family'},
  {id:'complaints',label:'الشكاوى',keywords:'شكوى ولي الأمر ضرب اعتداء ألفاظ سيئة تنمر مضايقة تحقيق رد تذكرة complaint hit bullying bad words investigation ticket reply'},
+ {id:'family-portal',label:'الحضانة والأفكار',keywords:'حضانة ولاية صك حضانة طلاق حالة اجتماعية من يستلم الطالب أفكار اقتراحات تواصل صندوق الأفكار custody guardianship deed divorce social pick-up ideas suggestions contact'},
  {id:'absence-notices',label:'إبلاغات الغياب',keywords:'إبلاغ غياب ولي الأمر عذر مرض مستشفى سفر موعد مرفق تقرير طبي absence notice excuse sick hospital travel parent informed attachment'},
  {id:'visitors',label:'زوار المدرسة',keywords:'زيارة بوابة استقبال ولي الأمر رمز QR تسجيل زائر'},
  {id:'parents',label:'بوابة ولي الأمر',keywords:'حسابات أسرة تفعيل أبناء'},

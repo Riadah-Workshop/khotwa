@@ -7,7 +7,7 @@ import type {NoteRow} from './family-info';
 import {FAMILY_PORTAL_LIMITS, fileView, staffIdeaView, staffStatusView} from './family-portal';
 import type {FileRow, IdeaRow, StatusRow} from './family-portal';
 
-const group = (files: readonly FileRow[]) => {
+export const groupFiles = (files: readonly FileRow[]) => {
   const byKey = new Map<string, ReturnType<typeof fileView>[]>();
   for (const file of files) byKey.set(`${file.subject_kind}:${file.subject_id}`, [...(byKey.get(`${file.subject_kind}:${file.subject_id}`) ?? []), fileView(file)]);
   return (kind: string, id: string) => byKey.get(`${kind}:${id}`) ?? [];
@@ -22,7 +22,7 @@ export async function readCustody(db: D1Database, schoolId: string) {
   const rows = await activeOnly((await db.prepare(
     `SELECT * FROM khotwa_family_status WHERE school_id = ? ORDER BY CASE review_status WHEN 'submitted' THEN 0 WHEN 'needs_changes' THEN 1 ELSE 2 END, updated_at DESC LIMIT ?`,
   ).bind(schoolId, FAMILY_PORTAL_LIMITS.list).all<StatusRow>()).results);
-  const files = group((await db.prepare("SELECT * FROM khotwa_family_files WHERE school_id = ? AND subject_kind = 'custody' ORDER BY created_at ASC, rowid ASC LIMIT 1000").bind(schoolId).all<FileRow>()).results);
+  const files = groupFiles((await db.prepare("SELECT * FROM khotwa_family_files WHERE school_id = ? AND subject_kind = 'custody' ORDER BY created_at ASC, rowid ASC LIMIT 1000").bind(schoolId).all<FileRow>()).results);
   const records = rows.map((row) => ({...staffStatusView(row), files: files('custody', row.id)}));
   return {counts: {total: records.length, waiting: records.filter((r) => r.review === 'submitted').length, needsChanges: records.filter((r) => r.review === 'needs_changes').length, verified: records.filter((r) => r.review === 'verified').length}, records};
 }
@@ -37,7 +37,7 @@ export async function readIdeas(db: D1Database, schoolId: string) {
 /** The parents' notes of the school (health, allergy, diet and the rest), new ones first, each with its files. */
 export async function readNotes(db: D1Database, schoolId: string) {
   const rows = await activeOnly((await db.prepare("SELECT * FROM khotwa_parent_notes WHERE school_id = ? ORDER BY seen_at = '' DESC, updated_at DESC LIMIT ?").bind(schoolId, FAMILY_LIMITS.list).all<NoteRow>()).results);
-  const files = group((await db.prepare("SELECT * FROM khotwa_family_files WHERE school_id = ? AND subject_kind = 'note' ORDER BY created_at ASC, rowid ASC LIMIT 1000").bind(schoolId).all<FileRow>()).results);
+  const files = groupFiles((await db.prepare("SELECT * FROM khotwa_family_files WHERE school_id = ? AND subject_kind = 'note' ORDER BY created_at ASC, rowid ASC LIMIT 1000").bind(schoolId).all<FileRow>()).results);
   const notes = rows.map((row) => ({...staffNoteView(row), files: files('note', row.id)}));
   return {counts: {total: notes.length, unseen: notes.filter((note) => !note.seen).length}, notes};
 }
@@ -55,4 +55,13 @@ export async function readStudent(db: D1Database, schoolId: string, studentId: s
   const ideas = (await db.prepare('SELECT * FROM khotwa_ideas WHERE school_id = ? AND student_id = ? ORDER BY created_at DESC LIMIT 20').bind(schoolId, studentId).all<IdeaRow>()).results;
   const files = (await db.prepare('SELECT * FROM khotwa_family_files WHERE school_id = ? AND student_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 100').bind(schoolId, studentId).all<FileRow>()).results;
   return {status: status ? staffStatusView(status) : null, ideas: ideas.map(staffIdeaView), files: files.map(fileView)};
+}
+
+/** The files on a school's notes (or on one student's), to put beside the notes Student Affairs already reads: the files of a note, by the note's id. */
+export async function readNoteFiles(db: D1Database, schoolId: string, studentId?: string) {
+  const rows = studentId === undefined
+    ? (await db.prepare("SELECT * FROM khotwa_family_files WHERE school_id = ? AND subject_kind = 'note' ORDER BY created_at ASC, rowid ASC LIMIT 1000").bind(schoolId).all<FileRow>()).results
+    : (await db.prepare("SELECT * FROM khotwa_family_files WHERE school_id = ? AND student_id = ? AND subject_kind = 'note' ORDER BY created_at ASC, rowid ASC LIMIT 100").bind(schoolId, studentId).all<FileRow>()).results;
+  const files = groupFiles(rows);
+  return (noteId: string) => files('note', noteId);
 }

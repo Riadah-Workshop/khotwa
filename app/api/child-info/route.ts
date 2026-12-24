@@ -1,8 +1,8 @@
 // What parents told the school about their children, the school's side (lib/family-info.ts, docs/FAMILY-INFO.md).
 //
 //   GET   ?count=1                the number on the menu: parents' notes nobody on Student Affairs has opened yet (new or changed)
-//   GET   ?student=<id>           one student's emergency contacts and notes (his file)
-//   GET   ?scope=new|all          the school's notes, by class and name (new ones first)
+//   GET   ?student=<id>           one student's emergency contacts and notes (his file); a note carries the files the parent attached to it
+//   GET   ?scope=new|all          the school's notes, by class and name (new ones first), each with its files (/api/family/file shows one)
 //   POST  {op: 'seen', ids}       mark notes as read («قرأتها»)
 //
 // The Student Affairs Agent and the system administrator (inside a school) only. The school is the signed session's, never the request's, and a row
@@ -14,6 +14,7 @@ import {trustedBrowserOrigin} from '../../../lib/request-origin';
 import {FAMILY_LIMITS, FAMILY_PROBLEMS, staffContactView, staffNoteView} from '../../../lib/family-info';
 import type {ContactRow, NoteRow} from '../../../lib/family-info';
 import {activeStudentIds} from '../../../lib/parent-child';
+import {readNoteFiles} from '../../../lib/family-read';
 import {jsonPrivate as json, problemResponder} from '../../../lib/api-response';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,8 @@ export async function GET(request: Request) {
       if (!studentId || studentId.length > 100) return refuse('not_found', 404);
       const contacts = (await env.DB!.prepare('SELECT * FROM khotwa_emergency_contacts WHERE school_id = ? AND student_id = ? ORDER BY created_at ASC LIMIT ?').bind(access.schoolId, studentId, FAMILY_LIMITS.contactsPerChild).all<ContactRow>()).results;
       const notes = (await env.DB!.prepare('SELECT * FROM khotwa_parent_notes WHERE school_id = ? AND student_id = ? ORDER BY updated_at DESC LIMIT ?').bind(access.schoolId, studentId, FAMILY_LIMITS.notesPerChild).all<NoteRow>()).results;
-      return json({contacts: contacts.map(staffContactView), notes: notes.map(staffNoteView)});
+      const noteFiles = await readNoteFiles(env.DB!, access.schoolId, studentId);
+      return json({contacts: contacts.map(staffContactView), notes: notes.map((row) => ({...staffNoteView(row), files: noteFiles(row.id)}))});
     }
     const all = url.searchParams.get('scope') === 'all';
     const rows = (await env.DB!.prepare(
@@ -42,7 +44,8 @@ export async function GET(request: Request) {
     ).bind(access.schoolId, FAMILY_LIMITS.list).all<NoteRow>()).results;
     // A child who is no longer an active student of the school drops out of the list.
     const active = await activeStudentIds([...new Set(rows.map((row) => row.student_id))]);
-    const notes = rows.filter((row) => active.has(row.student_id)).map(staffNoteView);
+    const noteFiles = await readNoteFiles(env.DB!, access.schoolId);
+    const notes = rows.filter((row) => active.has(row.student_id)).map((row) => ({...staffNoteView(row), files: noteFiles(row.id)}));
     return json({scope: all ? 'all' : 'new', counts: {total: notes.length, unseen: notes.filter((note) => !note.seen).length}, notes});
   } catch {
     return json({error: 'تعذر تحميل ملاحظات الأسر'}, 503);

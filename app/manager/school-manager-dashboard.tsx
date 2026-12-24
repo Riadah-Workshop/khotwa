@@ -1,12 +1,13 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
-import {Bell, Bus, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, ShoppingBasket, TrendingUp, TriangleAlert, UserRound, X} from 'lucide-react';
+import {Bell, Bus, CalendarDays, ChartColumn, ClipboardList, Download, Eye, GraduationCap, LayoutGrid, Languages, LogOut, Printer, RefreshCw, Scale, ShoppingBasket, TrendingUp, TriangleAlert, UserRound, X} from 'lucide-react';
 import '../ui/kx.css';
 import './manager.css';
 import {Badge, Card, Empty, Meter, Notice, PageHead, Stat, TabPanel, Tabs} from '../ui/kx';
 import {GuidedTour, TourHelpButton, useTour} from '../ui/tour';
 import InboxPanel from '../inbox/inbox-panel';
 import TrackingPanel from '../bus/tracking-panel';
+import FamilyPortalPanel from '../family-portal-panel';
 import {useInboxCount} from '../inbox/use-inbox-count';
 import {attendanceName, attendanceTone, buildReportCsv, formatMoney, monthLabel, rankedBars, reportFileName, sumValues, trendColumns} from './manager-logic';
 import {insightsCsvRows} from '../../lib/manager-insights';
@@ -15,7 +16,7 @@ import type {ManagerReport, Slice} from './manager-logic';
 import {downloadText} from '../../lib/download';
 import {addDays, riyadhToday} from '../../lib/dates';
 
-type Section = 'overview' | 'work' | 'trends' | 'cafeteria' | 'bus';
+type Section = 'overview' | 'work' | 'trends' | 'cafeteria' | 'bus' | 'families';
 type CafeteriaSummary = {name: string; purchases: number; sales_minor: number};
 type LoadState = {key: string; data: ManagerReport | null; error: string};
 
@@ -98,7 +99,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
   }, [printAll]);
 
   const openSection = useCallback((value: string) => {
-    if (value === 'overview' || value === 'work' || value === 'trends' || value === 'cafeteria' || value === 'bus') setSection(value);
+    if (value === 'overview' || value === 'work' || value === 'trends' || value === 'cafeteria' || value === 'bus' || value === 'families') setSection(value);
   }, []);
 
   function downloadCsv() {
@@ -163,6 +164,7 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
           {id: 'trends', label: t('الطلاب والاتجاه', 'Students & trend'), icon: <GraduationCap size={18}/>, tone: 'violet'},
           {id: 'cafeteria', label: t('مقصف فسحتي', 'Fushati cafeteria'), icon: <ShoppingBasket size={18}/>, tone: 'amber'},
           {id: 'bus', label: t('النقل المدرسي', 'School transport'), icon: <Bus size={18}/>, tone: 'green'},
+          {id: 'families', label: t('الأسر: الحضانة والأفكار', 'Families: custody & ideas'), icon: <Scale size={18}/>, tone: 'violet'},
         ]}/>
 
         <TabPanel idPrefix="mgr" id="overview" active={showing('overview')}>
@@ -228,6 +230,10 @@ export default function ManagerDashboard({tourKey}: {tourKey?: string}) {
 
         <TabPanel idPrefix="mgr" id="bus" active={section === 'bus'}>
           {section === 'bus' && <TrackingPanel language={lang} endpoint="/api/manager/bus" idPrefix="trkmg"/>}
+        </TabPanel>
+
+        <TabPanel idPrefix="mgr" id="families" active={section === 'families'}>
+          {section === 'families' && <FamilyPortalPanel language={lang} mode="manager" readOnly/>}
         </TabPanel>
       </>}
 

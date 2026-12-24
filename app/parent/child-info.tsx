@@ -10,6 +10,8 @@ import {Badge, Card, Empty, Notice} from '../ui/kx';
 import {requestApi} from '../../lib/client-api';
 import {CATEGORY_LABELS, CONTACT_RELATIONS, FAMILY_LIMITS, FOOD_CATEGORIES, NOTE_CATEGORIES, RELATION_LABELS, contactPhone} from '../../lib/family-info';
 import type {ContactRelation, NoteCategory} from '../../lib/family-info';
+import {FamilyFiles} from './family-files';
+import type {PortalFile} from './family-files';
 
 export type FamilyChild = {key: string; schoolId: string; schoolName: string; id: string; name: string; grade: string; classroom: string};
 type Contact = {id: string; schoolId: string; studentId: string; name: string; relation: ContactRelation; relationText: string; phone: string};
@@ -19,6 +21,8 @@ export default function ChildInfo({child, siblings, language}: {child: FamilyChi
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  // The files on the notes (a medical report): they come from the family route and a failure there leaves the notes working.
+  const [files, setFiles] = useState<PortalFile[]>([]);
   const [tick, setTick] = useState(0);
   const [loadedTick, setLoadedTick] = useState(-1);
   const loading = loadedTick !== tick;
@@ -45,10 +49,11 @@ export default function ChildInfo({child, siblings, language}: {child: FamilyChi
 
   useEffect(() => {
     let live = true;
-    requestApi('/api/parent/child-info').then((answer) => {
+    Promise.all([requestApi('/api/parent/child-info'), requestApi('/api/parent/family').catch(() => ({files: []}))]).then(([answer, family]) => {
       if (!live) return;
       setContacts(answer.contacts);
       setNotes(answer.notes);
+      setFiles(family.files ?? []);
       setLoadError('');
     }).catch((e: unknown) => {
       if (live) setLoadError(e instanceof Error ? e.message : t('تعذر تحميل البيانات', 'Could not load the information'));
@@ -142,7 +147,7 @@ export default function ChildInfo({child, siblings, language}: {child: FamilyChi
       {mineNotes.length
         ? <div className="kx-table-wrap"><table className="kx-table"><thead><tr><th>{t('النوع', 'Kind')}</th><th>{t('الملاحظة', 'Note')}</th><th/></tr></thead><tbody>{mineNotes.map((n) => <tr key={n.id}>
           <td><Badge tone="amber">{CATEGORY_LABELS[n.category]?.[language] ?? n.category}</Badge>{n.share && <span className="parent-small-time"><UtensilsCrossed size={13}/> {t('يراها المقصف', 'Seen by the cafeteria')}</span>}{n.seen && <span className="parent-small-time">{t('اطلعت عليها المدرسة', 'The school has read it')}</span>}</td>
-          <td style={{whiteSpace: 'pre-wrap'}}>{n.text}</td>
+          <td><div style={{whiteSpace: 'pre-wrap'}}>{n.text}</div><FamilyFiles kind="note" id={n.id} files={files} language={language} label={t('المرفقات — تقرير طبي وغيره (لا يراها المقصف)', 'Attachments — a medical report and so on (not shown to the cafeteria)')} onChanged={reload}/></td>
           <td>
             <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { setEditingNote(n.id); setCategory(n.category); setText(n.text); setShare(n.share); setError(''); setMessage(''); }}><Pencil size={13}/> {t('تعديل', 'Change')}</button>
             <button type="button" className="kx-btn is-small" data-tone="red" disabled={busy} onClick={() => void run(async () => { await post({op: 'note_remove', id: n.id}); return t('حُذفت الملاحظة.', 'The note was removed.'); }, t('تعذر الحذف', 'Could not remove'))}><Trash2 size={13}/> {t('حذف', 'Remove')}</button>

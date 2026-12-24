@@ -2017,6 +2017,7 @@ Object.assign(UI_EN,{
  'إبلاغات الغياب':'Absence notices',
  'ملاحظات الأسر':'Family notes',
  'الشكاوى':'Complaints',
+ 'الحضانة والأفكار':'Custody and ideas',
  'أبلغ ولي الأمر':'Parent informed the school',
  'أوراق عدم التفاعل':'Platform papers',
  'الشواهد':'Evidence',
