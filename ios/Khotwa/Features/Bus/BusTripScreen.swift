@@ -64,17 +64,10 @@ struct BusTripScreen: View {
         .onChange(of: store.trip?.isAllAccounted == true) { counted in
             if counted && canRun { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         }
-        // A child on a bus that is not his: the phone buzzes when one appears, so the driver looks before the bus moves.
-        .onChange(of: store.trip?.wrongList.count ?? 0) { count in
-            if count > lastWrong && canRun { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-            lastWrong = count
-        }
-        .confirmationDialog(lang.t("الإبلاغ عن تعطّل الباص؟", "Report that the bus broke down?"), isPresented: $confirmBreakdown, titleVisibility: .visible) {
-            Button(lang.t("نعم، تعطّل الباص", "Yes, it broke down"), role: .destructive) { Task { _ = await store.reportBreakdown() } }
-            Button(lang.t("لا", "No"), role: .cancel) {}
-        } message: {
-            Text(lang.t("سيصل أولياء أمور الطلاب الذين لم ينزلوا إشعار بأن الحافلة تعطّلت وأن بديلًا في الطريق، وتُبلَّغ إدارة النقل.", "The parents of the children who have not got off are told the bus broke down and a replacement is on its way, and the transport office is alerted."))
-        }
+        // A child on a bus that is not his (the phone buzzes when one appears) and the breakdown question: kept in one modifier so the compiler can check this long chain.
+        .modifier(BusTripWatchers(wrongCount: store.trip?.wrongList.count ?? 0, canRun: canRun, confirmBreakdown: $confirmBreakdown, lastWrong: $lastWrong) {
+            Task { _ = await store.reportBreakdown() }
+        })
         .alert(lang.t("تعذر إتمام الإجراء", "Could not do that"), isPresented: Binding(get: { store.actionError != nil }, set: { if !$0 { store.actionError = nil } })) {
             Button(lang.t("حسنًا", "OK"), role: .cancel) {}
         } message: { Text(store.actionError ?? "") }
@@ -389,5 +382,37 @@ struct BusTripScreen: View {
             confirm: lang.t("تراجع", "Take back"),
             submit: { code, note in await store.takeBack(eventId: row.id, reason: code, note: note) }
         )
+    }
+}
+
+/// The buzz for a child on the wrong bus and the «did the bus break down?» question, as one modifier (the screen's own chain of modifiers is long).
+private struct BusTripWatchers: ViewModifier {
+    @EnvironmentObject private var lang: LanguageStore
+    let wrongCount: Int
+    let canRun: Bool
+    @Binding var confirmBreakdown: Bool
+    @Binding var lastWrong: Int
+    let report: () -> Void
+
+    init(wrongCount: Int, canRun: Bool, confirmBreakdown: Binding<Bool>, lastWrong: Binding<Int>, report: @escaping () -> Void) {
+        self.wrongCount = wrongCount
+        self.canRun = canRun
+        self._confirmBreakdown = confirmBreakdown
+        self._lastWrong = lastWrong
+        self.report = report
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: wrongCount) { count in
+                if count > lastWrong && canRun { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+                lastWrong = count
+            }
+            .confirmationDialog(lang.t("الإبلاغ عن تعطّل الباص؟", "Report that the bus broke down?"), isPresented: $confirmBreakdown, titleVisibility: .visible) {
+                Button(lang.t("نعم، تعطّل الباص", "Yes, it broke down"), role: .destructive) { report() }
+                Button(lang.t("لا", "No"), role: .cancel) {}
+            } message: {
+                Text(lang.t("سيصل أولياء أمور الطلاب الذين لم ينزلوا إشعار بأن الحافلة تعطّلت وأن بديلًا في الطريق، وتُبلَّغ إدارة النقل.", "The parents of the children who have not got off are told the bus broke down and a replacement is on its way, and the transport office is alerted."))
+            }
     }
 }
