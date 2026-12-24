@@ -1,9 +1,9 @@
-// Whether an account is bus staff (an operator, a driver or an escort), kept on its own so the sign-in gateway can use it without loading anything
+// Whether an account is bus staff (an owner, an operations manager, a driver or an escort), kept on its own so the sign-in gateway can use it without loading anything
 // else. The mapping table is khotwa_bus_accounts (drizzle/0053_school_bus.sql); like khotwa_absence_officer_accounts it only marks an ordinary
 // school account (khotwa_accounts) as another kind of person.
 import type {BusKind} from './bus-rules.ts';
 
-const isKind = (value: unknown): value is BusKind => value === 'operator' || value === 'driver' || value === 'escort';
+const isKind = (value: unknown): value is BusKind => value === 'owner' || value === 'operator' || value === 'driver' || value === 'escort';
 const noTable = (error: unknown): boolean => error instanceof Error && /no such table/i.test(error.message);
 
 /**

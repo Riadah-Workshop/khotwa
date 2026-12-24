@@ -22,6 +22,12 @@ async function call<T>(url: string, init: RequestInit): Promise<BusAnswer<T>> {
 
 export const busGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/bus${query}`, {method: 'GET'});
 export const busPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+/** The papers of the school's buses and drivers (app/api/bus/documents/route.ts): the list, an upload (multipart: the file is sent as it is, no JSON), and the JSON steps. */
+export const papersGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus/documents', {method: 'GET'});
+export const papersUpload = <T,>(form: FormData): Promise<BusAnswer<T>> => call<T>('/api/bus/documents', {method: 'POST', body: form});
+export const papersPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus/documents', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+/** The day's plan of one automatic route: today's, or (`next`) the next school day's. */
+export const planGet = <T,>(routeId: string, next = false): Promise<BusAnswer<T>> => call<T>(`/api/bus?plan=${encodeURIComponent(routeId)}${next ? '&day=next' : ''}`, {method: 'GET'});
 export const schoolGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/bus-school${query}`, {method: 'GET'});
 export const schoolPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus-school', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 /**

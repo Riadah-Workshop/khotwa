@@ -11,18 +11,24 @@ import {cleanPlainText} from './plain-text.ts';
 
 // ---- who works with the buses ---------------------------------------------------------------------------------------------------------
 
-export const BUS_KINDS = ['operator', 'driver', 'escort'] as const;
+export const BUS_KINDS = ['owner', 'operator', 'driver', 'escort'] as const;
 export type BusKind = (typeof BUS_KINDS)[number];
 export const isBusKind = (value: unknown): value is BusKind => typeof value === 'string' && (BUS_KINDS as readonly string[]).includes(value);
 export const KIND_LABELS: Record<BusKind, {ar: string; en: string}> = {
-  operator: {ar: 'مشغّل الباصات', en: 'Bus operator'},
+  owner: {ar: 'صاحب النقل المدرسي', en: 'Transport owner'},
+  operator: {ar: 'مدير العمليات', en: 'Operations manager'},
   driver: {ar: 'سائق', en: 'Driver'},
   escort: {ar: 'مرافق', en: 'Escort'},
 };
 /** What the invitation e-mail and the screens call each kind: «تم تعيينك <this> في <school>». */
-export const KIND_POSITION: Record<BusKind, string> = {operator: 'مشغّل النقل المدرسي', driver: 'سائق الحافلة', escort: 'مرافق الحافلة'};
-/** The driver and the escort run a bus's trips; the operator (the transport company's office) sets everything up and watches. */
+export const KIND_POSITION: Record<BusKind, string> = {owner: 'صاحب النقل المدرسي', operator: 'مدير عمليات النقل المدرسي', driver: 'سائق الحافلة', escort: 'مرافق الحافلة'};
+/** The driver and the escort run a bus's trips; the operator (the operations manager) sets everything up and watches. */
 export const runsTrips = (kind: BusKind): boolean => kind === 'driver' || kind === 'escort';
+/**
+ * The transport's office: the owner, who is above the operations manager, and the operations manager himself. Both set the buses up and watch them and neither runs a trip; only
+ * the owner (and the system administrator inside the school) makes the operations manager, sets the monthly fee and sees the money.
+ */
+export const isOffice = (kind: BusKind): boolean => kind === 'owner' || kind === 'operator';
 
 export const DIRECTIONS = ['to_school', 'from_school'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
@@ -349,5 +355,13 @@ export const BUS_PROBLEMS = {
   bad_id: 'رقم الهوية أو الإقامة غير صحيح: عشرة أرقام تبدأ بـ 1 للهوية أو 2 للإقامة',
   id_taken: 'هذا الرقم مسجّل لحساب نقل آخر',
   password: 'كلمة السر لا تحقق الشروط',
+  auto_route: 'هذا مسار تلقائي: محطاته تُبنى كل يوم من مواقع أولياء الأمور ولا تُضاف ولا تُرتَّب يدويًا',
+  bad_fleet: 'اختر الماركة والنوع وعدد المقاعد من القوائم، وأدخل رقم اللوحة',
+  bad_expiry: 'تاريخ الانتهاء غير صحيح',
+  bad_fee: 'الرسم الشهري غير صحيح: رقم صحيح من 0 إلى 20000 ريال',
+  no_file: 'اختر ملفًا',
+  file_big: 'الملف أكبر من 2 ميغابايت',
+  file_type: 'الملف يجب أن يكون PDF أو JPG',
+  files_off: 'تخزين الملفات غير مفعّل الآن',
 } as const;
 export type BusProblem = keyof typeof BUS_PROBLEMS;

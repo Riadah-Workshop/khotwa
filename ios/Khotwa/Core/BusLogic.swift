@@ -28,7 +28,8 @@ enum BusText {
 
     static func kind(_ kind: String, _ lang: LanguageStore) -> String {
         switch kind {
-        case "operator": return lang.t("مشغّل النقل", "Transport operator")
+        case "owner": return lang.t("صاحب النقل المدرسي", "School transport owner")
+        case "operator": return lang.t("مدير العمليات", "Operations manager")
         case "driver": return lang.t("سائق", "Driver")
         case "escort": return lang.t("مرافق", "Escort")
         default: return kind

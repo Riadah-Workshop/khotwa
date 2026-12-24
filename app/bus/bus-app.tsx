@@ -56,7 +56,7 @@ export default function BusApp() {
     <main className="kx-page">
       {loadError && <Notice tone="red" icon={<X size={18}/>} role="alert">{loadError}</Notice>}
       {!home && !loadError && <Empty icon={<RefreshCw size={24}/>}>{t('جارٍ التحميل…', 'Loading…')}</Empty>}
-      {home && (home.me.kind === 'operator'
+      {home && (home.me.kind === 'operator' || home.me.kind === 'owner'
         ? <OperatorScreen home={home} language={language} reload={reload}/>
         : <CrewHome home={home} language={language} reload={reload}/>)}
     </main>

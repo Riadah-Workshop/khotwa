@@ -20,7 +20,7 @@ import {DIRECTION_LABELS, reasonText} from '../lib/bus-rules';
 type StudentRow = {id: string; name: string; grade: string; classroom: string; active?: number | boolean};
 type Day = {day: string; today: string; trips: TripLine[]; alerts: AlertOut[]};
 type Tab = 'today' | 'live' | 'child' | 'staff';
-const KIND_TEXT = {operator: {ar: 'مشغّل النقل', en: 'Operator'}, driver: {ar: 'سائق', en: 'Driver'}, escort: {ar: 'مرافق', en: 'Escort'}} as const;
+const KIND_TEXT = {owner: {ar: 'صاحب النقل المدرسي', en: 'Transport owner'}, operator: {ar: 'مدير العمليات', en: 'Operations manager'}, driver: {ar: 'سائق', en: 'Driver'}, escort: {ar: 'مرافق', en: 'Escort'}} as const;
 const METHOD_TEXT: Record<string, {ar: string; en: string}> = {qr: {ar: 'بطاقة QR', en: 'QR card'}, device: {ar: 'جهاز ثابت', en: 'Fixed reader'}, manual: {ar: 'يدويًا', en: 'By hand'}, system: {ar: 'النظام', en: 'System'}};
 
 export default function BusBoardPanel({language, readOnly, students}: {language: Language; readOnly: boolean; students: StudentRow[]}) {

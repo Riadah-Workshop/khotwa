@@ -38,6 +38,9 @@ export function statusOf(problem: BusProblem): number {
     case 'not_found': case 'no_open_trip': case 'no_student': return 404;
     case 'not_allowed': case 'not_crew': case 'other_school': return 403;
     case 'too_fast': return 429;
+    case 'file_big': return 413;
+    case 'files_off': return 503;
+    case 'auto_route': return 409;
     case 'busy': return 503;
     case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'id_taken': case 'inactive': case 'limit': return 409;
     default: return 400;

@@ -1,10 +1,13 @@
 'use client';
-// The operator's buses: name, plate and seats; who crews each one; the readers fixed in it (their key is shown once); the sticker behind it.
+// The operator's buses: name, make, type, seats (picked from lists) and plate; who crews each one; the readers fixed in it (their key is shown once); the sticker behind it.
 import {useState} from 'react';
 import {Bus, Check, KeyRound, Plus, Printer, QrCode, RefreshCw, Trash2, Users, X} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
 import {useAsk} from '../ui/ask';
 import {timeText} from '../../lib/bus-client';
+import FleetFields, {fleetBody, fleetReady} from './fleet-fields';
+import type {Fleet} from './fleet-fields';
+import {fleetTitle} from '../../lib/bus-fleet';
 import type {OperatorProps} from './operator-types';
 import type {BusOut} from './bus-types';
 
@@ -14,14 +17,13 @@ function BusCard({bus, home, language, act, busy, showPrint, onKey}: OperatorPro
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const {ask, node} = useAsk();
   const [name, setName] = useState(bus.name);
-  const [plate, setPlate] = useState(bus.plate);
-  const [capacity, setCapacity] = useState(String(bus.capacity));
+  const [fleet, setFleet] = useState<Fleet>({make: bus.make, type: bus.type, seats: String(bus.capacity), plate: bus.plate});
   const [active, setActive] = useState(bus.active);
   const [crew, setCrew] = useState<string[]>(bus.crew.map((member) => member.accountId));
   const [reader, setReader] = useState('');
   const [mode, setMode] = useState<'entry' | 'exit' | 'toggle'>('entry');
-  const people = home.staff.filter((member) => member.kind !== 'operator' && (member.active || crew.includes(member.accountId)));
-  const dirty = name !== bus.name || plate !== bus.plate || capacity !== String(bus.capacity) || active !== bus.active;
+  const people = home.staff.filter((member) => member.kind !== 'operator' && member.kind !== 'owner' && (member.active || crew.includes(member.accountId)));
+  const dirty = name !== bus.name || fleet.plate !== bus.plate || fleet.seats !== String(bus.capacity) || fleet.make !== bus.make || fleet.type !== bus.type || active !== bus.active;
   const toggle = (id: string) => setCrew((list) => (list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]));
 
   async function sticker(renew: boolean) {
@@ -33,17 +35,16 @@ function BusCard({bus, home, language, act, busy, showPrint, onKey}: OperatorPro
     if (answer.ok && answer.json) { setReader(''); onKey({bus: bus.name, name: reader, key: answer.json.key}); }
   }
 
-  return <Card tone={bus.active ? 'green' : 'slate'} icon={<Bus size={18}/>} title={bus.name} description={[bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`, bus.active ? '' : t('موقوفة', 'switched off')].filter(Boolean).join(' • ')}>
+  return <Card tone={bus.active ? 'green' : 'slate'} icon={<Bus size={18}/>} title={bus.name} description={[fleetTitle(bus.make, bus.type, language), bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`, bus.active ? '' : t('موقوفة', 'switched off')].filter(Boolean).join(' • ')}>
     {node}
     <div className="bus-form">
       <div className="bus-form-row">
         <label className="kx-field">{t('الاسم', 'Name')}<input className="kx-input" value={name} maxLength={60} onChange={(event) => setName(event.target.value)}/></label>
-        <label className="kx-field">{t('رقم اللوحة', 'Plate')}<input className="kx-input" value={plate} maxLength={20} onChange={(event) => setPlate(event.target.value)}/></label>
-        <label className="kx-field">{t('عدد المقاعد', 'Seats')}<input className="kx-input" inputMode="numeric" value={capacity} onChange={(event) => setCapacity(event.target.value.replace(/\D/g, '').slice(0, 3))}/></label>
+        <FleetFields fleet={fleet} onChange={setFleet} language={language}/>
       </div>
       <label className="kx-field"><span><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)}/> {t('الحافلة تعمل', 'The bus is in service')}</span></label>
       <div className="kx-btn-row">
-        <button type="button" className="kx-btn is-solid" disabled={busy || !dirty || !name.trim()} onClick={() => { void act({op: 'save-bus', id: bus.id, name, plate, capacity: Number(capacity), active}, t('حُفظت الحافلة.', 'The bus was saved.')); }}><Check size={18}/><span className="kx-btn-text">{t('حفظ', 'Save')}</span></button>
+        <button type="button" className="kx-btn is-solid" disabled={busy || !dirty || !name.trim() || !fleetReady(fleet)} onClick={() => { void act({op: 'save-bus', id: bus.id, name, ...fleetBody(fleet), active}, t('حُفظت الحافلة.', 'The bus was saved.')); }}><Check size={18}/><span className="kx-btn-text">{t('حفظ', 'Save')}</span></button>
         <button type="button" className="kx-btn" disabled={busy} onClick={() => ask({message: t(`حذف «${bus.name}»؟ لا يمكن الحذف إن كان لها مسارات أو رحلات سابقة؛ أوقفها بدلًا من ذلك.`, `Delete "${bus.name}"? It cannot be deleted if it has routes or past trips; switch it off instead.`), yes: t('نعم، احذف', 'Yes, delete'), no: t('لا', 'No'), danger: true, run: () => { void act({op: 'delete-bus', id: bus.id}, t('حُذفت الحافلة.', 'The bus was deleted.')); }})}><Trash2 size={18}/><span className="kx-btn-text">{t('حذف', 'Delete')}</span></button>
       </div>
     </div>
@@ -83,14 +84,13 @@ export default function BusesTab(props: OperatorProps) {
   const {home, language, act, busy} = props;
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const [name, setName] = useState('');
-  const [plate, setPlate] = useState('');
-  const [capacity, setCapacity] = useState('30');
+  const [fleet, setFleet] = useState<Fleet>({make: '', type: '', seats: '', plate: ''});
   const [key, setKey] = useState<{bus: string; name: string; key: string} | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function create() {
-    const answer = await act({op: 'save-bus', name, plate, capacity: Number(capacity)}, t('أُضيفت الحافلة.', 'The bus was added.'));
-    if (answer.ok) { setName(''); setPlate(''); }
+    const answer = await act({op: 'save-bus', name, ...fleetBody(fleet)}, t('أُضيفت الحافلة.', 'The bus was added.'));
+    if (answer.ok) { setName(''); setFleet({make: '', type: '', seats: '', plate: ''}); }
   }
   async function copy() {
     try { await navigator.clipboard.writeText(key?.key ?? ''); setCopied(true); } catch { setCopied(false); }
@@ -105,15 +105,14 @@ export default function BusesTab(props: OperatorProps) {
         <button type="button" className="kx-btn is-solid" onClick={() => { setKey(null); setCopied(false); }}><Check size={18}/><span className="kx-btn-text">{t('أدخلته في الجهاز', 'I entered it in the device')}</span></button>
       </div>
     </Notice>}
-    <Card tone="blue" icon={<Plus size={18}/>} title={t('حافلة جديدة', 'A new bus')}>
+    <Card tone="blue" icon={<Plus size={18}/>} title={t('حافلة جديدة', 'A new bus')} description={t('اختر الماركة والنوع وعدد المقاعد من القوائم، واكتب رقم اللوحة. ثم ارفع رخصة الحافلة والفحص الدوري من تبويب «المستندات».', 'Pick the make, the type and the seats from the lists and type the plate. Then upload the bus licence and the periodic inspection in the «Papers» tab.')}>
       <div className="bus-form-row">
         <label className="kx-field">{t('الاسم', 'Name')}<input className="kx-input" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder={t('الحافلة 1', 'Bus 1')}/></label>
-        <label className="kx-field">{t('رقم اللوحة', 'Plate')}<input className="kx-input" value={plate} maxLength={20} onChange={(event) => setPlate(event.target.value)}/></label>
-        <label className="kx-field">{t('عدد المقاعد', 'Seats')}<input className="kx-input" inputMode="numeric" value={capacity} onChange={(event) => setCapacity(event.target.value.replace(/\D/g, '').slice(0, 3))}/></label>
-        <button type="button" className="kx-btn is-solid" disabled={busy || name.trim().length < 2 || !Number(capacity)} onClick={() => { void create(); }}><Plus size={18}/><span className="kx-btn-text">{t('إضافة', 'Add')}</span></button>
+        <FleetFields fleet={fleet} onChange={setFleet} language={language}/>
+        <button type="button" className="kx-btn is-solid" disabled={busy || name.trim().length < 2 || !fleet.make || !fleetReady(fleet)} onClick={() => { void create(); }}><Plus size={18}/><span className="kx-btn-text">{t('إضافة', 'Add')}</span></button>
       </div>
     </Card>
     {home.buses.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد حافلات بعد.', 'No buses yet.')}</Empty>}
-    {home.buses.map((bus) => <BusCard key={`${bus.id}:${bus.name}:${bus.plate}:${bus.capacity}:${bus.active}:${bus.crew.map((member) => member.accountId).join(',')}`} bus={bus} {...props} onKey={setKey}/>)}
+    {home.buses.map((bus) => <BusCard key={`${bus.id}:${bus.name}:${bus.make}:${bus.type}:${bus.plate}:${bus.capacity}:${bus.active}:${bus.crew.map((member) => member.accountId).join(',')}`} bus={bus} {...props} onKey={setKey}/>)}
   </>;
 }

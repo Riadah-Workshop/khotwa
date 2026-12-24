@@ -11,6 +11,7 @@ import {DIRECTION_LABELS} from '../../lib/bus-rules';
 import type {Direction} from '../../lib/bus-rules';
 import {busPost} from './bus-api';
 import type {OperatorProps} from './operator-types';
+import RoutePlan from './route-plan';
 import type {RouteOut, Student} from './bus-types';
 
 function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' | 'act' | 'busy'> & {route: RouteOut}) {
@@ -26,6 +27,8 @@ function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' 
   const [found, setFound] = useState<Student[] | null>(null);
   const [chosen, setChosen] = useState('');
   const [stopFor, setStopFor] = useState(route.stops[0]?.id ?? '');
+  const auto = route.planMode === 'auto';
+  const [both, setBoth] = useState(true);
   const dirty = name !== route.name || direction !== route.direction || start !== route.plannedStart || active !== route.active;
   const move = (index: number, by: number) => {
     const ids = route.stops.map((stop) => stop.id);
@@ -39,11 +42,11 @@ function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' 
     setChosen('');
   }
   async function addRider(studentId: string) {
-    const answer = await act({op: 'set-rider', routeId: route.id, stopId: stopFor, studentId}, t('وُضع الطالب على المحطة.', 'The child was put on the stop.'));
+    const answer = await act(auto ? {op: 'set-rider', routeId: route.id, studentId, both} : {op: 'set-rider', routeId: route.id, stopId: stopFor, studentId}, auto ? t('أُضيف الطالب إلى المسار.', 'The child was added to the route.') : t('وُضع الطالب على المحطة.', 'The child was put on the stop.'));
     if (answer.ok) { setFound(null); setQuery(''); setChosen(''); }
   }
 
-  return <Card tone={route.active ? 'blue' : 'slate'} icon={<Map size={18}/>} title={route.name} description={`${say(DIRECTION_LABELS[route.direction], language)}${route.plannedStart ? ` • ${route.plannedStart}` : ''}${route.trip ? ` • ${t('جرت اليوم', 'run today')}` : ''}`}>
+  return <Card tone={route.active ? 'blue' : 'slate'} icon={<Map size={18}/>} title={route.name} description={`${auto ? `${t('مسار تلقائي', 'Automatic route')} • ` : ''}${say(DIRECTION_LABELS[route.direction], language)}${route.plannedStart ? ` • ${route.plannedStart}` : ''}${route.trip ? ` • ${t('جرت اليوم', 'run today')}` : ''}`}>
     {node}
     <div className="bus-form">
       <div className="bus-form-row">
@@ -58,6 +61,8 @@ function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' 
       </div>
     </div>
 
+    {auto && <p className="bus-meta">{t('لا تضيف محطات هنا: مكان صعود كل طالب يحدده ولي أمره من تطبيقه، ويُرتَّب المسار تلقائيًا كل يوم بحسب الأقرب إلى الأقرب، ويستثني الغائبين بعذر.', 'There are no stops to add: the parent puts each child\'s pick-up place in the app, and the route is ordered automatically each day, nearest first, leaving out the children with an excuse.')}</p>}
+    {!auto && <>
     <h3 className="bus-stophead"><span><MapPin size={16}/> {t('المحطات بالترتيب', 'Stops in order')}</span></h3>
     {route.stops.length === 0 && <p className="bus-meta">{t('لا محطات بعد.', 'No stops yet.')}</p>}
     <ul className="bus-list">
@@ -76,7 +81,14 @@ function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' 
       <button type="button" className="kx-btn" disabled={busy || stopName.trim().length < 2} onClick={() => { void act({op: 'save-stop', routeId: route.id, name: stopName, plannedTime: stopTime}, t('أُضيفت المحطة.', 'The stop was added.')).then((answer) => { if (answer.ok) { setStopName(''); setStopTime(''); } }); }}><Plus size={18}/><span className="kx-btn-text">{t('إضافة محطة', 'Add a stop')}</span></button>
     </div>
 
+    </>}
     <h3 className="bus-stophead"><span><UserPlus size={16}/> {t('الطلاب على المسار', 'Children on the route')} ({route.riders.length})</span></h3>
+    {auto && route.riders.length === 0 && <p className="bus-meta">{t('لا طلاب على هذا المسار بعد.', 'No children on this route yet.')}</p>}
+    {auto && <ul className="bus-list">{route.riders.map((rider) => <li key={rider.id} className="bus-row">
+      <div><span className="bus-name">{rider.name}</span><span className="bus-sub">{rider.grade} / {rider.classroom} • {rider.home ? <a href={mapLink(rider.home)} target="_blank" rel="noopener noreferrer"><MapPin size={14}/> {rider.home.label || t('مكان الصعود محدد', 'Pick-up place set')}</a> : t('لم يحدد ولي الأمر مكان الصعود بعد', 'the parent has not put the pick-up place yet')}</span></div>
+      <div className="bus-actions"><button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'remove-rider', id: rider.id, both}, t('أُزيل الطالب من المسار.', 'The child was taken off the route.')); }}><X size={16}/><span className="kx-btn-text">{t('إزالة', 'Remove')}</span></button></div>
+    </li>)}</ul>}
+    {!auto && <>
     {route.stops.map((stop) => {
       const here = route.riders.filter((rider) => rider.stopId === stop.id);
       return here.length > 0 && <div key={stop.id}>
@@ -87,19 +99,26 @@ function RouteCard({route, language, act, busy}: Pick<OperatorProps, 'language' 
         </li>)}</ul>
       </div>;
     })}
-    {route.stops.length > 0 && <div className="bus-form">
+    </>}
+    {(auto || route.stops.length > 0) && <div className="bus-form">
       <form className="bus-scanner-box" onSubmit={(event) => { event.preventDefault(); void search(); }}>
         <label className="kx-field">{t('أضف طالبًا (ثلاثة أحرف من الاسم)', 'Add a child (three letters of the name)')}<input className="kx-input" value={query} maxLength={60} onChange={(event) => { setQuery(event.target.value); setFound(null); }}/></label>
         <button className="kx-btn" disabled={query.trim().length < 3}><Search size={18}/><span className="kx-btn-text">{t('بحث', 'Search')}</span></button>
       </form>
       {found && (found.length === 0 ? <p className="bus-meta">{t('لا نتائج.', 'No results.')}</p> : <>
-        <label className="kx-field">{t('على أي محطة؟', 'On which stop?')}<select className="kx-select" value={stopFor} onChange={(event) => setStopFor(event.target.value)}>{route.stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.name}</option>)}</select></label>
+        {!auto && <label className="kx-field">{t('على أي محطة؟', 'On which stop?')}<select className="kx-select" value={stopFor} onChange={(event) => setStopFor(event.target.value)}>{route.stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.name}</option>)}</select></label>}
+        {auto && <label className="kx-field"><span><input type="checkbox" checked={both} onChange={(event) => setBoth(event.target.checked)}/> {t('وفي المسار المقابل (ذهاب وعودة) أيضًا', 'And on the opposite route (to and from school) too')}</span></label>}
         <ul className="bus-list">{found.map((child) => <li key={child.id} className="bus-row" data-status={chosen === child.id ? 'on_bus' : undefined}>
           <div><span className="bus-name">{child.name}</span><span className="bus-sub">{child.grade} / {child.classroom}</span></div>
-          <div className="bus-actions"><button type="button" className="kx-btn is-small is-solid" disabled={busy || !stopFor} onClick={() => { void addRider(child.id); }}><UserPlus size={16}/><span className="kx-btn-text">{t('أضف', 'Add')}</span></button></div>
+          <div className="bus-actions"><button type="button" className="kx-btn is-small is-solid" disabled={busy || (!auto && !stopFor)} onClick={() => { void addRider(child.id); }}><UserPlus size={16}/><span className="kx-btn-text">{t('أضف', 'Add')}</span></button></div>
         </li>)}</ul>
       </>)}
     </div>}
+
+    {auto && <>
+      <h3 className="bus-stophead"><span><Map size={16}/> {t('مسار اليوم على الخريطة', 'The day\'s route on the map')}</span></h3>
+      <RoutePlan routeId={route.id} language={language} version={route.riders.length}/>
+    </>}
   </Card>;
 }
 
@@ -111,20 +130,22 @@ export default function RoutesTab(props: OperatorProps) {
   const [name, setName] = useState('');
   const [direction, setDirection] = useState<Direction>('to_school');
   const [start, setStart] = useState('');
+  const [mode, setMode] = useState<'auto' | 'manual'>('auto');
 
   if (!bus) return <Empty icon={<Map size={24}/>}>{t('أضف حافلة أولًا من تبويب «الحافلات».', 'Add a bus first in the «Buses» tab.')}</Empty>;
   return <>
-    <Card tone="blue" icon={<Map size={18}/>} title={t('مسارات الحافلة', 'The bus\'s routes')} description={t('لكل حافلة مسار ذهاب إلى المدرسة ومسار عودة، ولكل مسار محطاته وطلابه.', 'Each bus has a route to school and a route home, each with its stops and children.')}>
+    <Card tone="blue" icon={<Map size={18}/>} title={t('مسارات الحافلة', 'The bus\'s routes')} description={t('لكل حافلة مسار ذهاب إلى المدرسة ومسار عودة. في المسار التلقائي لا تضيف محطات: تكفي أسماء الطلاب، ويرسم النظام أقصر طريق كل يوم من أماكن الصعود التي حدّدها أولياء الأمور. المسار اليدوي بمحطات ثابتة يبقى متاحًا.', 'Each bus has a route to school and a route home. On an automatic route you add no stops: the children\'s names are enough, and the system draws the shortest road each day from the pick-up places the parents put. A hand-made route with fixed stops stays available.')}>
       <label className="kx-field">{t('الحافلة', 'Bus')}<select className="kx-select" value={bus.id} onChange={(event) => setChosen(event.target.value)}>{home.buses.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
       <div className="bus-form-row">
         <label className="kx-field">{t('مسار جديد', 'New route')}<input className="kx-input" value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder={t('ذهاب حي الورود', 'To school, Al Worood')}/></label>
         <label className="kx-field">{t('الاتجاه', 'Direction')}<select className="kx-select" value={direction} onChange={(event) => setDirection(event.target.value as Direction)}>{(['to_school', 'from_school'] as const).map((value) => <option key={value} value={value}>{say(DIRECTION_LABELS[value], language)}</option>)}</select></label>
         <label className="kx-field">{t('وقت الانطلاق', 'Planned start')}<input className="kx-input" type="time" value={start} onChange={(event) => setStart(event.target.value)}/></label>
-        <button type="button" className="kx-btn is-solid" disabled={busy || name.trim().length < 2} onClick={() => { void act({op: 'save-route', busId: bus.id, name, direction, plannedStart: start}, t('أُضيف المسار.', 'The route was added.')).then((answer) => { if (answer.ok) { setName(''); setStart(''); } }); }}><Plus size={18}/><span className="kx-btn-text">{t('إضافة مسار', 'Add a route')}</span></button>
+        <label className="kx-field">{t('نوع المسار', 'Route kind')}<select className="kx-select" value={mode} onChange={(event) => setMode(event.target.value as 'auto' | 'manual')}><option value="auto">{t('تلقائي (الموصى به)', 'Automatic (recommended)')}</option><option value="manual">{t('يدوي بمحطات ثابتة', 'By hand, with fixed stops')}</option></select></label>
+        <button type="button" className="kx-btn is-solid" disabled={busy || name.trim().length < 2} onClick={() => { void act({op: 'save-route', busId: bus.id, name, direction, plannedStart: start, planMode: mode}, t('أُضيف المسار.', 'The route was added.')).then((answer) => { if (answer.ok) { setName(''); setStart(''); } }); }}><Plus size={18}/><span className="kx-btn-text">{t('إضافة مسار', 'Add a route')}</span></button>
       </div>
     </Card>
     {bus.routes.length === 0 && <Empty icon={<Map size={24}/>}>{t('لا مسارات لهذه الحافلة بعد.', 'This bus has no routes yet.')}</Empty>}
-    {bus.routes.map((route) => <RouteCard key={`${route.id}:${route.name}:${route.direction}:${route.plannedStart}:${route.active}:${route.stops.map((stop) => stop.id).join(',')}`} route={route} language={language} act={act} busy={busy}/>)}
+    {bus.routes.map((route) => <RouteCard key={`${route.id}:${route.planMode}:${route.name}:${route.direction}:${route.plannedStart}:${route.active}:${route.stops.map((stop) => stop.id).join(',')}`} route={route} language={language} act={act} busy={busy}/>)}
     <Badge tone="slate">{home.day}</Badge>
   </>;
 }
