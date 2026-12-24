@@ -32,7 +32,7 @@ for(const viewer of VIEWERS){role=viewer;assert.equal((await auth.denyReadOnlyWr
 for(const writer of WRITERS){role=writer;assert.equal(await auth.denyReadOnlyWrite(),null,writer);}
 role=null;assert.equal(await auth.denyReadOnlyWrite(),null,'service caller without a session role');
 
-const files=['data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','absence-notices','activity-offers','child-info','complaints','absence-officers','attendance-report'];
+const files=['data','siblings','parents','reply-templates','initial-import','parents/service','messages','visitors','visits','school-work','evidence-file','student-care','student-care/import','student-import','leave','absence-notices','activity-offers','child-info','family','complaints','absence-officers','attendance-report'];
 for(const viewer of VIEWERS){
 role=viewer;
 for(const name of files){
@@ -71,6 +71,8 @@ const OWN_PROTECTION={
  'parent/leave/route.ts':'a parent asks for her own children and takes back her own requests only; the gateway keeps every other role out of /api/parent/',
  'parent/absence/route.ts':'a parent reports her own children absent and changes or cancels her own notices only; the gateway keeps every other role out of /api/parent/',
  'parent/complaints/route.ts':'a parent opens, answers, reads and closes his own children\'s complaints only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
+ 'parent/family/route.ts':'a parent writes, changes and removes the custody record and the ideas of his own children only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
+ 'parent/family/file/route.ts':'a parent attaches and removes files on his own notes, custody record and complaints only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
  'parent/child-info/route.ts':'a parent adds, changes and deletes his own children\'s emergency contacts and notes only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',
  'parent/activities/route.ts':'a parent answers for her own children only (the child must be on her own grant); the gateway keeps every other role out of /api/parent/',
  'parent/bus/route.ts':'a parent puts, changes and removes the pick-up place of his own children only, with his consent in so many words (each child must be on his own grant in a school he is linked to); the route refuses every other role, and the gateway keeps every other role out of /api/parent/',

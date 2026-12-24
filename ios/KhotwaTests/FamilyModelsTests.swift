@@ -170,8 +170,10 @@ final class FamilyModelsTests: XCTestCase {
 
     func testComplaintLabelsAndTonesCoverEveryStatus() {
         let english = TestLanguage.make(.en, for: self)
-        XCTAssertEqual(ComplaintKinds.all.count, 6)
+        XCTAssertEqual(ComplaintKinds.all.count, 7)
+        XCTAssertTrue(ComplaintKinds.all.contains("transport"))
         for kind in ComplaintKinds.all { XCTAssertFalse(ComplaintKinds.label(kind, english).isEmpty, kind) }
+        XCTAssertEqual(ComplaintKinds.label("transport", english), "School transport (the bus or its driver)")
         XCTAssertEqual(ComplaintKinds.status("open", english), "Waiting for the school")
         XCTAssertEqual(ComplaintKinds.status("investigating", english), "Being investigated")
         XCTAssertEqual(ComplaintKinds.status("answered", english), "Answered")

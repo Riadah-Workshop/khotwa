@@ -12,6 +12,8 @@ import {useAsk} from './ui/ask';
 import {requestApi} from '../lib/client-api';
 import {COMPLAINT_LIMITS, KIND_LABELS, STATUS_LABELS} from '../lib/complaints';
 import type {ComplaintKind, ComplaintStatus} from '../lib/complaints';
+import {FileLinks} from './family-file-links';
+import type {StaffFile} from './family-file-links';
 
 type Language = 'ar' | 'en';
 type Ticket = {
@@ -42,6 +44,8 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
 
   const [openId, setOpenId] = useState('');
   const [thread, setThread] = useState<{complaint: Ticket; messages: Message[]} | null>(null);
+  // The photos and files the parent attached to the open ticket (the family route; a failure there leaves the ticket working).
+  const [attachments, setAttachments] = useState<StaffFile[]>([]);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<'answered' | 'investigating' | 'closed'>('answered');
   const [note, setNote] = useState('');
@@ -69,6 +73,10 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
     requestApi(`/api/complaints?id=${encodeURIComponent(openId)}`).then(async (answer) => {
       if (!live) return;
       setThread(answer);
+      try {
+        const family = await requestApi(`/api/family?student=${encodeURIComponent(answer.complaint.studentId)}`);
+        if (live) setAttachments((family.files as StaffFile[]).filter((file) => file.kind === 'complaint' && file.subjectId === openId));
+      } catch { if (live) setAttachments([]); }
       if (answer.complaint.unread && !readOnly) {
         try {
           await requestApi('/api/complaints', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({op: 'seen', id: openId})});
@@ -138,6 +146,7 @@ export default function ComplaintsPanel({language = 'ar', readOnly = false, onCo
           {complaint.place && <li><strong>{t('المكان', 'Place')}:</strong> {complaint.place}</li>}
           {complaint.people && <li><strong>{t('المعنيّون كما ذكرهم ولي الأمر', 'People involved, as the parent named them')}:</strong> {complaint.people}</li>}
         </ul>}
+        {attachments.length > 0 && <div><strong>{t('مرفقات ولي الأمر', 'Attachments from the parent')}:</strong> <FileLinks files={attachments}/></div>}
         <div role="log" aria-label={t('المحادثة', 'Conversation')}>
           {shown.messages.map((entry) => <div key={entry.id} className={`complaint-message is-${entry.by}`} style={{padding: '8px 10px', marginBlock: 6, borderRadius: 8, border: '1px solid var(--kx-line, #d9dee3)', background: entry.by === 'note' ? '#fff8e1' : entry.by === 'staff' ? '#eef6ff' : '#f6f7f8'}}>
             <small className="muted">{entry.by === 'parent' ? t('ولي الأمر', 'Parent') : entry.by === 'staff' ? entry.name || t('المدرسة', 'The school') : <><Lock size={12}/> {t('ملاحظة داخلية', 'Private note')} • {entry.name}</>} • {timeOf(entry.at)}</small>

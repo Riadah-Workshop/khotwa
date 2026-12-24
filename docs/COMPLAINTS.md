@@ -11,7 +11,7 @@ Screens: `app/parent/complaints.tsx` (a tab «الشكاوى» on every child's 
 
 ## The parent's side
 
-* **New complaint**: what happened (hit, bad words or verbal abuse, bullying, belongings, safety, other), the explanation (10 to 2000
+* **New complaint**: what happened (hit, bad words or verbal abuse, bullying, belongings, safety, **school transport** — the bus, the driver, the stop —, other), the explanation (10 to 2000
   characters), and optionally the day it happened (a real day, not in the future), the place and who was involved as the child knows them.
 * **The ticket**: status, the conversation (his own messages and the school's replies), a box to write back, and **«تم حل المشكلة — إغلاق»**.
 * He is told about a reply in the app's inbox and by a push on his phone. The push names no child and says nothing about what happened; the
@@ -52,7 +52,8 @@ Deleting a student deletes his tickets and their messages; deleting a school del
 
 ## What this does not do
 
-* There is **no attachment** (a photo of an injury, a message) on a ticket yet.
+* A ticket can carry **photo or PDF attachments** (up to 3 files, each at most 2 MB) added by the parent; Student Affairs opens them from the ticket. The
+  school's reply has no attachment. See `docs/FAMILY-PORTAL.md`.
 * The iPhone app has the parent's side («المتابعة» → «الشكاوى»: open a complaint, read the replies, write back, close it). The school's side (the complaints page, replies and private notes) is on the website only.
 * A complaint about a **staff member** is not a separate kind: a parent writes it as «شكوى أخرى», and it reaches the Student Affairs Agent like
   any other. If the school wants those to go to the manager instead, that is a separate decision.

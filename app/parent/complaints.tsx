@@ -3,14 +3,16 @@
 // bad words to him, bullying, belongings taken, a safety worry), follows what the school does, and answers back on the same ticket. Student Affairs
 // reads it as new, investigates and replies here; the school's private notes are never shown.
 // lib/complaints.ts holds the rules, app/api/parent/complaints the route. The server decides; the form only says what is wrong early.
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Check, TriangleAlert, Plus, RefreshCw, Send, X} from 'lucide-react';
+import {Check, Paperclip, TriangleAlert, Plus, RefreshCw, Send, X} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
 import {useAsk} from '../ui/ask';
 import {requestApi} from '../../lib/client-api';
 import {COMPLAINT_KINDS, COMPLAINT_LIMITS, KIND_LABELS, STATUS_LABELS} from '../../lib/complaints';
 import type {ComplaintKind, ComplaintStatus} from '../../lib/complaints';
+import {FamilyFiles, chooseFamilyFile, uploadFamilyFile} from './family-files';
+import type {PortalFile} from './family-files';
 
 export type ComplaintChild = {key: string; schoolId: string; schoolName: string; id: string; name: string; grade: string; classroom: string};
 type Ticket = {id: string; schoolId: string; studentId: string; kind: ComplaintKind; status: ComplaintStatus; details: string; eventDay: string; place: string; people: string; messages: number; createdAt: string; updatedAt: string; closedAt: string; closedBy: string; unread: boolean};
@@ -48,6 +50,8 @@ export default function Complaints({child, language, onChanged}: {child: Complai
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const {ask, node: askNode} = useAsk();
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  // The photos and files on the complaints (a failure of the family route leaves the complaints working).
+  const [files, setFiles] = useState<PortalFile[]>([]);
   const [tick, setTick] = useState(0);
   const [loadedTick, setLoadedTick] = useState(-1);
   const loading = loadedTick !== tick;
@@ -62,6 +66,9 @@ export default function Complaints({child, language, onChanged}: {child: Complai
   const [eventDay, setEventDay] = useState('');
   const [place, setPlace] = useState('');
   const [people, setPeople] = useState('');
+  // A photo or file chosen with the new complaint: it is sent right after the complaint (the complaint must exist to hold it).
+  const [pending, setPending] = useState<File | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   const [openId, setOpenId] = useState('');
   const [thread, setThread] = useState<{complaint: Ticket; messages: Message[]} | null>(null);
@@ -69,9 +76,10 @@ export default function Complaints({child, language, onChanged}: {child: Complai
 
   useEffect(() => {
     let live = true;
-    requestApi('/api/parent/complaints').then((answer) => {
+    Promise.all([requestApi('/api/parent/complaints'), requestApi('/api/parent/family').catch(() => ({files: []}))]).then(([answer, family]) => {
       if (!live) return;
       setTickets(answer.complaints);
+      setFiles(family.files ?? []);
       setLoadError('');
     }).catch((e: unknown) => {
       if (live) setLoadError(e instanceof Error ? e.message : t('تعذر تحميل الشكاوى', 'Could not load the complaints'));
@@ -111,10 +119,24 @@ export default function Complaints({child, language, onChanged}: {child: Complai
     e.preventDefault();
     await run(async () => {
       const made = await post({op: 'create', schoolId: child.schoolId, studentId: child.id, kind, details, eventDay, place, people});
-      setDetails(''); setEventDay(''); setPlace(''); setPeople(''); setKind('hit');
+      const attached = pending;
+      setDetails(''); setEventDay(''); setPlace(''); setPeople(''); setKind('hit'); setPending(null);
+      if (picker.current) picker.current.value = '';
       setOpenId(made.id);
+      if (attached) {
+        try { await uploadFamilyFile('complaint', made.id, attached); } catch (e) {
+          return t(`وصلت شكواك إلى المدرسة، لكن تعذر رفع المرفق (${e instanceof Error ? e.message : ''}). افتح الشكوى وأرفقه من جديد.`, `Your complaint reached the school, but the file could not be attached (${e instanceof Error ? e.message : ''}). Open the complaint and attach it again.`);
+        }
+      }
       return t('وصلت شكواك إلى وكيل شؤون الطلاب. ستجد الرد هنا في الشكوى نفسها.', 'Your complaint reached Student Affairs. You will find the reply here, on the same ticket.');
     }, t('تعذر إرسال الشكوى', 'Could not send the complaint'));
+  }
+  async function choosePending(picked: File | undefined) {
+    if (!picked) return;
+    setError('');
+    const chosen = await chooseFamilyFile(picked, language);
+    if ('problem' in chosen) { setPending(null); if (picker.current) picker.current.value = ''; setError(chosen.problem); return; }
+    setPending(chosen.file);
   }
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -156,6 +178,7 @@ export default function Complaints({child, language, onChanged}: {child: Complai
           {complaint.place && <li><strong>{t('المكان', 'Place')}:</strong> {complaint.place}</li>}
           {complaint.people && <li><strong>{t('المعنيّون', 'People involved')}:</strong> {complaint.people}</li>}
         </ul>}
+        <FamilyFiles kind="complaint" id={complaint.id} files={files} language={language} label={t('المرفقات (صور أو ملفات)', 'Attachments (photos or files)')} disabled={closed} onChanged={reload}/>
         <div role="log" aria-label={t('المحادثة', 'Conversation')}>
           {shown.messages.map((entry) => <div key={entry.id} style={{padding: '8px 10px', marginBlock: 6, borderRadius: 8, border: '1px solid #d9dee3', background: entry.by === 'school' ? '#eef6ff' : '#f6f7f8'}}>
             <small className="parent-small-time">{entry.by === 'parent' ? t('أنت', 'You') : entry.name || t('المدرسة', 'The school')} • {timeOf(entry.at)}</small>
@@ -191,6 +214,12 @@ export default function Complaints({child, language, onChanged}: {child: Complai
             <textarea className="kx-input" rows={5} required minLength={COMPLAINT_LIMITS.details.min} maxLength={COMPLAINT_LIMITS.details.max} value={details} onChange={(e) => setDetails(e.target.value)}
               placeholder={t('مثال: أخبرني ابني أن زميلًا ضربه في الفسحة وقال له كلامًا سيئًا…', 'For example: my son told me a classmate hit him at break and said bad words to him…')}/>
           </label>
+        </div>
+        <div className="kx-btn-row">
+          <input ref={picker} type="file" hidden accept="application/pdf,image/jpeg" onChange={(e) => { void choosePending(e.target.files?.[0]); }}/>
+          {pending
+            ? <span className="parent-small-time"><Paperclip size={13}/> {pending.name} <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { setPending(null); if (picker.current) picker.current.value = ''; }}>{t('إزالة', 'Remove')}</button></span>
+            : <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => picker.current?.click()}><Paperclip size={14}/> {t('إرفاق صورة أو ملف (اختياري)', 'Attach a photo or file (optional)')}</button>}
         </div>
         <div className="kx-btn-row"><button className="kx-btn is-solid" data-tone="amber" disabled={busy || loading || details.trim().length < COMPLAINT_LIMITS.details.min}><Send size={18}/> {t('إرسال الشكوى للمدرسة', 'Send the complaint to the school')}</button></div>
       </form>

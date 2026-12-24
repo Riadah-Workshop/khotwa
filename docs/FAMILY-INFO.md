@@ -31,6 +31,12 @@ student's file). Migration: `drizzle/0051_family_info.sql`. Test: `scripts/test-
   the notes; a view-only account can read but not mark.
 * The parent can **change or delete** his notes and contacts at any time.
 
+## Files on a note
+
+A note can carry up to **3 files** (a medical report, an allergy letter), PDF or JPG up to 2 MB each. They are kept privately, shown to Student Affairs
+and the school manager with the note, and are **never shown to the cafeteria**: the counter box still shows only the kind and the words of the notes the
+parent ticked to share. Deleting a note deletes its files. See `docs/FAMILY-PORTAL.md`.
+
 ## What the cafeteria sees
 
 At the counter, after the agent scans a child's card, the screen shows a box **«ملاحظات ولي الأمر للمقصف»** with the **kind and the words** of the
