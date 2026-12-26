@@ -46,7 +46,7 @@ card QR. A scan without a signal is kept on the phone (150, a day) and sent when
 | **Escort** («مرافق الحافلة») | `bus_staff`, kind `escort` | The same as the driver for the bus he crews. |
 | **Student Affairs / school administrator** | ordinary | Creates and switches off bus accounts, sees the day's trips and their counts, the alerts, one child's history, and settles an alert in his own words. Sees the tracking and the safe-driving scores of the school's buses (read only). |
 | **School manager** («مدير المدرسة») | `manager` (read only) | A «النقل المدرسي» tab in the manager's report: the same tracking and scores for **his school's buses only**, nothing to change. |
-| **System administrator** («مدير النظام») | main admin | The **«النقل المدرسي» tab** of the admin console (below): makes, lists, switches off and deletes the bus accounts of any school, and enters a school's transport as its manager. The **«تتبع الباصات» tab**: every open trip of every school on one map, each school's scores, the drivers who need a look, and any school's own tracking screens. |
+| **System administrator** («مدير النظام») | main admin | The **«النقل المدرسي» tab** of the admin console (below): makes, lists, switches off and deletes the bus accounts of any school, and enters a school's transport as its manager. The **«مواقع المدارس» box** at the top of the same tab: every school with its place on the map, or none, and a search to set it (see «Where the school is»). The **«تتبع الباصات» tab**: every open trip of every school on one map, each school's scores, the drivers who need a look, and any school's own tracking screens. |
 | **Parent** | ordinary | Gets a notice per boarding and leaving, sees where the child rides, today's rows and the child's card (to show on the phone). |
 
 ### Drivers and escorts sign in with their ID, not an e-mail
@@ -223,6 +223,7 @@ Student Affairs' «sent» list does not show these (they are not messages anybod
 * **Saudi PDPL.** What is kept: a child's name (from the school's own record), the time and place of boarding, who recorded it. No photographs, **no face
   recognition** (biometric data is sensitive under the PDPL; the user chose QR and the driver's phone, and a fixed device that reads cards, not faces).
 * A stop's place is captured **once** (when the operator or driver adds the stop from the phone).
+* The place of the **school** is not personal data. Looking it up by name sends the typed words to OpenStreetMap's public search from the server, never a child's, a parent's or an account's data.
 * **Live position of the bus** (see «Live position, pick-up places and absences»): only while a trip is open, only the bus's own phone, shown to the school, the
   bus operator and the parents of the children on that bus; the current point is deleted when the trip closes, the trail of a trip is deleted after **30 days**.
 * **A child's pick-up place** is the parent's, with his consent in so many words; only the operator and the crew of the child's own bus read it; removing it
@@ -303,7 +304,7 @@ The trail itself (the points) stays **30 days** as before, so the replay of a tr
 | **Transport manager** (operator; the system administrator inside the school) | `GET /api/bus?track=…`, tab «التتبع والقيادة» | Every bus, driver, trip, history, replay and ranking of his school; **sets the speed limit** (`set-speed-limit`). A driver or an escort is refused. |
 | **Student Affairs** (and the administrator inside the school) | `GET /api/bus-school?track=…`, same tab | The same, read only. |
 | **School manager** | `GET /api/manager/bus?track=…`, tab «النقل المدرسي» of his report | The same, read only, **his school's buses only**. The manager role cannot write. |
-| **System administrator** | `GET /api/admin/bus-tracking` (every school) and `?school=<id>&track=…` (one school), tab «تتبع الباصات» | All schools: every open trip on one map, each school's mean score, the drivers below «good», and any school's own screens. |
+| **System administrator** | `GET /api/admin/bus-school-place` (every school with its place), `?q=` (search a place), `POST {schoolId, lat, lng}` (save it); `GET /api/admin/bus-tracking` (every school) and `?school=<id>&track=…` (one school), tab «تتبع الباصات» | All schools: every open trip on one map, each school's mean score, the drivers below «good», and any school's own screens. |
 | Parents, absence officer, cafeteria roles, drivers and escorts | none | Never. A parent still sees only the live bus of his own child during his child's trip (above), without any driver's name or score. |
 
 `track` is `live` (open trips with the driver, the speed and the score so far), `history` (`from`, `to`, optionally `bus`; at most 92 days, never later than today), `replay` (`trip`) or `ranking` (`from`, `to`).
@@ -335,6 +336,21 @@ The owner and the operations manager have an e-mail and the invitation; drivers 
 A bus is made from lists, not typed (`lib/bus-fleet.ts`): the **make** (Toyota, Hyundai, Isuzu, Mitsubishi, Nissan, Mercedes-Benz, Ford, other), the **type** (Hiace, Coaster, large bus) and the **seats** that type is sold with (Hiace 12, 14, 15; Coaster 18, 22, 26, 30; large bus 40, 45, 50, 55, 60), then the plate (three characters at least). A bus made before the lists existed keeps its own seat number until its make and type are picked.
 
 **Papers** (`lib/bus-documents.ts`, tab «المستندات»): the bus licence and the periodic inspection of each bus, the driving licence and the residence permit (iqama) of each driver, each with the day it ends. A paper is one PDF or JPG of at most 2 MB (the type is read from the file's own first bytes, not its name); a new one of the same kind replaces the old, and its file is deleted. Where each stands: *valid*, *ending soon* (30 days or less), *expired*, *missing*. The papers **warn and never stop a trip**: the count shows on «Today» and on the tab. They are in the private bucket under a key nobody can guess and leave only through `/api/bus/documents`, to the owner, the operations manager and the administrator inside the school; a driver or an escort cannot list or download them. A bus's papers go with the bus, a driver's with his account, all with the school. There are no papers for escorts in this version.
+
+## Where the school is
+
+The route of the day (below) ends the morning at the school and starts the afternoon from it, so every school needs **its place** (`khotwa_bus_settings.school_lat/school_lng`, one pair per school). Without it the stops are ordered from the middle of the children's homes, which is not the shortest road.
+Two people can set it:
+
+* The **owner** or the **operations manager**, from inside the school («الشركة» ← «مكان المدرسة»): tap the map, or «I am at the school now».
+* The **system administrator**, for any school from one list: the **«مواقع المدارس»** box at the top of the admin console's «النقل المدرسي» tab (`app/admin/school-places-panel.tsx`, `/api/admin/bus-school-place`). One box per school (not the legacy MAIN section) shows
+  whether the place is set, how many buses the school runs and the coordinates; a warning names every school that runs buses and has no place yet. «تحديد المكان» / «تعديل المكان» opens the school's map with a search:
+  coordinates («24.7136, 46.6753») or a **long** map link from Google Maps, Apple Maps or OpenStreetMap are read on the server and nothing leaves it (a shortened `maps.app.goo.gl` link cannot be read without opening it);
+  a **name** is looked up on OpenStreetMap's public search (Nominatim), Saudi Arabia only, at most one lookup a second, giving up after six seconds. The administrator picks one of up to six answers or taps the map, looks at the pin, and saves.
+  A lookup that fails is only «unavailable»: the link, the coordinates and the map keep working.
+
+What leaves the server is **only the words the administrator typed** (a school's name), with a program name in the request as the service asks; no child, no account, no school record. The browser itself still loads nothing from a third party except the map tiles. A place is accepted
+only inside the region box (`PLACE_BOX`, latitude 15–33, longitude 34–56), so a swapped pair or (0, 0) is refused; it is rounded to about a metre. Saving changes only the place: the monthly fee and the speed limit of the same row are kept. The change is in the change log («مكان المدرسة للنقل»).
 
 ## The route of the day
 

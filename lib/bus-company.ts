@@ -37,3 +37,22 @@ export async function setSchoolPlace(db: D1Database, input: {schoolId: string; l
   ).bind(input.schoolId, place.place.lat, place.place.lng, input.nowIso, input.actor.id, input.actor.name.slice(0, 100)).run();
   return {ok: true};
 }
+
+export type SchoolPlaceRow = {id: string; name: string; city: string; region: string; active: boolean; buses: number; place: {lat: number; lng: number} | null};
+
+/**
+ * Every school with the place it has set for its transport (or none), for the system administrator's list. The legacy `default` data section is not a school and is left out.
+ * `buses` counts the buses in use, so the list can say which school still runs routes without knowing where it is.
+ */
+export async function schoolPlacesOf(db: D1Database): Promise<SchoolPlaceRow[]> {
+  const rows = (await db.prepare(
+    `SELECT s.id, s.name, s.city, s.region, s.active, b.school_lat, b.school_lng,
+            (SELECT COUNT(*) FROM khotwa_buses x WHERE x.school_id = s.id AND x.active = 1) AS buses
+       FROM khotwa_schools s LEFT JOIN khotwa_bus_settings b ON b.school_id = s.id
+      WHERE s.id != 'default' ORDER BY s.active DESC, s.name COLLATE NOCASE, s.id`,
+  ).all<{id: string; name: string; city: string; region: string; active: number; school_lat: number | null; school_lng: number | null; buses: number}>()).results;
+  return rows.map((row) => ({
+    id: row.id, name: row.name, city: row.city ?? '', region: row.region ?? '', active: row.active === 1, buses: row.buses,
+    place: row.school_lat !== null && row.school_lng !== null ? {lat: row.school_lat, lng: row.school_lng} : null,
+  }));
+}

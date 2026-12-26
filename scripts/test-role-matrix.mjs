@@ -61,6 +61,7 @@ POLICY['/api/account/profile'] = ['deputy', 'deputyDefault', 'manager', 'absence
 POLICY['/api/manager/overview'] = ['admin', 'adminInSchool', 'manager']; // managers: GET only (checked below)
 POLICY['/api/manager/bus'] = ['admin', 'adminInSchool', 'manager']; // the school manager's read-only view of the school's buses, tracking and safe driving (checked in test-bus-tracking.mjs)
 POLICY['/api/admin/bus-tracking'] = ['admin', 'adminInSchool']; // the system administrator's view of every school's buses (checked in test-bus-tracking.mjs)
+POLICY['/api/admin/bus-school-place'] = ['admin', 'adminInSchool']; // where each school is, for its transport: the system administrator only (checked in test-admin-school-place.mjs)
 POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
 POLICY['/api/parent/push'] = ['parent']; // a parent's phone registers for push notifications (checked in test-push-routes.mjs)
