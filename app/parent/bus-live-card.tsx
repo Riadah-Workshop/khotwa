@@ -1,7 +1,7 @@
 'use client';
 // «أين الحافلة الآن» in the Parent Portal: shown only while the child's own trip is open and he is waiting for the bus or on it (the server sends nothing else, lib/bus-school.ts).
 // The bus on the map with the child's pick-up place when the parent set one, how long ago the bus last reported, and nothing about the driver.
-import {Clock, Map, MapPin, Wrench} from 'lucide-react';
+import {Bus, Clock, Map, MapPin, Wrench} from 'lucide-react';
 import {Badge, Card, Notice} from '../ui/kx';
 import BusMap from '../bus/bus-map';
 import {agoText, mapLink} from '../../lib/bus-places';
