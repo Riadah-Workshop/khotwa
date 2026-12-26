@@ -16,6 +16,7 @@ import ChangeLogPanel from './change-log-panel';
 import HolidaysPanel from './holidays-panel';
 import BusAccountsPanel from './bus-accounts-panel';
 import BusFleetPanel from './bus-fleet-panel';
+import SchoolPlacesPanel from './school-places-panel';
 import StudentCleanup from './student-cleanup';
 import FushatiCleanup from './fushati-cleanup';
 import BackupRestore from './backup-restore';
@@ -339,6 +340,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="bus" active={section === 'bus'}>
+        {section === 'bus' && <SchoolPlacesPanel en={en}/>}
         <BusAccountsPanel schools={schools} accounts={accounts} busy={busy} en={en} save={save} enter={id => { void switchSchool(id, '/bus'); }} cancelText={cancelText} badges={u => <>
           <Badge tone={INVITATION_TONE[u.invitation_status] || 'slate'}>{statuses[u.invitation_status]?.[en ? 1 : 0] || u.invitation_status}</Badge>
           <Badge tone={u.password_set_at ? 'green' : 'amber'} icon={u.password_set_at ? <Check size={13}/> : undefined}>{u.password_set_at ? t('تم تعيين كلمة المرور', 'Password set') : t('بانتظار التفعيل', 'Pending activation')}</Badge>
