@@ -3,7 +3,7 @@
 // (docs/SCHOOL-BUS.md, app/api/parent/bus). The notice for each boarding and leaving is in the inbox; this page is the day at a glance.
 import {useCallback, useEffect, useState} from 'react';
 import QRCode from 'qrcode';
-import {Bus, Check, Clock, MapPin, QrCode} from 'lucide-react';
+import {Bus, Check, Clock, MapPin, QrCode, TriangleAlert} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
 import {requestApi} from '../../lib/client-api';
 import {say} from '../../lib/bus-client';
@@ -76,7 +76,10 @@ export default function ChildBus({child, language}: {child: BusChild; language: 
           <span dir="ltr">{line.clock}</span>
           {line.wrong
             ? <span><Badge tone="red">{t('حافلة ليست حافلته', 'Not his bus')}</Badge> {t('حاول ركوب حافلة غير حافلته وأُبلغ السائق لإنزاله', 'He tried to board a bus that is not his and the driver was told to take him off')}{line.busName && ` • ${line.busName}`}</span>
-            : <span>{line.kind === 'board' ? t('صعد الحافلة', 'Got on') : line.kind === 'alight' ? t('نزل من الحافلة', 'Got off') : t('لا يركب اليوم', 'Not riding today')}{line.busName && ` • ${line.busName}`}{line.stopName && ` • ${line.stopName}`}</span>}
+            : <span>{line.kind === 'board' ? t('صعد الحافلة', 'Got on') : line.kind === 'alight' ? t('نزل من الحافلة', 'Got off') : t('لا يركب اليوم', 'Not riding today')}{line.busName && ` • ${line.busName}`}{line.stopName && ` • ${line.stopName}`}{line.byCard && ` • ${t('بمسح بطاقته', 'card scanned')}`}{' '}
+              {line.placeCheck === 'school' && <Badge tone="green" icon={<Check size={13}/>}>{t('تأكّد النظام: نزل عند المدرسة', 'Confirmed: got off at the school')}</Badge>}
+              {line.placeCheck === 'stop' && <Badge tone="green" icon={<Check size={13}/>}>{t('تأكّد النظام: عند نقطة نزوله', 'Confirmed: at his stop')}</Badge>}
+              {line.placeCheck === 'far' && <Badge tone="red" icon={<TriangleAlert size={13}/>}>{t('نزل والحافلة ليست عند المدرسة', 'Got off while the bus was not at the school')}</Badge>}</span>}
         </li>)}
       </ul>}
     </Card>

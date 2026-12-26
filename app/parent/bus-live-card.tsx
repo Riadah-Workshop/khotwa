@@ -16,6 +16,12 @@ export default function BusLiveCard({live, home, childName, language}: {live: No
   return <Card tone="blue" icon={<Map size={18}/>} title={t('أين الحافلة الآن', 'Where the bus is now')}
     description={t(`رحلة «${say(DIRECTION_LABELS[live.direction], language)}» مفتوحة وتقلّ ${childName}. يظهر الموقع أثناء الرحلة فقط ولا يُحفظ لك.`, `The «${say(DIRECTION_LABELS[live.direction], language)}» trip is open and carries ${childName}. The position shows during the trip only and is not kept for you.`)}>
     {live.brokenDown && <Notice tone="red" icon={<Wrench size={18}/>} role="alert" title={t('تعطّلت الحافلة', 'The bus broke down')}>{t('جارٍ إرسال حافلة بديلة. للاستفسار تواصل مع المدرسة.', 'A replacement bus is on its way. Ask the school if you need to.')}</Notice>}
+    {!live.brokenDown && live.nearBy === 'door' && <Notice tone="green" icon={<Bus size={18}/>} role="status" title={t('الحافلة على وشك الوصول', 'The bus is about to arrive')}>
+      {live.direction === 'to_school' ? t(`ستصل إلى نقطة صعود ${childName} بعد نحو 30 ثانية. يرجى أن يكون جاهزًا في الأسفل.`, `It will be at ${childName}'s stop in about 30 seconds. Please have him ready downstairs.`) : t(`ستصل إلى نقطة نزول ${childName} بعد نحو 30 ثانية. يرجى استقباله عند النقطة.`, `It will be at ${childName}'s stop in about 30 seconds. Please be there to meet him.`)}
+    </Notice>}
+    {!live.brokenDown && live.nearBy === 'neighbourhood' && <Notice tone="green" icon={<Bus size={18}/>} role="status" title={t('الحافلة في حيّكم الآن', 'The bus is in your neighbourhood')}>
+      {t('تقترب من نقطة ابنك. يتحدّث الموقع والوقت تلقائيًا.', 'It is getting close to your child\'s stop. The place and the time update by itself.')}
+    </Notice>}
     {!live.brokenDown && live.lateByMin >= BUS_LATE.thresholdMin && <Notice tone="amber" icon={<Clock size={18}/>} role="status" title={t('الحافلة متأخرة عن موعدها المعتاد', 'The bus is later than usual')}>
       {live.expectedInMin !== null ? t(`الوصول المتوقع بعد ${live.expectedInMin} دقيقة تقريبًا. يتحدّث الوقت تلقائيًا.`, `Expected in about ${live.expectedInMin} minutes. The time updates by itself.`) : t(`متأخرة بنحو ${live.lateByMin} دقيقة. سيظهر الوقت المتوقع حين يصل موقعها.`, `About ${live.lateByMin} minutes late. The expected time shows when its position arrives.`)}
     </Notice>}

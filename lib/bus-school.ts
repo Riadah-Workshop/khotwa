@@ -93,7 +93,7 @@ export async function studentHistory(db: D1Database, schoolId: string, studentId
 export type ParentBusOut = {
   studentId: string;
   assignments: {routeName: string; direction: Direction; busName: string; plate: string; stopName: string; plannedTime: string}[];
-  today: {state: 'none' | 'waiting' | 'on_bus' | 'off' | 'not_riding'; lines: {kind: 'board' | 'alight' | 'skip'; at: string; clock: string; busName: string; stopName: string; /** The card was shown on a bus that is not his. */ wrong?: boolean}[]};
+  today: {state: 'none' | 'waiting' | 'on_bus' | 'off' | 'not_riding'; lines: {kind: 'board' | 'alight' | 'skip'; at: string; clock: string; busName: string; stopName: string; /** The card was shown on a bus that is not his. */ wrong?: boolean; /** The card was read (by the driver's phone or a reader in the bus) and not written by hand. */ byCard?: boolean; /** He got off and the system checked where the bus was: `school` (the school's place, in the morning), `stop` (his own stop, in the afternoon), or `far` (the bus was far from the school). */ placeCheck?: 'school' | 'stop' | 'far'}[]};
   /** The bus now, only while this child's trip is open and he is waiting for the bus or on it. `position` is null until the driver's phone sends the first point. */
   live: {
     direction: Direction; busName: string; position: {lat: number; lng: number; speedKmh: number | null; at: string; ageSec: number; stale: boolean} | null;
@@ -101,8 +101,17 @@ export type ParentBusOut = {
     expectedInMin: number | null; lateByMin: number;
     /** The crew pressed the breakdown button: a replacement is on its way and there is no arrival to give. */
     brokenDown: boolean;
+    /** The bus is in his neighbourhood (`neighbourhood`) or about thirty seconds from his stop (`door`): the same figures the notices were sent from. */
+    nearBy: 'none' | 'neighbourhood' | 'door';
   } | null;
 };
+
+/** What the system found out about where the bus was when he got off (the flags written when the card was read, lib/bus-trips.ts recordScan). */
+function placeCheckOf(event: {kind: string; flags: string}): {placeCheck?: 'school' | 'stop' | 'far'} {
+  if (event.kind !== 'alight') return {};
+  const flags = splitFlags(event.flags);
+  return flags.includes('at_school') ? {placeCheck: 'school'} : flags.includes('at_stop') ? {placeCheck: 'stop'} : flags.includes('off_school') ? {placeCheck: 'far'} : {};
+}
 
 /** What one parent sees of one child: where he rides, and today's boardings and leavings in order. Nothing of other children, drivers or other trips. */
 export async function parentBus(db: D1Database, schoolId: string, studentId: string, day: string, nowMs: number = Date.now()): Promise<ParentBusOut> {
@@ -139,7 +148,7 @@ export async function parentBus(db: D1Database, schoolId: string, studentId: str
       try { estimate = await estimateFor(db, {schoolId, tripId: open.id, studentId, nowMs}); } catch (error) { console.error('khotwa_bus_estimate_failed', error instanceof Error ? error.name : 'unknown'); }
       live = {
         direction: open.direction, busName: open.bus_name, position: point ? {lat: open.lat as number, lng: open.lng as number, speedKmh: open.speed_kmh, at: open.at as string, ageSec: age, stale: isStale(age)} : null,
-        expectedInMin: estimate?.expectedInMin ?? null, lateByMin: estimate?.lateByMin ?? 0, brokenDown: estimate?.brokenDown ?? false,
+        expectedInMin: estimate?.expectedInMin ?? null, lateByMin: estimate?.lateByMin ?? 0, brokenDown: estimate?.brokenDown ?? false, nearBy: estimate?.nearBy ?? 'none',
       };
     }
   }
@@ -149,7 +158,7 @@ export async function parentBus(db: D1Database, schoolId: string, studentId: str
     assignments: assignments.map((row) => ({routeName: row.route_name, direction: row.direction, busName: row.bus_name, plate: row.plate, stopName: row.stop_name, plannedTime: row.planned_time})),
     today: {
       state: last === 'on_bus' ? 'on_bus' : last === 'off' ? 'off' : last === 'skipped' ? 'not_riding' : assignments.length ? 'waiting' : 'none',
-      lines: standing.map((event) => ({kind: event.kind as 'board' | 'alight' | 'skip', at: event.occurredAt, clock: clockText(event.occurredAt), busName: byId.get(event.id)?.bus_name ?? '', stopName: byId.get(event.id)?.stop_name ?? '', ...(event.kind === 'board' && splitFlags(event.flags).includes('not_on_route') ? {wrong: true} : {})})),
+      lines: standing.map((event) => ({kind: event.kind as 'board' | 'alight' | 'skip', at: event.occurredAt, clock: clockText(event.occurredAt), busName: byId.get(event.id)?.bus_name ?? '', stopName: byId.get(event.id)?.stop_name ?? '', ...(event.kind === 'board' && splitFlags(event.flags).includes('not_on_route') ? {wrong: true} : {}), ...((event.kind === 'board' || event.kind === 'alight') && (event.method === 'qr' || event.method === 'device') ? {byCard: true} : {}), ...placeCheckOf(event)})),
     },
   };
 }

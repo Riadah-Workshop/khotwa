@@ -348,7 +348,7 @@ try {
     assert.deepEqual(mine.map((e) => e.kind), ['board', 'alight']);
     const inbox = await rows("SELECT n.id, n.category, n.kind, n.body, n.student_id, r.recipient FROM khotwa_notifications n JOIN khotwa_notification_recipients r ON r.notification_id = n.id WHERE n.category = 'bus' AND n.student_id = ? ORDER BY n.created_at", seededId);
     assert.deepEqual(inbox.map((n) => [n.id, n.kind, n.recipient]), mine.map((e) => [`bus-${e.id}`, 'student', `parent:${phones.a}`]));
-    assert.match(inbox[0].body, /^صعد .+ إلى الحافلة \(الباص الأول \(معدل\)\) من محطة الورود الساعة 0\d:\d\d ص\.$/);
+    assert.match(inbox[0].body, /^صعد .+ إلى الحافلة \(الباص الأول \(معدل\)\) من محطة الورود الساعة 0\d:\d\d ص( بمسح بطاقته \(الباركود\))?\.$/);
     assert.match(inbox[1].body, /^نزل .+ من الحافلة \(الباص الأول \(معدل\)\) عند المدرسة الساعة /);
     assert.ok(inbox.every((n) => !n.body.includes('ولي أمر سري') && !n.body.includes('0555550000')), 'no guardian name or number in a notice');
     // The parent reads them in the ordinary inbox.

@@ -274,6 +274,37 @@ final class BusTests: XCTestCase {
         XCTAssertEqual(child?.home?.label, "البيت")
     }
 
+    func testTheParentIsToldWhenTheBusIsNearAndWhereTheChildGotOff() throws {
+        let json = #"""
+        {"day":"2026-12-22","schools":[{"id":"sc","name":"مدرسة","children":[{"id":"a","name":"أحمد","grade":"الأول","classroom":"أ",
+          "bus":{"studentId":"a","assignments":[],
+                 "today":{"state":"on_bus","lines":[{"kind":"board","at":"2026-12-22T03:41:00.000Z","clock":"06:41 ص","busName":"ب","stopName":"س","byCard":true},
+                                                    {"kind":"alight","at":"2026-12-22T03:55:00.000Z","clock":"06:55 ص","busName":"ب","stopName":"","byCard":true,"placeCheck":"school"}]},
+                 "live":{"direction":"to_school","busName":"ب","position":null,"expectedInMin":2,"lateByMin":0,"brokenDown":false,"nearBy":"door"}},
+          "cardCode":"","home":null}]}]}
+        """#
+        let child = try decode(ParentBusAnswer.self, json).schools.first?.children.first
+        XCTAssertEqual(child?.bus.live?.nearBy, "door")
+        XCTAssertEqual(child?.bus.today.lines.map { $0.placeCheck }, [nil, "school"])
+        XCTAssertEqual(child?.bus.today.lines.map { $0.byCard }, [true, true])
+        let arabic = TestLanguage.make(.ar, for: self)
+        let english = TestLanguage.make(.en, for: self)
+        let live = try XCTUnwrap(child?.bus.live)
+        XCTAssertEqual(BusText.liveStatus(live, arabic)?.text, "الحافلة ستصل بعد نحو 30 ثانية.")
+        XCTAssertEqual(BusText.liveStatus(live, english)?.text, "The bus will be there in about 30 seconds.")
+        let line = try XCTUnwrap(child?.bus.today.lines.last)
+        XCTAssertEqual(BusText.lineExtra(line, english), " • card scanned • confirmed: got off at the school")
+        // An older answer without any of the new fields still decodes and says nothing extra.
+        let older = try decode(ParentBusAnswer.self, #"""
+        {"day":"2026-12-22","schools":[{"id":"sc","name":"مدرسة","children":[{"id":"a","name":"أحمد","grade":"الأول","classroom":"أ",
+          "bus":{"studentId":"a","assignments":[],"today":{"state":"waiting","lines":[{"kind":"board","at":"2026-12-22T03:41:00.000Z","clock":"06:41 ص","busName":"ب","stopName":"س"}]},
+                 "live":{"direction":"to_school","busName":"ب","position":null}},"cardCode":"","home":null}]}]}
+        """#).schools.first?.children.first
+        XCTAssertNil(older?.bus.live?.nearBy)
+        XCTAssertNil(BusText.liveStatus(try XCTUnwrap(older?.bus.live), english))
+        XCTAssertEqual(BusText.lineExtra(try XCTUnwrap(older?.bus.today.lines.first), english), "")
+    }
+
     func testATripTellsWhenEveryChildIsAccountedFor() throws {
         XCTAssertFalse(try trip().isAllAccounted, "an older answer without the flag is not «all counted»")
         let counted = try decode(BusTrip.self, BusTests.tripJSON.replacingOccurrences(of: #""log":["#, with: #""allAccounted":true,"log":["#))

@@ -37,6 +37,7 @@ import {homesOf} from '../../../lib/bus-homes';
 import type {Actor, Written} from '../../../lib/bus-trips';
 import {sendBreakdownNotices, sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
 import {checkLate} from '../../../lib/bus-late-run';
+import {checkNear} from '../../../lib/bus-near-run';
 import {loadAlerts, resolveAlert} from '../../../lib/bus-school';
 import {MAY_MANAGE, createBusAccount, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
 import {companyOf, setMonthlyFee, setSchoolPlace} from '../../../lib/bus-company';
@@ -267,6 +268,8 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
     });
     // A new position is the moment to ask whether the bus is late (it never fails or slows the answer: the check is one claim a minute and catches its own errors).
     if (kept.ok && kept.kept) await checkLate(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
+    // ...and whether it has reached a child's neighbourhood or is about thirty seconds from his stop (every point; a parent is told each once).
+    if (kept.ok && kept.kept) await checkNear(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
     return kept.ok ? json({ok: true, kept: kept.kept}) : fail(kept.problem);
   }
 

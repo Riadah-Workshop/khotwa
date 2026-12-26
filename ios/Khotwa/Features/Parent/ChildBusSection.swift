@@ -130,7 +130,7 @@ struct ChildBusSection: View {
         }
         ForEach(Array(record.bus.today.lines.enumerated()), id: \.offset) { entry in
             HStack {
-                Text(BusText.line(kind: entry.element.kind, name: record.name, stop: entry.element.stopName, lang)).font(.subheadline)
+                Text(BusText.line(kind: entry.element.kind, name: record.name, stop: entry.element.stopName, lang) + BusText.lineExtra(entry.element, lang)).font(.subheadline)
                 Spacer()
                 Text(BusText.clock(entry.element.at)).font(.subheadline.weight(.semibold)).monospacedDigit()
             }
@@ -153,6 +153,9 @@ struct ChildBusSection: View {
                 if let position = live.position {
                     Pill(text: position.stale ? lang.t("لا يتحدّث • ", "Not updating • ") + BusText.ago(position.ageSec, lang) : BusText.ago(position.ageSec, lang), tone: position.stale ? .amber : .green)
                 }
+            }
+            if let status = BusText.liveStatus(live, lang) {
+                Text(status.text).font(.subheadline.weight(.semibold)).foregroundColor(status.tone.ink)
             }
             if let position = live.position {
                 BusMapView(pins: livePins(live, position, record))

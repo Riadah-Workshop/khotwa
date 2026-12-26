@@ -300,13 +300,22 @@ export const BUS_NOTICE_TITLE = 'الحافلة المدرسية';
 
 /** What the parent reads in the inbox. The stop is named only when the child boarded or left at a stop (the school is '' and says «المدرسة»). */
 export type NoticeKind = 'board' | 'alight' | 'void' | 'wrong' | 'void_wrong';
-export function noticeBody(input: {kind: NoticeKind; studentName: string; busName: string; stopName: string; occurredAt: string; voidedKind?: 'board' | 'alight'}): string {
+export function noticeBody(input: {kind: NoticeKind; studentName: string; busName: string; stopName: string; occurredAt: string; voidedKind?: 'board' | 'alight'; method?: string; flags?: readonly string[]; schoolName?: string}): string {
   const name = firstName(input.studentName) || 'ابنك';
   const clock = clockText(input.occurredAt);
   const bus = input.busName ? ` (${input.busName})` : '';
   const place = input.stopName ? input.stopName : 'المدرسة';
-  if (input.kind === 'board') return `صعد ${name} إلى الحافلة${bus} من ${place} الساعة ${clock}.`;
-  if (input.kind === 'alight') return `نزل ${name} من الحافلة${bus} عند ${place} الساعة ${clock}.`;
+  // How the row was made, said in the parent's words: his card was read (by the driver's phone or a reader in the bus), or the driver wrote it by hand.
+  const how = input.method === 'qr' || input.method === 'device' ? ' بمسح بطاقته (الباركود)' : input.method === 'manual' ? ' (سجّله السائق يدويًا)' : '';
+  const flags = input.flags ?? [];
+  if (input.kind === 'board') return `صعد ${name} إلى الحافلة${bus} من ${place} الساعة ${clock}${how}.`;
+  if (input.kind === 'alight') {
+    // Where the bus was when the card was read (lib/bus-near.ts): at the school in the morning, at his own stop in the afternoon, or far from the school when it should have been there.
+    if (flags.includes('off_school')) return `نزل ${name} من الحافلة${bus} الساعة ${clock}${how} بينما الحافلة ليست عند المدرسة. إن لم يكن هذا متوقعًا فتواصل مع المدرسة فورًا.`;
+    if (flags.includes('at_school')) return `وصل ${name} إلى ${input.schoolName ? `مدرسته (${input.schoolName})` : 'مدرسته'} ونزل من الحافلة${bus} الساعة ${clock}${how}. تأكّد النظام من أن الحافلة كانت عند المدرسة وقت النزول.`;
+    if (flags.includes('at_stop')) return `نزل ${name} من الحافلة${bus} عند ${place} الساعة ${clock}${how}، وتأكّد النظام من أن الحافلة كانت عند نقطة نزوله.`;
+    return `نزل ${name} من الحافلة${bus} عند ${place} الساعة ${clock}${how}.`;
+  }
   // A card shown on a bus that is not the child's: told at once, in words that say what the school did and what it asks of the parent.
   if (input.kind === 'wrong') return `حاول ${name} ركوب حافلة${bus} ليست حافلته الساعة ${clock}، وتم تنبيه السائق لإنزاله قبل انطلاقها. إن لم يكن هذا متوقعًا فتواصل مع المدرسة.`;
   if (input.kind === 'void_wrong') return `أُنزل ${name} من الحافلة${bus} التي ليست حافلته، وهو الآن خارجها. للاستفسار تواصل مع المدرسة.`;
@@ -341,9 +350,41 @@ export function breakdownBody(input: {studentName: string; busName: string; onBu
     : `تعطّلت حافلة ${name}${bus}، وجارٍ إرسال حافلة بديلة. للاستفسار تواصل مع المدرسة.`;
 }
 
+// ---- the bus reaches the neighbourhood, and is about thirty seconds away -----------------------------------------------------------------------
+
+/**
+ * The parent's journey (docs/SCHOOL-BUS.md «The parent's journey»). Worked from the bus's own position, in a straight line, so nothing here needs a road map:
+ *  - `neighbourhoodM`: the bus is «in the neighbourhood» when it is within this many metres of the child's stop and that stop is one of its next `nextStops` stops (a bus that only
+ *    passes near a stop it will reach much later tells nobody);
+ *  - `doorSeconds`: the parent is told when the bus is expected at the stop in this many seconds or fewer. The expected time is the straight line made longer by the road factor of the
+ *    route planner, at the bus's own speed held between `minKmh` and `maxKmh` (a bus in a queue or at a stop is not «standing», and a fast one is not a rocket);
+ *  - the child gets off at school: the bus is «at the school» within `schoolConfirmM` of the school's place on the map (a school gate, a queue of buses), and «far from the school» beyond
+ *    `schoolFarM`; in between nothing is claimed. At his own stop in the afternoon the bus is «at his stop» within `stopConfirmM`. A position older than `positionSec` (or older than the
+ *    row it is compared with) is never used.
+ */
+export const BUS_NEAR = {neighbourhoodM: 1000, doorSeconds: 30, minKmh: 15, maxKmh: 50, nextStops: 2, schoolConfirmM: 400, schoolFarM: 1000, stopConfirmM: 300, positionSec: 120} as const;
+
+/** «The bus is in the neighbourhood»: with the minutes it is expected in when there is a figure. `onBus` is the afternoon, when the child is on the bus and gets off at his stop. */
+export function nearBody(input: {studentName: string; busName: string; expectedInMin: number | null; onBus: boolean}): string {
+  const name = firstName(input.studentName) || 'ابنك';
+  const bus = input.busName ? ` (${input.busName})` : '';
+  const when = input.expectedInMin !== null ? `خلال نحو ${Math.max(1, Math.round(input.expectedInMin))} دقيقة تقريبًا` : 'خلال دقائق';
+  return input.onBus
+    ? `وصلت حافلة ${name}${bus} إلى حيّكم، وستكون عند نقطة نزوله ${when}. يرجى استقباله عند النقطة.`
+    : `وصلت حافلة ${name}${bus} إلى حيّكم، وستكون عند نقطة صعوده ${when}. يرجى تجهيزه.`;
+}
+/** «About thirty seconds away»: the parent goes down to the stop. */
+export function doorBody(input: {studentName: string; busName: string; onBus: boolean}): string {
+  const name = firstName(input.studentName) || 'ابنك';
+  const bus = input.busName ? ` (${input.busName})` : '';
+  return input.onBus
+    ? `حافلة ${name}${bus} ستصل إلى نقطة نزوله بعد نحو ${BUS_NEAR.doorSeconds} ثانية. يرجى أن تكون عند النقطة لاستقباله.`
+    : `حافلة ${name}${bus} ستصل إلى نقطة صعوده بعد نحو ${BUS_NEAR.doorSeconds} ثانية. يرجى أن يكون ${name} جاهزًا في الأسفل.`;
+}
+
 // ---- alerts and problems --------------------------------------------------------------------------------------------------------------
 
-export const ALERT_KINDS = ['left_on_bus', 'unaccounted', 'unexpected_rider', 'no_rear_check', 'breakdown'] as const;
+export const ALERT_KINDS = ['left_on_bus', 'unaccounted', 'unexpected_rider', 'no_rear_check', 'breakdown', 'off_school'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const isAlertKind = (value: unknown): value is AlertKind => typeof value === 'string' && (ALERT_KINDS as readonly string[]).includes(value);
 export const ALERT_LABELS: Record<AlertKind, {ar: string; en: string}> = {
@@ -352,6 +393,7 @@ export const ALERT_LABELS: Record<AlertKind, {ar: string; en: string}> = {
   unexpected_rider: {ar: 'طالب صعد في باص ليس باصه', en: 'A child boarded a bus that is not his'},
   no_rear_check: {ar: 'لم يُمسح ملصق مؤخرة الباص بعد آخر صعود أو نزول', en: 'The sticker behind the bus was not scanned after the last boarding or leaving'},
   breakdown: {ar: 'تعطّل الباص أثناء الرحلة', en: 'The bus broke down during the trip'},
+  off_school: {ar: 'طالب سُجّل نزوله والباص بعيد عن المدرسة', en: 'A child was marked as off the bus while the bus was far from the school'},
 };
 
 export const BUS_PROBLEMS = {
