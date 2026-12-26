@@ -3,7 +3,7 @@
 // and the afternoon route starts from it; once the parents have set their children's homes, the day's route is drawn from the homes to this place on its own. A school with no place
 // has its route worked out from the middle of the children's homes, which is not the shortest. One box per school: its state, and a map to set or move the place, with a search by name,
 // by coordinates or by a long map link.
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
 import {Building2, Check, MapPin, Pencil, Search, TriangleAlert, X} from 'lucide-react';
 import {Badge, Card, Chip, Empty, Notice, Stat} from '../ui/kx';
@@ -29,18 +29,17 @@ export default function SchoolPlacesPanel({en}: {en: boolean}) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      const answer = await requestApi('/api/admin/bus-school-place') as {schools: SchoolPlaceRow[]};
-      setSchools(answer.schools);
-      setLoadError('');
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : t('تعذر تحميل مواقع المدارس.', 'The schools\' places could not be loaded.'));
-    }
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    requestApi('/api/admin/bus-school-place')
+      .then((answer: {schools: SchoolPlaceRow[]}) => { if (alive) { setSchools(answer.schools); setLoadError(''); } })
+      .catch((e: unknown) => { if (alive) setLoadError(e instanceof Error ? e.message : t('تعذر تحميل مواقع المدارس.', 'The schools\' places could not be loaded.')); });
+    return () => { alive = false; };
     // The wording depends on the language only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [en]);
-  useEffect(() => { void load(); }, [load]);
+  }, [tick, en]);
 
   function open(school: SchoolPlaceRow) {
     setOpenId(school.id); setPicked(null); setFound([]); setQuery(''); setSearchNote(''); setError(''); setNotice(''); setFocus((n) => n + 1);
@@ -72,7 +71,7 @@ export default function SchoolPlacesPanel({en}: {en: boolean}) {
       await requestApi('/api/admin/bus-school-place', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({schoolId: school.id, lat: picked.lat, lng: picked.lng})});
       setNotice(t(`حُفظ مكان ${school.name}. يبدأ مسار العودة منه وينتهي مسار الصباح عنده.`, `${school.name}'s place was saved. The afternoon route starts from it and the morning route ends there.`));
       close();
-      await load();
+      setTick((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('تعذر حفظ مكان المدرسة.', 'The school\'s place could not be saved.'));
     } finally {
