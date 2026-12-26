@@ -119,7 +119,7 @@ and class are all anyone on a bus ever sees of him.
    sticker was scanned **after the last change**. Otherwise the answer says why, and the refusal itself is raised to Student Affairs (`left_on_bus`,
    `unaccounted`, `no_rear_check`). A closed trip takes no more rows and is never reopened.
 
-Alerts: `left_on_bus`, `unaccounted`, `unexpected_rider`, `no_rear_check`, `breakdown`. A clean close settles the first, second and fourth by itself; an unexpected rider and a
+Alerts: `left_on_bus`, `unaccounted`, `unexpected_rider`, `no_rear_check`, `breakdown`, `off_school`. A clean close settles the first, second and fourth by itself; an unexpected rider and a
 breakdown stay until a person reads them and writes what was done.
 
 ### The wrong bus
@@ -156,6 +156,31 @@ twice on one trip**, the second time only when the delay has grown by 15 minutes
 
 There is no scheduler in the platform, so the check runs when something already happens: after each kept position of the driver's phone and when a crew or office screen reads the open trip, and at most
 once a minute for a trip (one `UPDATE` of `late_checked_at` claims it). **A trip that was never started, or whose phone sends no position, is not detected.**
+
+### The parent's journey
+
+The parent of a child on the bus is told, in this order, **in the morning**: the bus is in the neighbourhood, about thirty seconds away, the card was read (he boarded), and — at the school — that he got off **and the system checked
+that the bus was at the school**; **in the afternoon**: the card was read when he boarded at school, the bus is in the neighbourhood, about thirty seconds from his stop, and he got off **at his own stop** (confirmed the same way).
+Every notice is an inbox notice (`bus-<kind>-<trip>-<child>-1`, so a retry never duplicates) with a push that names nobody; each is told **once per child and trip** (the claim row in `khotwa_bus_trip_notices`: kinds
+`near` and `door`).
+
+* **«In the neighbourhood»** (`near`, `lib/bus-near.ts`): the bus is within **1 km in a straight line** (`BUS_NEAR.neighbourhoodM`) of the child's stop **and that stop is one of the next two stops the bus has not reached that still
+  have a child to tell** (to school: a child who has not boarded; home: a child on the bus). A bus that passes near a stop it will reach much later tells nobody. The notice says about how many minutes it will be at the stop.
+* **«About thirty seconds away»** (`door`, `important`): only for the **first** of those stops, when the expected time is **30 seconds or less**: the straight line made 1.35 times longer for the road (the planner's factor) at the
+  bus's own speed held between **15 and 50 km/h** (25 when the phone reports none). A bus that reaches this without ever having told the neighbourhood notice does **not** send it afterwards (the row is written as `skipped`): the
+  parent gets the one that matters. The check runs on every kept position of the driver's phone (about every 11 seconds, `lib/bus-near-run.ts`), so the notice arrives **between about 19 and 30 seconds** before the bus, not at exactly 30. It
+  uses the position the server kept (no older than 120 seconds); with no recent position — the phone is not sending — nobody is told. After the **breakdown** button nobody is told the bus is near.
+* **The card was read**: the boarding and leaving notices now say how — «بمسح بطاقته (الباركود)» when the card was read by the driver's phone or a reader in the bus, «(سجّله السائق يدويًا)» when the driver wrote it by hand.
+* **Getting off at the school** (to school): when a leaving is recorded, the server compares the bus's newest position (no older than 120 seconds, and the row no more than 120 seconds from now) with the school's place
+  (`khotwa_bus_settings`; the administrator's «مواقع المدارس» box or the owner's «مكان المدرسة»). Within **400 m** the row gets the flag `at_school` and the notice says «وصل X إلى مدرسته (اسم المدرسة) ونزل من الحافلة … تأكّد النظام من أن الحافلة كانت عند المدرسة وقت النزول» (and the push says he arrived at school). **More than 1 km away**
+  the row gets `off_school`, the parent gets an **`important`** notice «… بينما الحافلة ليست عند المدرسة. إن لم يكن هذا متوقعًا فتواصل مع المدرسة فورًا», and the school gets the alert **`off_school`** («طالب سُجّل نزوله والباص بعيد عن المدرسة», with how far). Between 400 m and 1 km **nothing is claimed** (the plain notice goes out).
+  With no place saved for the school, no recent position, or a row written long before now (a phone that was offline), nothing is claimed either and the notice is the plain one — **the confirmation is never invented**.
+* **Getting off at his own stop** (home): within **300 m** of his stop the row gets `at_stop` and the notice adds «وتأكّد النظام من أن الحافلة كانت عند نقطة نزوله». Nothing else is claimed, and no alert is raised for the afternoon.
+* **The bus on the parent's page** is shown while the child is waiting or on the bus and stops when he is off (`/api/parent/bus`, `live`); `live.nearBy` is `none`, `neighbourhood` or `door` and the page and the iPhone say «الحافلة في حيّكم» / «ستصل بعد نحو 30 ثانية»; each line of today's rows says whether the card was read (`byCard`) and what the system found (`placeCheck`: `school`, `stop` or `far`).
+* The flags are written on the row itself, so a notice that failed and is sent again by the sweep has the same words. There is **no phone push for the transport manager** (he sees the `off_school` alert on his page, which refreshes itself).
+
+**Limits.** The distances are straight lines and the position is a phone's: a bus in a tall-building canyon may be off by tens of metres, which is why the bands are wide and the middle one claims nothing. A parent whose child was
+not in a stop's «next two» (a bus that skipped stops) may be told the neighbourhood late or only the thirty-second notice. A school with no saved place gets the plain leaving notice in the morning.
 
 ### A bus that broke down
 
@@ -207,14 +232,14 @@ platform depends on one make.
 
 ## What the parent gets
 
-* An **inbox notice** per boarding and leaving: «صعد أحمد إلى الحافلة (الباص الأول) من محطة الورود الساعة 07:40 ص.» Kind `student`, category `bus`
+* An **inbox notice** per boarding and leaving: «صعد أحمد إلى الحافلة (الباص الأول) من محطة الورود الساعة 07:40 ص بمسح بطاقته (الباركود).» Kind `student`, category `bus`
   (`id` `bus-<event id>`, so a retry never duplicates), sent by `bus_staff`. A correction says which notice it takes back and is `important`.
 * A **push** so the phone lights up. It carries **no child name, no bus, no place and no time** (a lock screen is read by anyone holding the phone); the details
   are in the inbox. A push that fails is retried by a sweep (5 attempts over two hours) whenever the app reads a trip.
 * A child whose number nobody has signed in with has the notice waiting in the inbox; none is invented.
 * The page `/api/parent/bus`: the child's bus and stop (each direction), today's rows in order (a boarding on the wrong bus is marked), the card to show, and, while his trip is open and he is waiting for the bus
   or on it, the bus on the map with **the expected arrival**, the delay, and «the bus broke down».
-* Three more notices, all `important` except the late one: the wrong bus, a late bus and a breakdown (see above). Their pushes say «حاول أحد أبنائك ركوب حافلة ليست حافلته»، «حافلة أحد أبنائك متأخرة عن موعدها»، «تعطّلت حافلة أحد أبنائك» and name nobody.
+* Notices about the way: «the bus is in your neighbourhood», «about thirty seconds away» (`important`) and, when the system could check where the bus was, «he reached his school and got off» (or the `important` «the bus is not at the school») — see «The parent's journey». Three more notices, all `important` except the late one: the wrong bus, a late bus and a breakdown (see above). Their pushes say «حاول أحد أبنائك ركوب حافلة ليست حافلته»، «حافلة أحد أبنائك متأخرة عن موعدها»، «تعطّلت حافلة أحد أبنائك» and name nobody.
 
 Student Affairs' «sent» list does not show these (they are not messages anybody wrote).
 
@@ -371,6 +396,7 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 
 ## What the owner does
 
+0. For the parent's journey (migration `0061`): merge, redeploy, and that is all; it rebuilds `khotwa_bus_alerts` (the kind `off_school`) and `khotwa_bus_trip_notices` (the kinds `near` and `door`, the status `skipped`, the distance and seconds) and keeps every row; until it is applied the diagnostics page lists `khotwa_bus_trip_notices.distance_m` as missing and the new notices are not sent. **The confirmation «he got off at his school» needs the school's place saved** (the administrator's «مواقع المدارس» box in the «النقل المدرسي» tab, or the owner's «مكان المدرسة»); without it parents get the plain leaving notice.
 0. For the wrong-bus, late-bus and breakdown notices (migration `0060`): merge, redeploy, and that is all. It adds columns with empty defaults and the table `khotwa_bus_trip_notices`, and rebuilds `khotwa_bus_alerts` to allow the kind `breakdown`; until it is applied the diagnostics page lists `khotwa_bus_trip_notices`, `khotwa_bus_trip_stops.planned_at` and the three new trip columns as missing. A trip that started before the migration has no usual times, so it is never called late.
 1. **Merge, then redeploy** in Coolify: the migration `0058` (the owner kind, the fleet's make and type, the automatic routes, the papers, the fee and the school's place) is applied with the others; it rebuilds `khotwa_bus_accounts` to allow the new kind and keeps every row. Until it is applied the diagnostics page lists `khotwa_bus_documents` and the new columns as missing. The migrations `0053`, `0054`, `0055` (live position, trails, pick-up places), `0056` (the sign-in number of drivers and escorts) and `0057` (the speed limit and the safe-driving score of each trip) are applied on the deploy (tables, the immutability trigger, and `bus_staff` in
    `login_stamps`). Nothing is needed in GitHub secrets. Until `0056` is applied the diagnostics page lists `khotwa_bus_accounts.login_identifier` as missing and a number sign-in finds no account; until `0057` is applied it lists `khotwa_bus_settings` and `khotwa_bus_trip_scores`, and the tracking screens show their error line (the trip still closes: scoring is best effort).
@@ -385,7 +411,7 @@ Per school: 100 staff accounts; 60 buses; 4 routes to a bus; 40 stops to a route
 * **Tracking and safe driving on the iPhone**: the staff screens (transport manager, Student Affairs, school manager, administrator) are on the website in this version; the iPhone keeps the map of the open trips it had. A driver's own view of his score is not built (a coaching decision for the owner).
 * **Measured braking and cornering** from the phone's motion sensor, and a per-school list of speed zones (a school street at 30): the limit is one number per school.
 * **A transport company that serves several schools**: the owner and the operations manager belong to one school, as every account does; one company across schools would be a separate change (the records are kept per school so it can be added).
-* **Not yet built from the same request:** notices to the parent when the bus enters the neighbourhood and 30 to 60 seconds before it arrives; alerts to the driver for speeding, hard braking, hard acceleration and sharp turns (they need the phone's motion sensor) and a speed limit per street; the driver's own view of his points; one printable card for the cafeteria and the transport; the school manager's charts (buses per city, children served, the cost from the fee, monthly figures, the trend of riders); the iPhone versions of the new screens.
+* **Not yet built from the same request:** alerts to the driver for speeding, hard braking, hard acceleration and sharp turns (they need the phone's motion sensor) and a speed limit per street; the driver's own view of his points; one printable card for the cafeteria and the transport; the school manager's charts (buses per city, children served, the cost from the fee, monthly figures, the trend of riders); the iPhone versions of the new screens.
 * **Phase 2, waiting for the owner's keys:** the best order of pick-ups and the best way (with live traffic) from the school and back, the AI's Arabic advice to the
   operations manager on the website, and a draggable Google pin for parents. (The route is already drawn again each day for the children who ride that day; the driver's map is on the website, not yet in the iPhone app.) The route and the
   times are computed by a routing service with traffic data (Google Maps); the AI model only writes the advice in words. The Google Maps and AI keys are put into Coolify by

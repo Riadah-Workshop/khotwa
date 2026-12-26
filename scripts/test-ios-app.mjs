@@ -1566,7 +1566,7 @@ else {
   same(closeCodes.length, 4, 'the server has four reasons a trip cannot close');
   for (const code of closeCodes) ok(logic.includes('case "' + code + '"'), 'the app words the close problem ' + code);
   const alertKinds = [...(/ALERT_KINDS = \[([^\]]*)\]/.exec(rules)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-  same(alertKinds.length, 5, 'the server has five kinds of alert');
+  same(alertKinds.length, 6, 'the server has six kinds of alert');
   for (const kind of alertKinds) ok(logic.includes('case "' + kind + '"'), 'the app words the alert ' + kind);
   const problems = new Set([...(/BUS_PROBLEMS = \{([\s\S]*?)\} as const/.exec(rules)?.[1] ?? '').matchAll(/^\s+([a-z_]+):/gm)].map((match) => match[1]));
   const english = /static func problem[\s\S]*?\n    }\n/.exec(logic)?.[0] ?? '';

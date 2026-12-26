@@ -441,6 +441,12 @@ struct ParentBusLine: Decodable, Equatable {
     let clock: String
     let busName: String
     let stopName: String
+    /// The card was shown on a bus that is not his.
+    let wrong: Bool?
+    /// The card was read (not written by hand).
+    let byCard: Bool?
+    /// What the system found about where the bus was when he got off: "school", "stop" or "far".
+    let placeCheck: String?
 }
 
 struct ParentBusToday: Decodable, Equatable {
@@ -453,6 +459,11 @@ struct ParentBusLive: Decodable, Equatable {
     let direction: String
     let busName: String
     let position: BusLivePosition?
+    /// About how many minutes until the bus is at his stop, how late it is, whether it broke down, and whether it is near ("neighbourhood" or "door"): all optional, the server may leave them out.
+    let expectedInMin: Int?
+    let lateByMin: Int?
+    let brokenDown: Bool?
+    let nearBy: String?
 }
 
 struct ParentBusInfo: Decodable, Equatable {

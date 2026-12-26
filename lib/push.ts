@@ -69,7 +69,7 @@ export function complaintPush(notificationId?: string): PushMessage {
  * A child boarded or left the school bus. It says which, and not who or when: a lock screen names no child (the rule above). The details (the name, the bus, the
  * stop, the time) are in the inbox. The kind stays «notice» so the app opens the inbox, on the notice itself.
  */
-export type BusPushEvent = 'board' | 'alight' | 'correction' | 'wrong' | 'late' | 'breakdown';
+export type BusPushEvent = 'board' | 'alight' | 'correction' | 'wrong' | 'late' | 'breakdown' | 'near' | 'door' | 'arrived' | 'offSchool';
 const BUS_PUSH_TEXT: Record<BusPushEvent, string> = {
   board: 'صعد أحد أبنائك إلى الحافلة.',
   alight: 'نزل أحد أبنائك من الحافلة.',
@@ -78,6 +78,11 @@ const BUS_PUSH_TEXT: Record<BusPushEvent, string> = {
   wrong: 'تنبيه: حاول أحد أبنائك ركوب حافلة ليست حافلته.',
   late: 'حافلة أحد أبنائك متأخرة عن موعدها.',
   breakdown: 'تعطّلت حافلة أحد أبنائك.',
+  // The journey: the bus is in the neighbourhood, it is about thirty seconds from the stop, and the child got off at the school (confirmed by where the bus was) or when it was far from it.
+  near: 'وصلت حافلة أحد أبنائك إلى الحي.',
+  door: 'ستصل حافلة أحد أبنائك بعد نحو 30 ثانية.',
+  arrived: 'وصل أحد أبنائك إلى المدرسة ونزل من الحافلة.',
+  offSchool: 'تنبيه: نزل أحد أبنائك من الحافلة وهي ليست عند المدرسة.',
 };
 export function busPush(event: BusPushEvent, notificationId?: string): PushMessage {
   return {title: 'الحافلة المدرسية', body: `${BUS_PUSH_TEXT[event]} ${OPEN}`, kind: 'notice', notificationId};

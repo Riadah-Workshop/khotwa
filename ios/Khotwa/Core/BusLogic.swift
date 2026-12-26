@@ -61,6 +61,7 @@ enum BusText {
         case "unexpected_rider": return lang.t("طالب صعد في حافلة ليست حافلته", "A child boarded a bus that is not his")
         case "no_rear_check": return lang.t("لم يُمسح ملصق مؤخرة الحافلة بعد آخر صعود أو نزول", "The sticker behind the bus was not scanned after the last boarding or leaving")
         case "breakdown": return lang.t("تعطّلت الحافلة أثناء الرحلة", "The bus broke down during the trip")
+        case "off_school": return lang.t("طالب سُجّل نزوله والحافلة بعيدة عن المدرسة", "A child was marked as off the bus while the bus was far from the school")
         default: return kind
         }
     }
@@ -86,6 +87,31 @@ enum BusText {
         case "skip": return who + lang.t(" لا يركب اليوم", " is not riding today")
         default: return lang.t("أُلغي تسجيل ", "A row for ") + who + lang.t("", " was taken back")
         }
+    }
+
+    /// What is added after a parent's line: how the row was made, and what the system found about where the bus was when he got off.
+    static func lineExtra(_ line: ParentBusLine, _ lang: LanguageStore) -> String {
+        var text = ""
+        if line.wrong == true { return lang.t(" • حافلة ليست حافلته", " • not his bus") }
+        if line.byCard == true { text += lang.t(" • بمسح بطاقته", " • card scanned") }
+        switch line.placeCheck ?? "" {
+        case "school": text += lang.t(" • تأكّد النظام: نزل عند المدرسة", " • confirmed: got off at the school")
+        case "stop": text += lang.t(" • تأكّد النظام: عند نقطة نزوله", " • confirmed: at his stop")
+        case "far": text += lang.t(" • نزل والحافلة ليست عند المدرسة", " • got off while the bus was not at the school")
+        default: break
+        }
+        return text
+    }
+
+    /// The one line a parent reads above the map: the bus broke down, is about to arrive, is in his neighbourhood, is late, or when it is expected.
+    static func liveStatus(_ live: ParentBusLive, _ lang: LanguageStore) -> (text: String, tone: Tone)? {
+        if live.brokenDown == true { return (lang.t("تعطّلت الحافلة، وجارٍ إرسال حافلة بديلة.", "The bus broke down; a replacement is on its way."), .red) }
+        if live.nearBy == "door" { return (lang.t("الحافلة ستصل بعد نحو 30 ثانية.", "The bus will be there in about 30 seconds."), .green) }
+        if live.nearBy == "neighbourhood" { return (lang.t("الحافلة في حيّكم الآن.", "The bus is in your neighbourhood now."), .green) }
+        guard let minutes = live.expectedInMin else { return nil }
+        let late = (live.lateByMin ?? 0) >= 10
+        let text = lang.t("الوصول المتوقع بعد نحو \(minutes) دقيقة.", "Expected in about \(minutes) minutes.")
+        return (text, late ? .amber : .blue)
     }
 
     static func scanLine(_ answer: BusWritten, _ lang: LanguageStore) -> String {

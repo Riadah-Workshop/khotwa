@@ -10,6 +10,7 @@ import type {BusProblem, CloseProblem, Direction, EventKind, EventMethod, RiderS
 import {excusedOn} from './bus-absence.ts';
 import {dayPlan, tripSeed} from './bus-plan.ts';
 import {plannedAt} from './bus-late.ts';
+import {alightPlace} from './bus-near-read.ts';
 import type {RouteProvider} from './bus-planner.ts';
 
 export type Actor = {kind: 'account' | 'device'; id: string; name: string};
@@ -333,12 +334,28 @@ export async function recordScan(db: D1Database, input: Common & {student: Stude
   if (!listed) { if (!ofRouteNow) flags.push('not_on_route'); }
   else if (atStop && current && (decision.kind === 'board' ? boardsAt(direction, {stopId: listed.stop_id}) : alightsAt(direction, {stopId: listed.stop_id})) !== current) flags.push('wrong_stop');
   const time = eventTime(input.deviceAt, input.nowMs);
+  // Where was the bus when the child got off? At the school in the morning, at his own stop in the afternoon: the row says so (and the parent's notice with it), or says the bus was far from the
+  // school. Nothing is claimed when the school's place is not saved, the bus's position is old, or the row is not about this moment (docs/SCHOOL-BUS.md «The parent's journey»).
+  let offSchool: number | null = null;
+  if (decision.kind === 'alight') {
+    const own = listed ? loaded.stops.find((stop) => stop.stop_id === listed.stop_id) : undefined;
+    const seen = await alightPlace(db, {
+      schoolId: input.schoolId, tripId: input.tripId, direction, stop: own && own.lat !== null && own.lng !== null ? {lat: own.lat, lng: own.lng} : null, nowMs: input.nowMs, occurredAtMs: Date.parse(time.occurredAt),
+    });
+    if (seen.flag) flags.push(seen.flag);
+    if (seen.flag === 'off_school') offSchool = seen.meters ?? 0;
+  }
 
   const written = await insertEvent(db, {
     ...input, kind: decision.kind, student: input.student, stopId, reason: input.reason ?? '', flags: joinFlags(flags, time.flags), occurredAt: time.occurredAt, deviceAt: time.deviceAt,
   });
   if (written === 'closed') return {ok: false, problem: 'trip_closed'};
   if (written === 'again') return (await earlier(db, loaded, input.requestId)) ?? {ok: false, problem: 'busy'};
+  // A child marked off the bus while the bus was far from his school is something the school must read: an alert, once for the child on this trip.
+  if (offSchool !== null) {
+    await db.prepare("INSERT OR IGNORE INTO khotwa_bus_alerts(id, school_id, trip_id, student_id, student_name, kind, detail, created_at) VALUES(?, ?, ?, ?, ?, 'off_school', ?, ?)")
+      .bind(crypto.randomUUID(), input.schoolId, input.tripId, input.student.id, input.student.name, `${loaded.trip.bus_name} / ${loaded.trip.route_name} • على بعد نحو ${offSchool} م من المدرسة`, new Date(input.nowMs).toISOString()).run();
+  }
   let wrong: WrongBus | undefined;
   if (!listed && !ofRouteNow && decision.kind === 'board') {
     // The school's alert says which bus the child was on and which one he belongs to, so whoever reads it knows where to send him.

@@ -47,17 +47,21 @@ export async function sendBusNotice(db: D1Database, env: PushEnv, tenant: D1Data
     }
     const school = await db.prepare('SELECT name FROM khotwa_schools WHERE id = ?').bind(input.schoolId).first<{name: string}>();
     const id = `bus-${event.id}`;
-    const body = noticeBody({kind, studentName: event.studentName, busName: input.notice.busName, stopName: event.stopName, occurredAt: event.occurredAt, voidedKind: input.notice.voided?.kind});
+    const body = noticeBody({kind, studentName: event.studentName, busName: input.notice.busName, stopName: event.stopName, occurredAt: event.occurredAt, voidedKind: input.notice.voided?.kind, method: event.method, flags: event.flags, schoolName: school?.name ?? ''});
+    // A child who got off while the bus was far from the school is told at once and plainly, like a wrong bus.
+    const offSchool = kind === 'alight' && event.flags.includes('off_school');
     await db.batch([
       db.prepare(
         `INSERT OR IGNORE INTO khotwa_notifications(id, kind, category, priority, title, body, school_id, school_name, student_id, student_name, sender_uid, sender_role, sender_name, created_at)
          VALUES(?, 'student', 'bus', ?, ?, ?, ?, ?, ?, ?, ?, 'bus_staff', ?, ?)`,
-      ).bind(id, kind === 'void' || kind === 'wrong' || kind === 'void_wrong' ? 'important' : 'normal', BUS_NOTICE_TITLE, body, input.schoolId, school?.name ?? '', event.studentId, event.studentName, 'bus', BUS_NOTICE_TITLE, nowIso),
+      ).bind(id, kind === 'void' || kind === 'wrong' || kind === 'void_wrong' || offSchool ? 'important' : 'normal', BUS_NOTICE_TITLE, body, input.schoolId, school?.name ?? '', event.studentId, event.studentName, 'bus', BUS_NOTICE_TITLE, nowIso),
       db.prepare('INSERT OR IGNORE INTO khotwa_notification_recipients(notification_id, recipient, created_at) VALUES(?, ?, ?)').bind(id, `parent:${phone}`, nowIso),
     ]);
     await remember(db, event.id, input.schoolId, 'sent', nowIso);
     // The inbox is the record; the push only points at it and may fail without anyone being the wiser (a parent with no device costs nothing).
-    await sendPush(env, [phone], busPush(kind === 'void' || kind === 'void_wrong' ? 'correction' : kind, id));
+    // The words on the lock screen name nobody: «got off at the school» is said only when the system confirmed it by where the bus was.
+    const pushEvent: BusPushEvent = kind === 'void' || kind === 'void_wrong' ? 'correction' : offSchool ? 'offSchool' : kind === 'alight' && event.flags.includes('at_school') ? 'arrived' : kind;
+    await sendPush(env, [phone], busPush(pushEvent, id));
     return 'sent';
   } catch (error) {
     console.error('khotwa_bus_notice_failed', error instanceof Error ? error.name : 'unknown');
@@ -68,7 +72,7 @@ export async function sendBusNotice(db: D1Database, env: PushEnv, tenant: D1Data
 
 type PendingRow = {
   id: string; kind: 'board' | 'alight' | 'void'; student_id: string; student_name: string; stop_name: string | null; occurred_at: string; actor_name: string; bus_name: string; route_name: string;
-  direction: Direction; voids_event_id: string; voided_kind: string | null; voided_flags: string | null; flags: string; reason: string;
+  direction: Direction; voids_event_id: string; voided_kind: string | null; voided_flags: string | null; flags: string; reason: string; method: 'qr' | 'device' | 'manual';
 };
 
 /**
@@ -81,7 +85,7 @@ export async function sweepNotices(db: D1Database, env: PushEnv, tenant: D1Datab
       `SELECT e.id, e.kind, e.student_id, e.student_name, e.occurred_at, e.actor_name, e.voids_event_id, t.bus_name, t.route_name, t.direction,
               (SELECT s.name FROM khotwa_bus_trip_stops s WHERE s.trip_id = e.trip_id AND s.stop_id = e.stop_id) AS stop_name,
               (SELECT v.kind FROM khotwa_bus_events v WHERE v.id = e.voids_event_id) AS voided_kind,
-              (SELECT v.flags FROM khotwa_bus_events v WHERE v.id = e.voids_event_id) AS voided_flags, e.flags, e.reason
+              (SELECT v.flags FROM khotwa_bus_events v WHERE v.id = e.voids_event_id) AS voided_flags, e.flags, e.reason, e.method
          FROM khotwa_bus_events e JOIN khotwa_bus_trips t ON t.id = e.trip_id LEFT JOIN khotwa_bus_notices n ON n.event_id = e.id
         WHERE e.school_id = ? AND e.kind IN ('board', 'alight', 'void') AND e.received_at > ? AND e.received_at < ? AND (n.event_id IS NULL OR (n.status = 'failed' AND n.attempts < ?))
         ORDER BY e.received_at LIMIT ?`,
@@ -97,7 +101,7 @@ export async function sweepNotices(db: D1Database, env: PushEnv, tenant: D1Datab
         notice: {
           busName: row.bus_name, routeName: row.route_name, direction: row.direction,
           voided: row.kind === 'void' && voidedKind ? {id: row.voids_event_id, kind: voidedKind, wrong: splitFlags(row.voided_flags ?? '').includes('not_on_route') && reasonParts(row.reason).code === 'wrong_bus'} : undefined,
-          event: {id: row.id, kind: row.kind, studentId: row.student_id, studentName: row.student_name, stopId: '', stopName: row.stop_name ?? '', method: 'system', reason: row.reason, flags: splitFlags(row.flags), occurredAt: row.occurred_at, actorName: row.actor_name},
+          event: {id: row.id, kind: row.kind, studentId: row.student_id, studentName: row.student_name, stopId: '', stopName: row.stop_name ?? '', method: row.method, reason: row.reason, flags: splitFlags(row.flags), occurredAt: row.occurred_at, actorName: row.actor_name},
         },
       });
       if (result === 'sent') told += 1;
@@ -119,14 +123,16 @@ type TripNoticeResult = 'sent' | 'no_parent' | 'duplicate' | 'failed';
  * check tries again. Never throws.
  */
 export async function sendTripNotice(db: D1Database, env: PushEnv, tenant: D1Database, input: {
-  schoolId: string; tripId: string; studentId: string; studentName: string; kind: 'late' | 'breakdown'; n: 1 | 2; body: string; delayMin: number; nowIso: string;
+  schoolId: string; tripId: string; studentId: string; studentName: string; kind: 'late' | 'breakdown' | 'near' | 'door'; n: 1 | 2; body: string; delayMin: number; nowIso: string;
+  /** For «near» and «door»: how far the bus was from the stop (metres) and how long it was expected to take (seconds), kept in the row. */
+  meters?: number; etaSec?: number;
 }): Promise<TripNoticeResult> {
   let claimed = false;
   try {
     const student = await tenant.prepare('SELECT phone FROM students WHERE id = ? AND active = 1').bind(input.studentId).first<{phone: string}>();
     const phone = pushPhone(student?.phone);
-    const claim = await db.prepare('INSERT OR IGNORE INTO khotwa_bus_trip_notices(trip_id, student_id, kind, n, school_id, status, delay_min, sent_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(input.tripId, input.studentId, input.kind, input.n, input.schoolId, phone ? 'sent' : 'no_parent', Math.max(0, Math.round(input.delayMin)), input.nowIso).run();
+    const claim = await db.prepare('INSERT OR IGNORE INTO khotwa_bus_trip_notices(trip_id, student_id, kind, n, school_id, status, delay_min, sent_at, distance_m, eta_sec) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(input.tripId, input.studentId, input.kind, input.n, input.schoolId, phone ? 'sent' : 'no_parent', Math.max(0, Math.round(input.delayMin)), input.nowIso, Math.max(0, Math.round(input.meters ?? 0)), Math.max(0, Math.round(input.etaSec ?? 0))).run();
     if (!claim.meta.changes) return 'duplicate';
     claimed = true;
     if (!phone) return 'no_parent';
@@ -136,7 +142,7 @@ export async function sendTripNotice(db: D1Database, env: PushEnv, tenant: D1Dat
       db.prepare(
         `INSERT OR IGNORE INTO khotwa_notifications(id, kind, category, priority, title, body, school_id, school_name, student_id, student_name, sender_uid, sender_role, sender_name, created_at)
          VALUES(?, 'student', 'bus', ?, ?, ?, ?, ?, ?, ?, ?, 'bus_staff', ?, ?)`,
-      ).bind(id, input.kind === 'breakdown' ? 'important' : 'normal', BUS_NOTICE_TITLE, input.body, input.schoolId, school?.name ?? '', input.studentId, input.studentName, 'bus', BUS_NOTICE_TITLE, input.nowIso),
+      ).bind(id, input.kind === 'breakdown' || input.kind === 'door' ? 'important' : 'normal', BUS_NOTICE_TITLE, input.body, input.schoolId, school?.name ?? '', input.studentId, input.studentName, 'bus', BUS_NOTICE_TITLE, input.nowIso),
       db.prepare('INSERT OR IGNORE INTO khotwa_notification_recipients(notification_id, recipient, created_at) VALUES(?, ?, ?)').bind(id, `parent:${phone}`, input.nowIso),
     ]);
     const push: BusPushEvent = input.kind;
@@ -148,6 +154,19 @@ export async function sendTripNotice(db: D1Database, env: PushEnv, tenant: D1Dat
       try { await db.prepare('DELETE FROM khotwa_bus_trip_notices WHERE trip_id = ? AND student_id = ? AND kind = ? AND n = ?').bind(input.tripId, input.studentId, input.kind, input.n).run(); } catch { /* the next check finds the notice missing and tries again */ }
     }
     return 'failed';
+  }
+}
+
+/**
+ * Writes down that the «in your neighbourhood» notice of a child is not to be sent (his «about thirty seconds» notice came first, so the first would only arrive as the bus leaves). The row
+ * is what the next check reads. Never throws.
+ */
+export async function skipTripNotice(db: D1Database, input: {schoolId: string; tripId: string; studentId: string; kind: 'near'; nowIso: string; meters: number; etaSec: number}): Promise<void> {
+  try {
+    await db.prepare("INSERT OR IGNORE INTO khotwa_bus_trip_notices(trip_id, student_id, kind, n, school_id, status, delay_min, sent_at, distance_m, eta_sec) VALUES(?, ?, ?, 1, ?, 'skipped', 0, ?, ?, ?)")
+      .bind(input.tripId, input.studentId, input.kind, input.schoolId, input.nowIso, Math.max(0, Math.round(input.meters)), Math.max(0, Math.round(input.etaSec))).run();
+  } catch (error) {
+    console.error('khotwa_bus_trip_notice_skip_failed', error instanceof Error ? error.name : 'unknown');
   }
 }
 
