@@ -7,12 +7,12 @@
 //
 // Recording never throws: a broken diagnostics table must not make the app worse. Nothing stored here holds a position,
 // an IP address or a device identifier (see drizzle/0034_app_diagnostics.sql and lib/app-report.ts).
-import {deviceProblems, fingerprint} from './app-report';
-import type {DeviceProblem, DeviceReport, IssueReport} from './app-report';
-import {isVersion, releaseProblem, updateStatus} from './app-version';
-import type {Release, UpdateStatus} from './app-version';
-import {labelAccounts, STAMP_RETENTION_DAYS, recentStamps} from './login-stamps';
-import type {LoginChannel, StampView} from './login-stamps';
+import {deviceProblems, fingerprint} from './app-report.ts';
+import type {DeviceProblem, DeviceReport, IssueReport} from './app-report.ts';
+import {isVersion, releaseProblem, updateStatus} from './app-version.ts';
+import type {Release, UpdateStatus} from './app-version.ts';
+import {labelAccounts, STAMP_RETENTION_DAYS, recentStamps} from './login-stamps.ts';
+import type {LoginChannel, StampView} from './login-stamps.ts';
 
 export const ISSUE_CAP = 500;
 export const ISSUE_RETENTION_DAYS = 90;

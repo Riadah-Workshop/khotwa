@@ -33,7 +33,7 @@ export type InviteFailureCode =
  | 'RESEND_REQUEST_FAILED' | 'EMAIL_UNKNOWN_ERROR'
  | 'SMTP_STAGE_CONNECT' | 'SMTP_STAGE_GREETING' | 'SMTP_STAGE_EHLO' | 'SMTP_STAGE_AUTH'
  | 'SMTP_STAGE_MAIL_FROM' | 'SMTP_STAGE_RCPT_TO' | 'SMTP_STAGE_DATA' | 'SMTP_STAGE_ACCEPT';
-function safeFailureCode(error:unknown,provider:'smtp'|'resend'):InviteFailureCode{
+export function safeFailureCode(error:unknown,provider:'smtp'|'resend'):InviteFailureCode{
  if(error instanceof SmtpRelayError)return error.code as InviteFailureCode;
  if(error instanceof SmtpStageError){
   if(error.failureType==='timeout')return 'SMTP_CONNECTION_TIMEOUT';

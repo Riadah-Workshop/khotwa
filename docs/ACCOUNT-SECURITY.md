@@ -56,6 +56,21 @@ authenticators) and **OWASP ASVS 4.0 V2 / V3** (authentication, sessions) and th
 ### Deployment needs
 * `KHOTWA_APP_URL` (exact public HTTPS origin), `KHOTWA_FROM_EMAIL` and the SMTP (or Resend) settings already used for invitations. If mail cannot be sent the
   person still sees the normal page; the server log shows `khotwa_password_reset_failed` (a safe code only: no address, token or SMTP detail).
+
+### When the mail does not arrive
+The page says the same thing whether the mail left or not, so a failure is invisible to the person. It is kept for the system administrator instead:
+* **Diagnostics tab → problems**: one counted line «Password reset e-mail was not sent: <code>» (kind `api`, route `/forgot-password`, role `system`) with a short
+  Arabic hint of what to check. The code is the one invitations use (`SMTP AUTH FAILED` = the mailbox refused the user name or password; `SMTP SENDER MISMATCH` =
+  `KHOTWA_FROM_EMAIL` is not the SMTP user; `SMTP STAGE CONNECT` = the private mail relay or the mail server cannot be reached; `EMAIL SENDER MISSING`,
+  `SMTP CREDENTIALS INCOMPLETE`, `EMAIL PROVIDER NOT CONFIGURED` = a setting is missing; `APP URL INVALID` = `KHOTWA_APP_URL` is not an exact https origin). Codes are
+  written with spaces because the report cleaner replaces any 28-character word with «token». Never an address, link, token or server reply.
+* Only a **real, active account** leaves a line: an unknown or malformed address, a switched-off account and a used-up allowance leave nothing.
+* A mail that could not leave **does not use up the person's three tries** in the hour (the request is given back), and the link that was made is withdrawn;
+  so once the setting is fixed the next try sends the mail at once.
+* Who this page serves: Student Affairs, school managers and absence officers (`khotwa_accounts` with an e-mail). The system administrator, cafeteria
+  administrators, cafeteria agents, bus staff (they sign in with an ID number) and parents (a mobile number) have no mail reset; the page says so under its title.
+* Test: `scripts/test-reset-mail-failure.mjs` (36 checks).
+
 * Apply migration `0041_password_resets.sql` (two small tables). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` if they are missing.
 
 ## Who can use what

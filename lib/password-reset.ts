@@ -12,7 +12,9 @@
 import {hashPassword} from './account-security.ts';
 import {sendHostingerSmtp} from './hostinger-smtp.ts';
 import {hex} from './crypto-utils.ts';
-import {invitationOrigin,safeHtml,tokenHash,type InviteEnv} from './deputy-invites.ts';
+import {invitationOrigin,safeFailureCode,safeHtml,tokenHash,type InviteEnv,type InviteFailureCode} from './deputy-invites.ts';
+import {recordIssue} from './app-diagnostics.ts';
+import {normalizeIssue} from './app-report.ts';
 import {checkPassword,firstPasswordProblem} from './password-policy.ts';
 
 export const RESET_LIFETIME_MS=30*60_000;
@@ -37,6 +39,43 @@ export async function spendAllowance(db:D1Database,id:string,max:number,now=Date
  const row=await db.prepare('INSERT INTO khotwa_reset_limits(id,window_start,requests) VALUES(?,?,1) ON CONFLICT(id) DO UPDATE SET window_start=CASE WHEN window_start<? THEN ? ELSE window_start END,requests=CASE WHEN window_start<? THEN 1 ELSE requests+1 END RETURNING requests')
   .bind(id,now,now-windowMs,now,now-windowMs).first<{requests:number}>();
  return !!row&&row.requests<=max;
+}
+/** What is missing before a single mail can leave, named like the invitation's codes (so the same words mean the same thing everywhere). Null when the settings are complete. */
+export function mailSettingsProblem(env:InviteEnv):InviteFailureCode|null{
+ const smtp=Boolean(env.KHOTWA_SMTP_USER||env.KHOTWA_SMTP_PASSWORD);
+ if(!env.KHOTWA_FROM_EMAIL)return 'EMAIL_SENDER_MISSING';
+ if(smtp&&(!env.KHOTWA_SMTP_USER||!env.KHOTWA_SMTP_PASSWORD))return 'SMTP_CREDENTIALS_INCOMPLETE';
+ if(!smtp&&!env.RESEND_API_KEY)return 'EMAIL_PROVIDER_NOT_CONFIGURED';
+ return null;
+}
+const RESET_FAILURE_HINTS:Partial<Record<InviteFailureCode,string>>={
+ APP_URL_INVALID:'KHOTWA_APP_URL ليس أصل الموقع الصحيح (https وبلا مسار)',
+ EMAIL_SENDER_MISSING:'KHOTWA_FROM_EMAIL غير مضبوط',
+ SMTP_CREDENTIALS_INCOMPLETE:'اسم مستخدم البريد أو كلمة مروره ناقص',
+ EMAIL_PROVIDER_NOT_CONFIGURED:'لا إعدادات بريد (SMTP أو Resend)',
+ SMTP_SENDER_MISMATCH:'عنوان المرسل يجب أن يطابق مستخدم SMTP',
+ SMTP_AUTH_FAILED:'رفض خادم البريد اسم المستخدم أو كلمة المرور',
+ SMTP_SERVER_REJECTED:'رفض خادم البريد الرسالة',
+ SMTP_CONNECTION_TIMEOUT:'انتهت مهلة الاتصال بخادم البريد',
+ SMTP_CONNECTION_FAILED:'تعذّر الاتصال بخادم البريد',
+ SMTP_TLS_FAILED:'فشل التشفير مع خادم البريد',
+ SMTP_STAGE_CONNECT:'تعذّر الوصول إلى مرحّل البريد الداخلي أو خادم البريد',
+ SMTP_STAGE_AUTH:'فشلت مصادقة صندوق البريد',
+ SMTP_STAGE_RCPT_TO:'رفض خادم البريد عنوان المستلم',
+ SMTP_STAGE_DATA:'رفض خادم البريد نص الرسالة'
+};
+/**
+ * The page tells everyone the same thing, so a mail that never left would be invisible. This keeps one counted line in the system
+ * administrator's Diagnostics tab (kind «api», route /forgot-password): only the safe code (written with spaces, because the report cleaner
+ * replaces any 28-character word with «token»), never an address, a token or a server reply.
+ */
+async function reportResetFailure(db:D1Database,code:InviteFailureCode,now:number):Promise<void>{
+ const report=normalizeIssue({kind:'api',message:'Password reset e-mail was not sent: '+code.replace(/_/g,' '),detail:RESET_FAILURE_HINTS[code]||'',route:'/forgot-password'});
+ if(report)await recordIssue(db,report,{role:'system',accountKey:'',schoolId:'',channel:'web',appVersion:'',platform:'server'},new Date(now));
+}
+/** Gives back one request of an hour's allowance: a mail that could not leave must not use up the person's three tries. */
+async function refundAllowance(db:D1Database,id:string):Promise<void>{
+ try{await db.prepare('UPDATE khotwa_reset_limits SET requests=MAX(requests-1,0) WHERE id=?').bind(id).run();}catch{/* the allowance only stays spent */}
 }
 /** The default mailer: the configured SMTP mailbox, or Resend when that is what the deployment uses. Throws when the mail did not leave. */
 export const sendAccountMail:ResetMailer=async(env,mail)=>{
@@ -64,12 +103,16 @@ const frame=(inner:string)=>`<div dir="rtl" lang="ar" style="font-family:Tahoma,
 export async function requestPasswordReset(db:D1Database,env:InviteEnv,rawEmail:string,source:string,mailer:ResetMailer=sendAccountMail,now=Date.now()):Promise<'sent'|'ignored'>{
  const email=normalizeResetEmail(rawEmail);if(!email)return 'ignored';
  // Both counters are always spent, so the answer's timing does not tell a real address from a made-up one by the limiter alone.
- const emailOk=await spendAllowance(db,'email:'+await tokenHash('khotwa-reset-email|'+email),RESET_PER_EMAIL,now);
+ const emailKey='email:'+await tokenHash('khotwa-reset-email|'+email);
+ const emailOk=await spendAllowance(db,emailKey,RESET_PER_EMAIL,now);
  const sourceOk=await spendAllowance(db,source,RESET_PER_SOURCE,now);
  if(!emailOk||!sourceOk)return 'ignored';
  const account=await db.prepare('SELECT a.id,a.full_name,a.email,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND a.activated_at IS NOT NULL AND s.active=1').bind(email).first<ResetAccount>();
  if(!account)return 'ignored';
- let origin:string;try{origin=invitationOrigin(env);}catch{console.error('khotwa_password_reset_failed',{code:'APP_URL_INVALID'});return 'ignored';}
+ let origin:string;try{origin=invitationOrigin(env);}catch{console.error('khotwa_password_reset_failed',{code:'APP_URL_INVALID'});await refundAllowance(db,emailKey);await reportResetFailure(db,'APP_URL_INVALID',now);return 'ignored';}
+ // Only the real mailer needs the settings; a test's own mailer brings what it needs.
+ const missing=mailer===sendAccountMail?mailSettingsProblem(env):null;
+ if(missing){console.error('khotwa_password_reset_failed',{code:missing});await refundAllowance(db,emailKey);await reportResetFailure(db,missing,now);return 'ignored';}
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),hashed=await tokenHash(token);
  await db.batch([
   db.prepare('DELETE FROM khotwa_password_resets WHERE account_id=?').bind(account.id),
@@ -86,7 +129,10 @@ export async function requestPasswordReset(db:D1Database,env:InviteEnv,rawEmail:
  }catch(error){
   // The link was never delivered, so it is withdrawn. Only a safe name is logged: no address, token or SMTP detail.
   await db.prepare('DELETE FROM khotwa_password_resets WHERE token_hash=?').bind(hashed).run();
-  console.error('khotwa_password_reset_failed',{code:'MAIL_NOT_SENT',name:error instanceof Error?error.name:'unknown'});
+  const code=safeFailureCode(error,env.KHOTWA_SMTP_USER||env.KHOTWA_SMTP_PASSWORD?'smtp':'resend');
+  console.error('khotwa_password_reset_failed',{code:'MAIL_NOT_SENT',errorCode:code,name:error instanceof Error?error.name:'unknown'});
+  await refundAllowance(db,emailKey);
+  await reportResetFailure(db,code,now);
   return 'ignored';
  }
 }
