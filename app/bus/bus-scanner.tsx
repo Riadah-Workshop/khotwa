@@ -1,17 +1,22 @@
 'use client';
-// Reads a QR from the phone's camera (a child's card, or the sticker behind the bus), or from a scanner that types it, or from a box the person types in.
+// Reads a code from the phone's camera (a child's bus card or school barcode, or the sticker behind the bus), or from a scanner that types it (Bluetooth or USB),
+// or from a box the person types in. Two ways to read, chosen on the phone and remembered there: «camera» and «external reader».
 // The camera stays on between reads; while `paused` is true a code that is read is ignored, so the screen can show its answer before the next read.
 // It hands the text over as it was read: whether it is a child's card or a sticker is for the server to say (the codes are signed there).
 import {useEffect, useRef, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Camera, QrCode, Square} from 'lucide-react';
+import {Bluetooth, Camera, QrCode, Square} from 'lucide-react';
 import type {Language} from '../../lib/bus-client';
 
 type Controls = {stop: () => void};
+type Way = 'camera' | 'external';
+const WAY_KEY = 'khotwa:bus-reader';
 
 export default function BusScanner({language, onCode, paused, label, hint}: {language: Language; onCode: (code: string) => void; paused: boolean; label?: string; hint?: string}) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
   const [text, setText] = useState('');
+  const [way, setWay] = useState<Way>('camera');
+  const box = useRef<HTMLInputElement>(null);
   const [camera, setCamera] = useState<'off' | 'starting' | 'on'>('off');
   const [cameraError, setCameraError] = useState('');
   const video = useRef<HTMLVideoElement>(null);
@@ -21,6 +26,16 @@ export default function BusScanner({language, onCode, paused, label, hint}: {lan
   const pausedRef = useRef(paused);
   const emit = useRef(onCode);
   useEffect(() => { pausedRef.current = paused; emit.current = onCode; });
+  useEffect(() => {
+    // The way chosen last time on this phone is read after the first paint; the state is set from a callback, not inside the effect body.
+    let live = true;
+    void Promise.resolve().then(() => {
+      try { if (live && localStorage.getItem(WAY_KEY) === 'external') setWay('external'); } catch { /* storage blocked: the camera */ }
+    });
+    return () => { live = false; };
+  }, []);
+  // A reader that types needs the box to have the focus all the time: after each read, and again when the screen lets the next one in.
+  useEffect(() => { if (way === 'external' && !paused) box.current?.focus(); }, [way, paused, text]);
 
   function stopCamera() {
     wanted.current = false;
@@ -47,9 +62,10 @@ export default function BusScanner({language, onCode, paused, label, hint}: {lan
     setCamera('starting');
     wanted.current = true;
     try {
-      const {BrowserQRCodeReader} = await import('@zxing/browser');
+      // QR (the bus card, the sticker) and the linear barcodes (the child's school barcode, Code 128) are all read by the same camera.
+      const {BrowserMultiFormatReader} = await import('@zxing/browser');
       if (!wanted.current) return;
-      const reader = new BrowserQRCodeReader(undefined, {delayBetweenScanAttempts: 150});
+      const reader = new BrowserMultiFormatReader(undefined, {delayBetweenScanAttempts: 150});
       const started = await reader.decodeFromConstraints(
         {audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}},
         video.current || undefined,
@@ -74,6 +90,13 @@ export default function BusScanner({language, onCode, paused, label, hint}: {lan
     }
   }
 
+  function choose(next: Way) {
+    if (next === way) return;
+    if (next === 'external') stopCamera();
+    setWay(next);
+    try { localStorage.setItem(WAY_KEY, next); } catch { /* the choice lasts until reload */ }
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const code = text.trim();
@@ -84,20 +107,25 @@ export default function BusScanner({language, onCode, paused, label, hint}: {lan
   }
 
   return <div className="bus-scanner">
+    <div className="bus-seg" role="group" aria-label={t('طريقة القراءة', 'How to read')}>
+      <button type="button" className="kx-btn" aria-pressed={way === 'camera'} onClick={() => choose('camera')}><Camera size={16} aria-hidden="true"/><span className="kx-btn-text">{t('كاميرا الجوال', 'Phone camera')}</span></button>
+      <button type="button" className="kx-btn" aria-pressed={way === 'external'} onClick={() => choose('external')}><Bluetooth size={16} aria-hidden="true"/><span className="kx-btn-text">{t('قارئ خارجي (بلوتوث/USB)', 'External reader (Bluetooth/USB)')}</span></button>
+    </div>
     <div className="bus-scanner-row">
-      {camera === 'off'
+      {way === 'camera' && (camera === 'off'
         ? <button type="button" className="kx-btn is-solid" onClick={() => { void startCamera(); }}><Camera size={18} aria-hidden="true"/><span className="kx-btn-text">{t('تشغيل الكاميرا', 'Turn the camera on')}</span></button>
-        : <button type="button" className="kx-btn" onClick={stopCamera}><Square size={16} aria-hidden="true"/><span className="kx-btn-text">{camera === 'starting' ? t('جارٍ تشغيل الكاميرا…', 'Starting the camera…') : t('إيقاف الكاميرا', 'Turn the camera off')}</span></button>}
+        : <button type="button" className="kx-btn" onClick={stopCamera}><Square size={16} aria-hidden="true"/><span className="kx-btn-text">{camera === 'starting' ? t('جارٍ تشغيل الكاميرا…', 'Starting the camera…') : t('إيقاف الكاميرا', 'Turn the camera off')}</span></button>)}
       <form className="bus-scanner-box" onSubmit={submit}>
         <label className="kx-field">
-          <span>{label || t('أو اكتب الرمز (أو استخدم قارئًا)', 'Or type the code (or use a scanner)')}</span>
-          <input className="kx-input" dir="ltr" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="send" value={text} disabled={paused} onChange={(event) => setText(event.target.value)} placeholder="KB1.…"/>
+          <span>{way === 'external' ? t('وجّه القارئ إلى البطاقة (يُرسل الرمز عند ضغط Enter)', 'Point the reader at the card (the code is sent on Enter)') : label || t('أو اكتب الرمز (أو استخدم قارئًا)', 'Or type the code (or use a scanner)')}</span>
+          <input ref={box} className="kx-input" dir="ltr" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="send" inputMode={way === 'external' ? 'none' : undefined} value={text} disabled={paused} onChange={(event) => setText(event.target.value)} placeholder="KB1.… / 0000000000000000"/>
         </label>
         <button className="kx-btn" disabled={paused || !text.trim()}><QrCode size={18} aria-hidden="true"/><span className="kx-btn-text">{t('إرسال', 'Send')}</span></button>
       </form>
     </div>
     <video ref={video} className="bus-video" playsInline muted hidden={camera === 'off'} aria-label={t('معاينة الكاميرا', 'Camera preview')}/>
-    {hint && camera !== 'off' && <p className="bus-meta">{hint}</p>}
+    {hint && camera !== 'off' && way === 'camera' && <p className="bus-meta">{hint}</p>}
+    {way === 'external' && <p className="bus-meta">{t('اقرن القارئ بالجوال (بلوتوث) أو وصّله، واضبطه على إرسال Enter بعد الرمز. يبقى المؤشر في الخانة بين كل قراءة وأخرى، ولا تظهر لوحة المفاتيح.', 'Pair the reader with the phone (Bluetooth) or plug it in, and set it to send Enter after the code. The cursor stays in the box between reads and the on-screen keyboard stays away.')}</p>}
     {cameraError && <p role="alert" className="bus-problem">{cameraError}</p>}
   </div>;
 }

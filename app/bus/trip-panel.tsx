@@ -28,6 +28,7 @@ type Found = {id: string; name: string; grade: string; classroom: string};
 type Line = {tone: 'green' | 'amber' | 'red'; text: string};
 type Homes = Record<string, {lat: number; lng: number; label: string}>;
 
+const WISH_KEY = 'khotwa:bus-scan-wish';
 const loadQueue = (): QueuedScan[] => { try { return readQueue(localStorage.getItem(QUEUE_KEY)); } catch { return []; } };
 const saveQueue = (queue: readonly QueuedScan[]) => { try { localStorage.setItem(QUEUE_KEY, writeQueue(queue)); } catch { /* storage blocked: the scans stay in memory only */ } };
 const buzz = (pattern: number | number[]) => { try { navigator.vibrate?.(pattern); } catch { /* not every phone vibrates */ } };
@@ -64,6 +65,18 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
   // When the last child is accounted for the driver's phone buzzes once (and the banner below says so): he is told it is all counted without looking at the screen.
   const accounted = !!trip?.allAccounted;
   const wasAccounted = useRef(false);
+  useEffect(() => {
+    // The kind of scan chosen last time on this phone (automatic: in, then out, in turn) is read after the first paint; the state is set from a callback, not inside the effect body.
+    let live = true;
+    void Promise.resolve().then(() => {
+      try { const saved = localStorage.getItem(WISH_KEY); if (live && (saved === 'toggle' || saved === 'board' || saved === 'alight')) setWish(saved); } catch { /* storage blocked: automatic */ }
+    });
+    return () => { live = false; };
+  }, []);
+  function chooseWish(value: ScanWish) {
+    setWish(value);
+    try { localStorage.setItem(WISH_KEY, value); } catch { /* the choice lasts until reload */ }
+  }
   useEffect(() => {
     if (accounted && !wasAccounted.current && canRun && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([200, 100, 200]);
     wasAccounted.current = accounted;
@@ -330,10 +343,14 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
     </Card>}
 
     {canRun && open && <Card tone="blue" icon={<ScanLine size={18}/>} title={placing ? t('أضف طالبًا إلى المحطة', 'Put a child on the stop') : t('امسح البطاقة', 'Scan the card')}
-      description={placing ? t('امسح بطاقة الطالب ليُضاف إلى هذه المحطة في المسار.', 'Scan the child\'s card to put him on this stop of the route.') : t('وجّه الكاميرا إلى رمز QR على بطاقة الطالب. في آخر الرحلة امسح الملصق خلف الحافلة.', 'Point the camera at the QR on the child\'s card. At the end, scan the sticker behind the bus.')}>
+      description={placing ? t('امسح بطاقة الطالب ليُضاف إلى هذه المحطة في المسار.', 'Scan the child\'s card to put him on this stop of the route.') : t('اقرأ بطاقة الطالب (رمز QR، أو باركود المدرسة إن فعّله مدير العمليات) بالكاميرا أو بقارئ خارجي. في آخر الرحلة امسح الملصق خلف الحافلة.', 'Read the child\'s card (the QR, or the school barcode if the operations manager switched it on) with the camera or an external reader. At the end, scan the sticker behind the bus.')}>
       {!placing && <div className="bus-seg" role="group" aria-label={t('نوع المسح', 'Kind of scan')}>
-        {(['toggle', 'board', 'alight'] as const).map((value) => <button key={value} type="button" className="kx-btn" aria-pressed={wish === value} onClick={() => setWish(value)}>{say(WISH_LABELS[value], language)}</button>)}
+        {(['toggle', 'board', 'alight'] as const).map((value) => <button key={value} type="button" className="kx-btn" aria-pressed={wish === value} onClick={() => chooseWish(value)}>{say(WISH_LABELS[value], language)}</button>)}
       </div>}
+      {!placing && <p className="bus-meta">{wish === 'toggle'
+        ? t('تلقائي: أول مسح للطالب دخول، والمسح التالي خروج، وهكذا بالتناوب (صباحًا صعوده ثم نزوله عند المدرسة).', 'Automatic: a child\'s first scan is in, the next is out, and so on in turn (in the morning he boards, then leaves at the school).')
+        : wish === 'board' ? t('صعود فقط: كل مسح يسجّل صعود الطالب.', 'Boarding only: every scan records the child getting on.')
+        : t('نزول فقط: كل مسح يسجّل نزول الطالب.', 'Leaving only: every scan records the child getting off.')}</p>}
       <BusScanner language={language} onCode={onCode} paused={false} hint={t('يقرأ البطاقة وملصق المؤخرة تلقائيًا.', 'Reads the card and the sticker behind the bus by itself.')}/>
       {placing && <button type="button" className="kx-btn" onClick={() => setPlacing('')}><X size={18}/><span className="kx-btn-text">{t('إنهاء الإضافة', 'Stop adding')}</span></button>}
       {line && <p className="bus-result" data-tone={line.tone} role="status" aria-live="polite">{line.text}</p>}
