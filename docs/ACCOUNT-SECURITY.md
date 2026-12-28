@@ -67,8 +67,9 @@ The page says the same thing whether the mail left or not, so a failure is invis
 * Only a **real, active account** leaves a line: an unknown or malformed address, a switched-off account and a used-up allowance leave nothing.
 * A mail that could not leave **does not use up the person's three tries** in the hour (the request is given back), and the link that was made is withdrawn;
   so once the setting is fixed the next try sends the mail at once.
-* Who this page serves: Student Affairs, school managers and absence officers (`khotwa_accounts` with an e-mail) and the system administrator (below). Cafeteria
-  administrators, cafeteria agents, bus staff (they sign in with an ID number) and parents (a mobile number) have no mail reset; the page says so under its title.
+* Who this page serves: Student Affairs, school managers, absence officers and the transport manager (`khotwa_accounts` with an e-mail), the cafeteria administrator
+  and the system administrator (below). A **driver**, an **escort** (they sign in with an ID number), a **cafeteria employee** (agent, a mobile number or an ID) and a
+  **parent** (a mobile number) have no mail reset; the page says so under its title and tells them to ask the person who manages their account.
 * Test: `scripts/test-reset-mail-failure.mjs` (36 checks).
 
 ### The system administrator (`khotwa_admin_resets`, migration 0062)
@@ -86,7 +87,19 @@ database, a database recovery). The same page now serves him, with the same rule
   Everything else (the school accounts) is unchanged.
 * Test: `scripts/test-admin-password-reset.mjs` (92 checks).
 
-* Apply migration `0041_password_resets.sql` (two small tables) and, for the system administrator, `0062_admin_password_resets.sql` (one small table). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` / `khotwa_admin_resets` if they are missing.
+### The cafeteria administrator (`fushati_password_resets`, migration 0063) and who is left out
+The cafeteria (Fushati) administrator signs in with an e-mail (`fushati_users`, role `fushati_admin`, active and activated). He is served with the same rules:
+same page for everyone, 256-bit token kept as a hash, 30 minutes, once, opening the link changes nothing, 3 per e-mail / 20 per source per hour, a mail that cannot
+leave leaves its Diagnostics line and is not counted. The link is tied to his `session_version`: a password change, «sign out everywhere» or another reset makes an
+older link worthless; a deleted user takes his links with him (`ON DELETE CASCADE`). A new password goes through the shared rule, **ends every session of his**,
+clears «must change password» (he has just chosen it), lifts the sign-in lock and tells him by e-mail.
+* **Order when one address belongs to several:** a school account first, then the cafeteria administrator, then the system administrator.
+* **Left out on purpose** (asked by the owner): the **driver** and the **escort** (`khotwa_bus_accounts.kind` driver/escort: excluded in the lookup even if an address
+  were ever put on the account; they sign in with an ID number and have only the stand-in «bus:<number>»), and the **cafeteria employee** (role `fushati_agent`).
+  They ask the person who manages their account. A **parent** is known by a mobile number only; no e-mail is stored for a parent, so there is nothing to mail.
+* Test: `scripts/test-cafeteria-password-reset.mjs` (87 checks).
+
+* Apply migration `0041_password_resets.sql` (two small tables) and, for the system administrator and the cafeteria administrator, `0062_admin_password_resets.sql` and `0063_cafeteria_password_resets.sql` (one small table each). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` / `khotwa_admin_resets` / `fushati_password_resets` if they are missing.
 
 ## Who can use what
 | Role | Sign in | Forgot password | Account page | Download my data |
@@ -96,7 +109,9 @@ database, a database recovery). The same page now serves him, with the same rule
 | Absence officer | e-mail + password | yes | yes (**حسابي**, from the officer's top bar) | yes |
 | System administrator | e-mail + password held in the server settings (or saved by the console) | yes, a mailed link to his own e-mail (migration 0062; `KHOTWA_ADMIN_EMAIL_RESET=off` turns it off; otherwise change `KHOTWA_ADMIN_PASSWORD_HASH` on the server) | — | no (managed in the server settings) |
 | Parent | mobile + password | no (the school administrator re-issues access) | change password (portal menu) | yes (portal menu) |
-| Cafeteria administrator / agent | own sign-in | no (invitation re-issue) | change password (Security tab) | yes (Security tab) |
+| Cafeteria administrator | e-mail + password | yes, a mailed link (migration 0063) | change password (Security tab) | yes (Security tab) |
+| Cafeteria agent (employee) | mobile number or ID + password | no (the cafeteria administrator re-issues access) | change password (Security tab) | yes (Security tab) |
+| Driver / escort (school bus) | ID number + password | no (the transport manager re-issues access) | — | — |
 
 No role can delete its own account (see «Your data; no self-service deletion» below).
 

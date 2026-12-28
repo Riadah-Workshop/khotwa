@@ -58,7 +58,7 @@ try {
   ok(/token_hash/.test(migration) && !/\btoken\b\s+text/i.test(migration), 'the table keeps a hash, never a token');
   const gatewaySource = fs.readFileSync('lib/standalone-auth.ts', 'utf8');
   ok(gatewaySource.includes('resetTarget(env.DB,env,token'), 'the reset page asks whose link it is (a school account or the administrator)');
-  ok(fs.readFileSync('lib/auth-pages.ts', 'utf8').includes('ومدير النظام.)') && fs.readFileSync('lib/auth-pages.ts', 'utf8').includes('system administrator accounts'), 'the forgot-password page says it serves the administrator, in both languages');
+  ok(fs.readFileSync('lib/auth-pages.ts', 'utf8').includes('ومدير النظام.') && fs.readFileSync('lib/auth-pages.ts', 'utf8').includes('and system administrator accounts'), 'the forgot-password page says it serves the administrator, in both languages');
   ok(fs.readFileSync('lib/app-diagnostics.ts', 'utf8').includes("['khotwa_admin_resets']"), 'Server health names the table when the migration is missing');
 
   // ---- the off switch, read ----------------------------------------------------------------------------------------------------

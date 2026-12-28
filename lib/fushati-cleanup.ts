@@ -76,6 +76,7 @@ export const MENU_STEPS: readonly Step[] = [
 export const USER_STEPS: readonly Step[] = [
   {table: 'fushati_visits', where: 'user_id = ?', ar: 'زيارات الموظف', en: 'Visits'},
   {table: 'fushati_invites', where: 'user_id = ?', ar: 'روابط الدعوة', en: 'Invitations'},
+  {table: 'fushati_password_resets', where: 'user_id = ?', ar: 'روابط استعادة كلمة المرور', en: 'Password reset links'},
   {table: 'fushati_assignments', where: 'user_id = ?', ar: 'تعيينات المقاصف', en: 'Cafeteria assignments'},
   {table: 'fushati_subscription_payments', where: 'user_id = ?', ar: 'مدفوعات الاشتراك وإيصالاتها', en: 'Subscription payments and their receipts', file: 'receipt_key'},
   {table: 'fushati_subscriptions', where: 'user_id = ?', ar: 'حالة الاشتراك', en: 'Subscription status'},
