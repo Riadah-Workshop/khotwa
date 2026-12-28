@@ -32,6 +32,10 @@ Keys that carry an `..._EXPIRES_AT` are only accepted until that date. Leave the
 4. The hash contains `$` characters. Enter it as a literal value (see `docs/archive/COOLIFY-DEPLOYMENT-FIX-20261119.md`); if Compose substitutes variables, double each `$` as `$$`.
 5. Redeploy and confirm the new password works and the old one is refused.
 
+If the administrator has saved a password in the console, or reset it by e-mail, that copy lives in the database and **is read before** `KHOTWA_ADMIN_PASSWORD_HASH`;
+the settings' hash then stops mattering. A forgotten password is recovered with «نسيت كلمة المرور» on the sign-in page (a mailed link to the administrator's own
+e-mail, `docs/ACCOUNT-SECURITY.md`). `KHOTWA_ADMIN_EMAIL_RESET=off` turns that off.
+
 ## Other accounts
 
 - Deputy, manager and cafeteria accounts keep their own passwords in the database. After the rotation, make sure no account still uses a temporary or shared password; the "must change password" flag is available for cafeteria users.

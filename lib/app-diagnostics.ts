@@ -207,6 +207,8 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_password_resets'],
   ['fushati_online_payments'],
   ['khotwa_reset_limits'],
+  // The system administrator's reset link (migration 0062).
+  ['khotwa_admin_resets'],
   ['khotwa_change_log'],
   ['khotwa_push_devices'],
   ['khotwa_push_sent'],

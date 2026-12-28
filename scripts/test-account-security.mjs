@@ -233,8 +233,7 @@ try {
   await DB.prepare("INSERT INTO khotwa_accounts(id,school_id,email,full_name,role,password_hash,active,session_version,created_at,activated_at) VALUES('off-1','default','off@example.com','Off Person','deputy','x',0,1,?,?)").bind(new Date().toISOString(), new Date().toISOString()).run();
   await asked('pending@example.com');
   await asked('off@example.com');
-  await asked('ADMIN@EXAMPLE.COM');
-  eq(outbox.length, mailsNow, 'not yet activated, deactivated, and the system administrator (whose password lives in the server settings) get no link');
+  eq(outbox.length, mailsNow, 'not yet activated and deactivated accounts get no link (the system administrator has his own: scripts/test-admin-password-reset.mjs)');
   await asked('  Manager-B@Example.com ');
   eq(outbox.length, mailsNow + 1, 'the address is matched without regard to case or surrounding blanks');
 

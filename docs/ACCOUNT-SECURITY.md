@@ -67,11 +67,26 @@ The page says the same thing whether the mail left or not, so a failure is invis
 * Only a **real, active account** leaves a line: an unknown or malformed address, a switched-off account and a used-up allowance leave nothing.
 * A mail that could not leave **does not use up the person's three tries** in the hour (the request is given back), and the link that was made is withdrawn;
   so once the setting is fixed the next try sends the mail at once.
-* Who this page serves: Student Affairs, school managers and absence officers (`khotwa_accounts` with an e-mail). The system administrator, cafeteria
+* Who this page serves: Student Affairs, school managers and absence officers (`khotwa_accounts` with an e-mail) and the system administrator (below). Cafeteria
   administrators, cafeteria agents, bus staff (they sign in with an ID number) and parents (a mobile number) have no mail reset; the page says so under its title.
 * Test: `scripts/test-reset-mail-failure.mjs` (36 checks).
 
-* Apply migration `0041_password_resets.sql` (two small tables). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` if they are missing.
+### The system administrator (`khotwa_admin_resets`, migration 0062)
+Until now a forgotten administrator password had no way back except a new hash in the server settings (and, once the console had saved a password in the
+database, a database recovery). The same page now serves him, with the same rules as every account (same page for everyone, 256-bit token stored as a hash,
+30 minutes, once, opening changes nothing, 3 per e-mail and 20 per source per hour, a mail that cannot leave leaves its Diagnostics line and is not counted):
+* The mail goes **only to the administrator's own e-mail** (`KHOTWA_ADMIN_EMAIL`, or the one saved by the console). A school account with the same address is served first.
+* The link is **tied to the credentials he has now** (`credential_version` = his `session_version`). Any later change of them, in the console or by another reset,
+  makes an older link worthless, and asking again replaces the older link.
+* A new password goes through the shared rule, is saved in `khotwa_admin_credentials` (which the sign-in reads before the server settings, so the old hash in the
+  settings stops mattering), **ends every administrator session** (`session_version + 1`), lifts a sign-in lock and tells him by e-mail (no password, no link in it).
+* What changes in the risk: whoever controls the administrator's mailbox can now take the account (as for every other account). The mailbox, not the server
+  settings, is its recovery key; keep it protected (a strong password and two-step sign-in on that mailbox). The sign-in alert and the «password changed» notice go to it as well.
+* **Off switch for the owner:** `KHOTWA_ADMIN_EMAIL_RESET=off` (also `0`, `false`, `no`, `disabled`) in Coolify turns only this reset off; links made before stop working.
+  Everything else (the school accounts) is unchanged.
+* Test: `scripts/test-admin-password-reset.mjs` (92 checks).
+
+* Apply migration `0041_password_resets.sql` (two small tables) and, for the system administrator, `0062_admin_password_resets.sql` (one small table). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` / `khotwa_admin_resets` if they are missing.
 
 ## Who can use what
 | Role | Sign in | Forgot password | Account page | Download my data |
@@ -79,7 +94,7 @@ The page says the same thing whether the mail left or not, so a failure is invis
 | Student Affairs agent | e-mail + password | yes | yes (**حسابي**) | yes |
 | School manager | e-mail + password | yes | yes (**حسابي**, from the manager's top bar) | yes |
 | Absence officer | e-mail + password | yes | yes (**حسابي**, from the officer's top bar) | yes |
-| System administrator | e-mail + password held in the server settings | **no** (change `KHOTWA_ADMIN_PASSWORD_HASH` on the server) | — | no (managed in the server settings) |
+| System administrator | e-mail + password held in the server settings (or saved by the console) | yes, a mailed link to his own e-mail (migration 0062; `KHOTWA_ADMIN_EMAIL_RESET=off` turns it off; otherwise change `KHOTWA_ADMIN_PASSWORD_HASH` on the server) | — | no (managed in the server settings) |
 | Parent | mobile + password | no (the school administrator re-issues access) | change password (portal menu) | yes (portal menu) |
 | Cafeteria administrator / agent | own sign-in | no (invitation re-issue) | change password (Security tab) | yes (Security tab) |
 

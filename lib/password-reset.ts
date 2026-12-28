@@ -8,8 +8,13 @@
  *   - requests are counted per e-mail and per network source in an hour, so the form cannot flood an inbox;
  *   - a new password goes through the shared policy (lib/password-policy.ts), every signed-in session of the account is ended
  *     (session_version + 1), any pending e-mail change is cancelled, the sign-in lock is lifted, and the owner is told by e-mail.
+ *
+ * The system administrator is served too (migration 0062), by the same rules, unless the owner turns it off (KHOTWA_ADMIN_EMAIL_RESET=off):
+ * the link goes only to the administrator's own e-mail, it belongs to the credentials as they were when it was made (any later change
+ * of them, in the console or by another reset, makes it worthless), and a school account with the same e-mail is served first.
  */
 import {hashPassword} from './account-security.ts';
+import {adminCredentials} from './admin-credentials.ts';
 import {sendHostingerSmtp} from './hostinger-smtp.ts';
 import {hex} from './crypto-utils.ts';
 import {invitationOrigin,safeFailureCode,safeHtml,tokenHash,type InviteEnv,type InviteFailureCode} from './deputy-invites.ts';
@@ -96,11 +101,37 @@ export const passwordChangedMail=(account:{full_name:string;email:string;school_
 });
 const frame=(inner:string)=>`<div dir="rtl" lang="ar" style="font-family:Tahoma,Arial,sans-serif;line-height:1.9;color:#17313d">${inner}<p style="color:#52626b;font-size:13px">خطوة • نظام إدارة أعمال الوكيل المدرسي</p></div>`;
 
+export const ADMIN_RESET_ID='system-admin';
+/** What the reset needs from the settings besides the mail's: the administrator's own e-mail and hash (the console may have replaced them in the database) and the owner's off switch. */
+export type ResetEnv=InviteEnv&{KHOTWA_ADMIN_EMAIL?:string;KHOTWA_ADMIN_PASSWORD_HASH?:string;KHOTWA_ADMIN_EMAIL_RESET?:string};
+/** The owner can switch the administrator's e-mail reset off with KHOTWA_ADMIN_EMAIL_RESET=off (also 0, false, no, disabled); the school accounts' reset is not affected. */
+export function adminResetEnabled(env:{KHOTWA_ADMIN_EMAIL_RESET?:string}):boolean{
+ return !['off','0','false','no','disabled'].includes((env.KHOTWA_ADMIN_EMAIL_RESET||'').trim().toLowerCase());
+}
+/** The administrator as he is now (settings or the console's database copy), or null when his reset is off or he has no e-mail. */
+async function currentAdmin(db:D1Database,env:ResetEnv):Promise<{email:string;hash:string;version:number}|null>{
+ if(!adminResetEnabled(env))return null;
+ const admin=await adminCredentials({DB:db,KHOTWA_ADMIN_EMAIL:env.KHOTWA_ADMIN_EMAIL,KHOTWA_ADMIN_PASSWORD_HASH:env.KHOTWA_ADMIN_PASSWORD_HASH});
+ const email=(admin.email||'').trim().toLowerCase();
+ return email?{email,hash:admin.passwordHash,version:admin.version}:null;
+}
+const adminName=(language:'ar'|'en')=>language==='en'?'System administrator':'مدير النظام';
+const adminResetMail=(email:string,link:string):ResetMail=>({
+ to:email,subject:'خطوة | استعادة كلمة مرور مدير النظام',
+ html:frame(`<h2>استعادة كلمة مرور مدير النظام</h2><p>وصلنا طلب لتعيين كلمة مرور جديدة لحساب مدير النظام. افتح الرابط الآتي خلال 30 دقيقة، وهو يعمل مرة واحدة فقط:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px;display:inline-block">تعيين كلمة مرور جديدة</a></p><p>إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة المرور الحالية لم تتغير.</p>`),
+ text:`وصلنا طلب لتعيين كلمة مرور جديدة لحساب مدير النظام.\nافتح الرابط خلال 30 دقيقة (يعمل مرة واحدة):\n${link}\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة المرور الحالية لم تتغير.`
+});
+const adminPasswordChangedMail=(email:string):ResetMail=>({
+ to:email,subject:'خطوة | تم تغيير كلمة مرور مدير النظام',
+ html:frame(`<h2>تم تغيير كلمة مرور مدير النظام</h2><p>تم تعيين كلمة مرور جديدة لحساب مدير النظام وأُنهيت الجلسات المفتوحة.</p><p>إن لم تكن أنت من فعل ذلك فاحمِ بريدك الإلكتروني فورًا ثم غيّر كلمة المرور من لوحة الإدارة.</p>`),
+ text:`تم تعيين كلمة مرور جديدة لحساب مدير النظام وأُنهيت الجلسات المفتوحة.\nإن لم تكن أنت من فعل ذلك فاحمِ بريدك الإلكتروني فورًا ثم غيّر كلمة المرور من لوحة الإدارة.`
+});
+
 /**
  * Starts a reset for an e-mail address. Always resolves with no detail the caller could show: the page says the same thing whether
  * a mail was sent, the address is unknown, the account is not active, or the allowance is used up.
  */
-export async function requestPasswordReset(db:D1Database,env:InviteEnv,rawEmail:string,source:string,mailer:ResetMailer=sendAccountMail,now=Date.now()):Promise<'sent'|'ignored'>{
+export async function requestPasswordReset(db:D1Database,env:ResetEnv,rawEmail:string,source:string,mailer:ResetMailer=sendAccountMail,now=Date.now()):Promise<'sent'|'ignored'>{
  const email=normalizeResetEmail(rawEmail);if(!email)return 'ignored';
  // Both counters are always spent, so the answer's timing does not tell a real address from a made-up one by the limiter alone.
  const emailKey='email:'+await tokenHash('khotwa-reset-email|'+email);
@@ -108,19 +139,25 @@ export async function requestPasswordReset(db:D1Database,env:InviteEnv,rawEmail:
  const sourceOk=await spendAllowance(db,source,RESET_PER_SOURCE,now);
  if(!emailOk||!sourceOk)return 'ignored';
  const account=await db.prepare('SELECT a.id,a.full_name,a.email,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND a.activated_at IS NOT NULL AND s.active=1').bind(email).first<ResetAccount>();
- if(!account)return 'ignored';
+ // A school account with the address is served first; only an address that is none of theirs can be the system administrator's.
+ const admin=account?null:await currentAdmin(db,env);
+ if(!account&&admin?.email!==email)return 'ignored';
  let origin:string;try{origin=invitationOrigin(env);}catch{console.error('khotwa_password_reset_failed',{code:'APP_URL_INVALID'});await refundAllowance(db,emailKey);await reportResetFailure(db,'APP_URL_INVALID',now);return 'ignored';}
  // Only the real mailer needs the settings; a test's own mailer brings what it needs.
  const missing=mailer===sendAccountMail?mailSettingsProblem(env):null;
  if(missing){console.error('khotwa_password_reset_failed',{code:missing});await refundAllowance(db,emailKey);await reportResetFailure(db,missing,now);return 'ignored';}
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),hashed=await tokenHash(token);
- await db.batch([
+ await db.batch(account?[
   db.prepare('DELETE FROM khotwa_password_resets WHERE account_id=?').bind(account.id),
   db.prepare('INSERT INTO khotwa_password_resets(token_hash,account_id,expires_at,created_at) VALUES(?,?,?,?)').bind(hashed,account.id,now+RESET_LIFETIME_MS,new Date(now).toISOString())
+ ]:[
+  db.prepare('DELETE FROM khotwa_admin_resets').bind(),
+  db.prepare('INSERT INTO khotwa_admin_resets(token_hash,credential_version,expires_at,created_at) VALUES(?,?,?,?)').bind(hashed,admin!.version,now+RESET_LIFETIME_MS,new Date(now).toISOString())
  ]);
  const link=origin+'/reset-password?token='+token;
  try{
-  await mailer(env,{
+  if(!account)await mailer(env,adminResetMail(admin!.email,link));
+  else await mailer(env,{
    to:account.email,subject:'خطوة | استعادة كلمة المرور',
    html:frame(`<h2>استعادة كلمة المرور</h2><p>مرحباً ${safeHtml(account.full_name)}،</p><p>وصلنا طلب لتعيين كلمة مرور جديدة لحسابك في ${safeHtml(account.school_name)}. افتح الرابط الآتي خلال 30 دقيقة، وهو يعمل مرة واحدة فقط:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px;display:inline-block">تعيين كلمة مرور جديدة</a></p><p>إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.</p>`),
    text:`مرحباً ${account.full_name}،\nوصلنا طلب لتعيين كلمة مرور جديدة لحسابك في ${account.school_name}.\nافتح الرابط خلال 30 دقيقة (يعمل مرة واحدة):\n${link}\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.`
@@ -128,7 +165,7 @@ export async function requestPasswordReset(db:D1Database,env:InviteEnv,rawEmail:
   return 'sent';
  }catch(error){
   // The link was never delivered, so it is withdrawn. Only a safe name is logged: no address, token or SMTP detail.
-  await db.prepare('DELETE FROM khotwa_password_resets WHERE token_hash=?').bind(hashed).run();
+  await db.prepare(account?'DELETE FROM khotwa_password_resets WHERE token_hash=?':'DELETE FROM khotwa_admin_resets WHERE token_hash=?').bind(hashed).run();
   const code=safeFailureCode(error,env.KHOTWA_SMTP_USER||env.KHOTWA_SMTP_PASSWORD?'smtp':'resend');
   console.error('khotwa_password_reset_failed',{code:'MAIL_NOT_SENT',errorCode:code,name:error instanceof Error?error.name:'unknown'});
   await refundAllowance(db,emailKey);
@@ -141,16 +178,28 @@ export async function resetAccount(db:D1Database,token:string,now=Date.now()):Pr
  if(!/^[a-f0-9]{64}$/.test(token))return null;
  return db.prepare('SELECT a.id,a.full_name,a.email,s.name AS school_name FROM khotwa_password_resets r JOIN khotwa_accounts a ON a.id=r.account_id JOIN khotwa_schools s ON s.id=a.school_id WHERE r.token_hash=? AND r.used_at IS NULL AND r.expires_at>? AND a.active=1 AND a.activated_at IS NOT NULL AND s.active=1').bind(await tokenHash(token),now).first<ResetAccount>();
 }
+/** The administrator's link, when it is still valid for the credentials he has now. Does not spend the token. */
+async function resetAdmin(db:D1Database,env:ResetEnv,token:string,now:number,language:'ar'|'en'):Promise<ResetAccount|null>{
+ if(!/^[a-f0-9]{64}$/.test(token))return null;
+ const admin=await currentAdmin(db,env);if(!admin)return null;
+ const row=await db.prepare('SELECT 1 AS ok FROM khotwa_admin_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>? AND credential_version=?').bind(await tokenHash(token),now,admin.version).first();
+ return row?{id:ADMIN_RESET_ID,full_name:adminName(language),email:admin.email,school_name:''}:null;
+}
+/** Whose link this is: a school account's, or the system administrator's (id ADMIN_RESET_ID). Does not spend the token. */
+export async function resetTarget(db:D1Database,env:ResetEnv,token:string,now=Date.now(),language:'ar'|'en'='ar'):Promise<ResetAccount|null>{
+ return await resetAccount(db,token,now)||await resetAdmin(db,env,token,now,language);
+}
 export type ResetOutcome={ok:true;account:ResetAccount}|{ok:false;reason:'invalid'|'policy';message:string};
 /** Spends the token and sets the new password. */
-export async function completePasswordReset(db:D1Database,env:InviteEnv,token:string,password:string,confirm:string,mailer:ResetMailer=sendAccountMail,now=Date.now(),language:'ar'|'en'='ar'):Promise<ResetOutcome>{
+export async function completePasswordReset(db:D1Database,env:ResetEnv,token:string,password:string,confirm:string,mailer:ResetMailer=sendAccountMail,now=Date.now(),language:'ar'|'en'='ar'):Promise<ResetOutcome>{
  const en=language==='en';
  const invalid:ResetOutcome={ok:false,reason:'invalid',message:en?'This reset link was already used or has expired. Ask for a new one.':'رابط الاستعادة مستخدم أو منتهي الصلاحية. اطلب رابطًا جديدًا.'};
- const account=await resetAccount(db,token,now);if(!account)return invalid;
+ const account=await resetTarget(db,env,token,now,language);if(!account)return invalid;
  if(password!==confirm)return {ok:false,reason:'policy',message:en?'The two passwords do not match':'كلمتا المرور غير متطابقتين'};
  const check=checkPassword(password,{email:account.email,name:account.full_name});
  if(!check.ok)return {ok:false,reason:'policy',message:firstPasswordProblem(check,language)};
  const hashed=await tokenHash(token),passwordHash=await hashPassword(password),stamp=new Date(now).toISOString(),spent=stamp+'#'+crypto.randomUUID();
+ if(account.id===ADMIN_RESET_ID)return completeAdminReset(db,env,account,hashed,passwordHash,stamp,spent,mailer,now,invalid);
  // One batch: the token is spent and the password changes together, and only the first request to spend it can change anything.
  const results=await db.batch([
   db.prepare('UPDATE khotwa_password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?').bind(spent,hashed,now),
@@ -162,6 +211,26 @@ export async function completePasswordReset(db:D1Database,env:InviteEnv,token:st
  await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind('login:'+account.email.toLowerCase()).run();
  try{
   await mailer(env,passwordChangedMail(account));
+ }catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
+ return {ok:true,account};
+}
+/**
+ * The administrator's new password. One batch: the link is spent only if it still belongs to the credentials he has now, and only the
+ * request that spent it writes the new hash (session_version + 1 ends every administrator session). A password set here is kept in
+ * khotwa_admin_credentials, which the sign-in reads before the server settings, so the old hash in the settings stops mattering.
+ */
+async function completeAdminReset(db:D1Database,env:ResetEnv,account:ResetAccount,hashed:string,passwordHash:string,stamp:string,spent:string,mailer:ResetMailer,now:number,invalid:ResetOutcome):Promise<ResetOutcome>{
+ const admin=await currentAdmin(db,env);if(!admin)return invalid;
+ const results=await db.batch([
+  db.prepare('UPDATE khotwa_admin_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>? AND credential_version=?').bind(spent,hashed,now,admin.version),
+  db.prepare('INSERT INTO khotwa_admin_credentials(id,email,password_hash,session_version,updated_at) SELECT 1,?,?,?,? WHERE EXISTS(SELECT 1 FROM khotwa_admin_resets WHERE token_hash=? AND used_at=?) ON CONFLICT(id) DO UPDATE SET password_hash=excluded.password_hash,session_version=excluded.session_version,updated_at=excluded.updated_at WHERE khotwa_admin_credentials.session_version=?')
+   .bind(admin.email,passwordHash,admin.version+1,stamp,hashed,spent,admin.version),
+  db.prepare('DELETE FROM khotwa_admin_resets WHERE used_at IS NULL').bind()
+ ]);
+ if(!results[0].meta.changes||!results[1].meta.changes)return invalid;
+ await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind('login:'+admin.email).run();
+ try{
+  await mailer(env,adminPasswordChangedMail(admin.email));
  }catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
  return {ok:true,account};
 }

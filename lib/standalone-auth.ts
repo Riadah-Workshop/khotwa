@@ -15,7 +15,7 @@ import {loginLockKey} from './login-lock.ts';
 import {PARENT_PASSWORD_PAGE,PASSWORD_CHANGE_REQUIRED,PASSWORD_CHANGE_REQUIRED_TEXT,parentMustChangePassword,parentPasswordWall} from './parent-password.ts';
 import {nativeAppClient} from './request-origin.ts';
 import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordField,resetPage} from './auth-pages.ts';
-import {completePasswordReset,requestPasswordReset,resetAccount,sourceKey} from './password-reset.ts';
+import {completePasswordReset,requestPasswordReset,resetTarget,sourceKey} from './password-reset.ts';
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
 import {noteSignIn} from './signin-alerts.ts';
@@ -34,6 +34,7 @@ type AuthEnv={
  DB?:D1Database;
  KHOTWA_ADMIN_EMAIL?:string;
  KHOTWA_ADMIN_PASSWORD_HASH?:string;
+ KHOTWA_ADMIN_EMAIL_RESET?:string;
  KHOTWA_SESSION_SECRET?:string;
  KHOTWA_PUBLIC_ORIGINS?:string;
  KHOTWA_APP_URL?:string;KHOTWA_FROM_EMAIL?:string;RESEND_API_KEY?:string;KHOTWA_SIGNIN_ALERTS?:string;KHOTWA_SMTP_HOST?:string;KHOTWA_SMTP_PORT?:string;KHOTWA_SMTP_USER?:string;KHOTWA_SMTP_PASSWORD?:string;KHOTWA_SMTP_RELAY_URL?:string;KHOTWA_SMTP_RELAY_TOKEN?:string;
@@ -359,7 +360,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
  if(path==='/reset-password'){
   if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
   if(request.method==='GET'){
-   const token=url.searchParams.get('token')||'',english=url.searchParams.get('lang')==='en',account=await resetAccount(env.DB,token);
+   const token=url.searchParams.get('token')||'',english=url.searchParams.get('lang')==='en',account=await resetTarget(env.DB,env,token,Date.now(),english?'en':'ar');
    return {response:account?resetPage({token,fullName:account.full_name,school:account.school_name,english}):resetPage({english})};
   }
   if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};
@@ -370,7 +371,7 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
   try{
    const result=await completePasswordReset(env.DB,env,token,form.get('password')||'',form.get('confirm_password')||'',undefined,undefined,english?'en':'ar');
    if(result.ok)return {response:resetPage({done:true,english})};
-   if(result.reason==='policy'){const account=await resetAccount(env.DB,token);return {response:account?resetPage({token,fullName:account.full_name,school:account.school_name,error:result.message,english}):resetPage({english})};}
+   if(result.reason==='policy'){const account=await resetTarget(env.DB,env,token,Date.now(),english?'en':'ar');return {response:account?resetPage({token,fullName:account.full_name,school:account.school_name,error:result.message,english}):resetPage({english})};}
    return {response:resetPage({error:result.message,english})};
   }catch{return {response:new Response('Reset service unavailable',{status:503})};}
  }
