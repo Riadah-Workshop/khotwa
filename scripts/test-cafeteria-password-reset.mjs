@@ -60,8 +60,8 @@ try {
   ok(/CREATE TABLE IF NOT EXISTS `fushati_password_resets`/.test(migration) && !/DROP|ALTER|DELETE FROM|UPDATE /i.test(migration.replace(/--[^\n]*/g, '')), 'migration 0063 only adds a table');
   ok(/ON DELETE CASCADE/.test(migration), 'its links go with a deleted user');
   const pages = fs.readFileSync('lib/auth-pages.ts', 'utf8');
-  ok(pages.includes('ومدير فسحتي') && pages.includes('السائق وموظف فسحتي وولي الأمر يطلبون'), 'the page names the cafeteria administrator and says who asks their manager (Arabic)');
-  ok(pages.includes('cafeteria administrator and system administrator accounts') && pages.includes('A driver, a cafeteria employee or a parent asks'), 'and in English');
+  ok(pages.includes('ومدير فسحتي') && pages.includes('السائق وموظف فسحتي، ومن لم يضف بريدًا من أولياء الأمور، يطلبون'), 'the page names the cafeteria administrator and says who asks their manager (Arabic)');
+  ok(pages.includes('cafeteria administrator and system administrator accounts') && pages.includes('A driver, a cafeteria employee, or a parent who added no e-mail asks'), 'and in English');
   ok(fs.readFileSync('lib/app-diagnostics.ts', 'utf8').includes("['fushati_password_resets']"), 'Server health names the table when the migration is missing');
 
   // ---- the same answer for everyone ----------------------------------------------------------------------------------------------

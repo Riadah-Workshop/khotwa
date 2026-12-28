@@ -14,7 +14,8 @@ import {recordLoginStamp} from './login-stamps.ts';
 import {loginLockKey} from './login-lock.ts';
 import {PARENT_PASSWORD_PAGE,PASSWORD_CHANGE_REQUIRED,PASSWORD_CHANGE_REQUIRED_TEXT,parentMustChangePassword,parentPasswordWall} from './parent-password.ts';
 import {nativeAppClient} from './request-origin.ts';
-import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,passwordField,resetPage} from './auth-pages.ts';
+import {AUTH_CSS,PASSWORD_SCRIPT,authHeaders,confirmHint,forgotPage,parentEmailPage,passwordField,resetPage} from './auth-pages.ts';
+import {confirmParentEmail,parentEmailTarget} from './parent-email.ts';
 import {completePasswordReset,requestPasswordReset,resetTarget,sourceKey} from './password-reset.ts';
 import {PASSWORD_ALPHABET_TEXT,checkPassword,firstPasswordProblem,passwordUsesAllowedCharacters} from './password-policy.ts';
 import {verifyAgentEmailChange} from './account-profile.ts';
@@ -342,6 +343,25 @@ export async function handleKhotwaAuthentication(request:Request,env:AuthEnv):Pr
    const content=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>خطوة | تغيير البريد</title><style>${css}</style></head><body><main><h1>خطوة</h1><p>${result.ok?'تم تحديث البريد الإلكتروني بنجاح. سجل الدخول مجددًا بالبريد الجديد.':escapeHtml(result.error)}</p><a href="/login">تسجيل الدخول</a></main></body></html>`;
    return {response:new Response(content,{status:result.ok?200:400,headers:htmlHeaders})};
   }catch{return {response:new Response('Email confirmation unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
+ }
+ // A parent's e-mail: the page the mailed link opens. Opening it changes nothing; the button's POST spends the single-use link and keeps the address
+ // (lib/parent-email.ts, docs/ACCOUNT-SECURITY.md).
+ if(path==='/account/verify-parent-email'){
+  if(!env.DB)return {response:new Response('Service unavailable',{status:503})};
+  if(request.method==='GET'){
+   const token=url.searchParams.get('token')||'',english=url.searchParams.get('lang')==='en',target=await parentEmailTarget(env.DB,token);
+   return {response:parentEmailPage(target?{token,email:target.email,english}:{english})};
+  }
+  if(request.method!=='POST')return {response:new Response('Method Not Allowed',{status:405,headers:{Allow:'GET, POST'}})};
+  if(loginOriginRejection(request,env.KHOTWA_PUBLIC_ORIGINS))return {response:new Response('Forbidden',{status:403})};
+  if(!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')||Number(request.headers.get('content-length')||0)>2000)return {response:new Response('Bad Request',{status:400})};
+  const raw=await request.text();if(raw.length>2000)return {response:new Response('Bad Request',{status:400})};
+  const form=new URLSearchParams(raw),english=form.get('ui_lang')==='en';
+  try{
+   const result=await confirmParentEmail(env.DB,env,form.get('token')||'');
+   if(result.ok)return {response:parentEmailPage({done:true,email:result.email,english})};
+   return {response:parentEmailPage({english,error:result.reason==='taken'?(english?'This address cannot be used for a parent account.':'لا يمكن استخدام هذا البريد لحساب ولي أمر.'):undefined})};
+  }catch{return {response:new Response('E-mail confirmation unavailable',{status:503,headers:{'Cache-Control':'no-store'}})};}
  }
  // Forgot password: the person types an e-mail, a link is mailed when that e-mail belongs to an active account, and the page says the same
  // thing either way (lib/password-reset.ts, docs/ACCOUNT-SECURITY.md).

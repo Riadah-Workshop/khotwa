@@ -68,8 +68,9 @@ The page says the same thing whether the mail left or not, so a failure is invis
 * A mail that could not leave **does not use up the person's three tries** in the hour (the request is given back), and the link that was made is withdrawn;
   so once the setting is fixed the next try sends the mail at once.
 * Who this page serves: Student Affairs, school managers, absence officers and the transport manager (`khotwa_accounts` with an e-mail), the cafeteria administrator
-  and the system administrator (below). A **driver**, an **escort** (they sign in with an ID number), a **cafeteria employee** (agent, a mobile number or an ID) and a
-  **parent** (a mobile number) have no mail reset; the page says so under its title and tells them to ask the person who manages their account.
+  and the system administrator (below), and a **parent who added and confirmed an e-mail** (below). A **driver**, an **escort** (they sign in with an ID number), a
+  **cafeteria employee** (agent, a mobile number or an ID) and a **parent who added none** have no mail reset; the page says so under its title and tells them to
+  ask the person who manages their account.
 * Test: `scripts/test-reset-mail-failure.mjs` (36 checks).
 
 ### The system administrator (`khotwa_admin_resets`, migration 0062)
@@ -96,8 +97,30 @@ clears «must change password» (he has just chosen it), lifts the sign-in lock 
 * **Order when one address belongs to several:** a school account first, then the cafeteria administrator, then the system administrator.
 * **Left out on purpose** (asked by the owner): the **driver** and the **escort** (`khotwa_bus_accounts.kind` driver/escort: excluded in the lookup even if an address
   were ever put on the account; they sign in with an ID number and have only the stand-in «bus:<number>»), and the **cafeteria employee** (role `fushati_agent`).
-  They ask the person who manages their account. A **parent** is known by a mobile number only; no e-mail is stored for a parent, so there is nothing to mail.
+  They ask the person who manages their account. A **parent** is served only through the optional, confirmed e-mail below.
 * Test: `scripts/test-cafeteria-password-reset.mjs` (87 checks).
+
+### A parent's optional e-mail (`khotwa_parent_identities.email`, migration 0065)
+A parent is known by a mobile number, so a forgotten password used to mean asking the school. A parent may now add **an e-mail of his own, used only to recover
+the password and for security notices** (no advertising; school staff never see it; the privacy policy says so). From the portal's «More» menu › **E-mail**
+(`app/parent/account-email.tsx`, `/api/parent/email`, `lib/parent-email.ts`):
+* **Adding** asks for the current password (wrong guesses count with the password change's: ten in a quarter of an hour). The link goes to the **new** address only,
+  256-bit token kept as a SHA-256, **30 minutes, once** (`khotwa_parent_email_changes`). Opening the page (`/account/verify-parent-email`) changes nothing (mail scanners
+  open links); only its button, a POST, keeps the address. Nothing is stored on the account until then, so nobody can attach somebody else's mailbox.
+* **The same answer whatever the address:** an address that belongs to a school account, the cafeteria administrator, the system administrator or another parent gets
+  no mail and no row, and the screen says «a link was sent if the address can be used». An address still waiting is not shown anywhere (screen, data file), because it
+  would say which addresses cannot be used. The unique index (`khotwa_parent_identities_email_idx`) also refuses a second holder at the moment of confirming.
+* **Limits:** five requests an hour per parent, three mails an hour to one address. A mail that cannot leave is told to the parent (he is present), withdrawn, not
+  counted, and kept as one line in Server health (route `/api/parent/email`).
+* **Changing** tells the address he had (a masked new one) twice, when asked and when confirmed; **removing** (asks the password too) tells it once. Either way a reset link
+  mailed to the old address stops working.
+* **«Forgot password»** (`/forgot-password`) then serves him last in the order (school account, cafeteria administrator, system administrator, parent), only for a
+  **confirmed** address and only while the number still has a school. The link (`khotwa_parent_resets`) is tied to his `session_version` and to the address, so a password
+  change, a reset by the school, «sign out everywhere» or a change of the address makes it worthless. A new password goes through the shared rule (his mobile number
+  and the address's name are refused), **ends every session of his**, clears «must change the temporary password», lifts the sign-in lock and is mailed to him as a notice.
+* **Deleting** the parent's last school (`app/api/admin` delete-parent) deletes the address and both kinds of link; **«Download my data»** lists the confirmed address.
+* The school's own parent screen (`app/api/parents`) never reads or returns it; resetting a parent's password there still gives a temporary password and ends sessions.
+* Test: `scripts/test-parent-email.mjs` (169 checks).
 
 * Apply migration `0041_password_resets.sql` (two small tables) and, for the system administrator and the cafeteria administrator, `0062_admin_password_resets.sql` and `0063_cafeteria_password_resets.sql` (one small table each). **Server health** names `khotwa_password_resets` / `khotwa_reset_limits` / `khotwa_admin_resets` / `fushati_password_resets` if they are missing.
 

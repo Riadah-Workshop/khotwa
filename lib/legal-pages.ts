@@ -60,6 +60,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     'أولياء الأمور:',
     {list: [
      'رقم الجوال (وهو اسم الدخول) وكلمة المرور محفوظة بصيغة مشفّرة غير قابلة للاسترجاع، والمدارس والأبناء المرتبطون بهذا الرقم.',
+     'بريد إلكتروني اختياري يضيفه ولي الأمر من بوابته ليستعيد به كلمة المرور إن نسيها وليصله به تنبيه أمني. لا يُحفظ إلا بعد أن يفتح ولي الأمر رابطًا يصل إلى البريد نفسه، ويُطلب فيه إدخال كلمة المرور الحالية. ولا يراه منسوبو المدرسة.',
      'طلبات الاستئذان التي يرسلها ولي الأمر (الابن والتاريخ والسبب) وردّ المدرسة عليها.',
      'أعذار الغياب وإبلاغاته التي يرسلها ولي الأمر: الابن ونوع الغياب (موعد في مستشفى أو مستوصف، أو إجازة مرضية، أو سفر، أو ظرف أسري، أو سبب آخر) والأيام والسبب الذي يكتبه إن شاء، ومرفق اختياري مثل تقرير طبي (ملف PDF أو JPG واحد حتى 2 ميجابايت)، واسم أول من اطّلع عليه في المدرسة.',
      'ردّ ولي الأمر على الرحلات والأنشطة التي ترسلها المدرسة للموافقة (موافق، أو غير موافق مع السبب والملاحظة)، وتفاصيل النشاط كما وصلته (المكان والأوقات والمشرف والتكلفة وطريقة الدفع). لا يتم أي دفع عبر خطوة.',
@@ -88,7 +89,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
      'لتشغيل عمل المدرسة في خطوة: تسجيل الحضور والحالات ومتابعتها، وعرض بيانات الأبناء لأولياء أمورهم، والرد على طلبات الاستئذان، وتسجيل الزوار، وإدارة الرحلات والمقصف.',
      'لإيصال ما يرسله ولي الأمر إلى المدرسة: إبلاغات الغياب (فيظهر الطالب غائبًا في قائمة اليوم دون اتصال بالأسرة)، وردوده على الرحلات والأنشطة، والشكاوى والرد عليها، وجهات الطوارئ والملاحظات.',
      'لتسجيل الدخول وحماية الحسابات.',
-     'لإرسال الرسائل التي تحتاجها الخدمة بالبريد: الدعوات، واستعادة كلمة المرور، وتأكيد تغيير البريد، والتنبيه عند تغيير كلمة المرور، وتنبيهات وصول منسوبي المقصف إن فعّلها مدير المقصف.',
+     'لإرسال الرسائل التي تحتاجها الخدمة بالبريد: الدعوات، واستعادة كلمة المرور (ومنها لولي الأمر الذي أضاف بريده)، وتأكيد تغيير البريد أو إضافته، والتنبيه عند تغيير كلمة المرور، وتنبيهات وصول منسوبي المقصف إن فعّلها مدير المقصف.',
      'لإصلاح الأعطال والمحافظة على عمل الخدمة.',
     ]},
     'لا نبيع البيانات الشخصية، ولا نستخدمها للإعلانات، ولا يتتبّع خطوة الأشخاص عبر التطبيقات أو المواقع الأخرى، ولا يحتوي على إعلانات أو أدوات تحليل من جهات أخرى.',
@@ -148,7 +149,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
      'سجل الدخول يُحذف بعد 180 يومًا، وسجل التنبيهات المرسلة بعد 14 يومًا.',
      'الطالب المؤرشف تبقى سجلاته كاملة. والطالب الذي يحذفه مدير النظام يمكن استرجاعه خلال 30 يومًا.',
      'حذف مدرسة يحذف رابط بوابة زوارها وزياراتها وسجلها.',
-     'رمز تنبيهات الجوال يُحذف عند تسجيل الخروج أو حذف حساب ولي الأمر.',
+     'رمز تنبيهات الجوال يُحذف عند تسجيل الخروج أو حذف حساب ولي الأمر. وبريد ولي الأمر يُحذف عند إزالته منه أو عند حذف حسابه، وروابط التأكيد والاستعادة التي لم تُستعمل تنتهي بعد 30 دقيقة.',
      'حذف الطالب أو المدرسة يحذف ما يرتبط به من إبلاغات الغياب ومرفقاتها والشكاوى ومحادثاتها وجهات الطوارئ والملاحظات وردود الرحلات والأنشطة. وإلغاء إبلاغ الغياب قبل يومه الأول يحذفه ويحذف مرفقه. ولولي الأمر تعديل جهات الطوارئ والملاحظات أو حذفها في أي وقت.',
     ]},
     'وما عدا ذلك يبقى ما دامت المدرسة تستخدم خطوة. [TO FILL: مدة الاحتفاظ بكل نوع من السجلات بعد انتقال الطالب أو تخرجه، وبعد توقف المدرسة عن استخدام خطوة، ومدة بقاء النسخ الاحتياطية]',
@@ -156,7 +157,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    {id: 'rights', title: '8. حقوقك وكيف تطلبها', body: [
     'بحسب نظام حماية البيانات الشخصية لك أن تعرف كيف تُعالج بياناتك، وأن تطّلع عليها وتحصل على نسخة منها، وأن تطلب تصحيحها أو حذفها، وأن تسحب موافقتك حيث كانت الموافقة هي الأساس.',
     {list: [
-     'ولي الأمر: تواصل أولًا مع مدرسة ابنك؛ فهي التي تدير سجلاته وتستطيع تصحيحها في خطوة وطلب حذفها منا. ويمكنك أيضًا مراسلتنا على [TO FILL: بريد أو قناة التواصل الخاصة بالخصوصية]، وسننقل طلبك إلى المدرسة ونساعدها في تنفيذه.',
+     'ولي الأمر: تواصل أولًا مع مدرسة ابنك؛ فهي التي تدير سجلاته وتستطيع تصحيحها في خطوة وطلب حذفها منا. ويمكنك أيضًا مراسلتنا على [TO FILL: بريد أو قناة التواصل الخاصة بالخصوصية]، وسننقل طلبك إلى المدرسة ونساعدها في تنفيذه. وتضيف بريدك أو تغيّره أو تزيله بنفسك من بوابة ولي الأمر (قائمة «المزيد» ثم «البريد الإلكتروني»).',
      'المدرسة: تستطيع طلب نسخة من جميع بيانات مدرستها أو حذفها بمراسلتنا.',
      'منسوبو المدرسة (وكيل شؤون الطلاب ومدير المدرسة ومسؤول الغياب): يغيّر كلٌّ منهم بريده وكلمة مروره من صفحة «حسابي» متى كانت متاحة لحسابه، ومن لا تتاح له يطلب ذلك من مدير النظام.',
      'نرد على الطلبات خلال [TO FILL: مدة الرد على الطلبات بحسب اللائحة].',
@@ -216,6 +217,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
     'Parents and guardians:',
     {list: [
      'Mobile number (which is the sign-in name), the password stored only in a one-way hashed form, and the schools and children linked to that number.',
+     'An optional e-mail address the parent adds in the portal, to recover the password if it is forgotten and to receive a security notice. It is kept only after the parent opens a link sent to that address, and the current password is asked for. School staff do not see it.',
      'Leave requests the parent sends (child, date, reason) and the school’s answer.',
      'Absence excuses and notices the parent sends: the child, the kind of absence (a hospital or clinic appointment, sick leave, travel, a family matter, or another reason), the days and the reason if the parent writes one, an optional attachment such as a medical report (one PDF or JPG file, up to 2 MB), and the name of the first person at the school who read it.',
      'The parent’s answer to trips and activities the school sends for approval (yes, or no with the reason and a note), and the activity’s details as the parent received them (place, times, supervisor, cost and how to pay). No payment is made through Khotwa.',
@@ -244,7 +246,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
      'To run the school’s work in Khotwa: recording and following up attendance and cases, showing parents their children’s records, answering leave requests, registering visitors, and running trips and the cafeteria.',
      'To pass on to the school what a parent sends: absence notices (so the child shows as absent on the day’s list without a call to the family), answers to trips and activities, complaints and the school’s replies, and emergency contacts and notes.',
      'To sign people in and keep accounts safe.',
-     'To send the e-mails the service needs: invitations, password reset, e-mail change confirmation, a notice when a password changes, and cafeteria staff arrival notices if a cafeteria administrator switches them on.',
+     'To send the e-mails the service needs: invitations, password reset (including for a parent who added an e-mail), confirmation when an e-mail is changed or added, a notice when a password changes, and cafeteria staff arrival notices if a cafeteria administrator switches them on.',
      'To fix problems and keep the service working.',
     ]},
     'We do not sell personal data or use it for advertising. Khotwa does not track people across other apps or websites, and contains no advertising or third-party analytics.',
@@ -304,7 +306,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
      'Sign-in records are deleted after 180 days, and the record of sent notifications after 14 days.',
      'An archived student keeps all records. A student deleted by the system administrator can be restored for 30 days.',
      'Deleting a school deletes its visitor portal link, its visits and their history.',
-     'A phone’s notification token is deleted at sign-out or when the parent account is deleted.',
+     'A phone’s notification token is deleted at sign-out or when the parent account is deleted. A parent’s e-mail is deleted when the parent removes it or the account is deleted, and confirmation and reset links that were not used expire after 30 minutes.',
      'Deleting a student or a school deletes the absence notices and their attachments, complaints and their conversations, emergency contacts and notes, and answers to trips and activities that belong to it. Cancelling an absence notice before its first day deletes it and its attachment. A parent can change or delete their emergency contacts and notes at any time.',
     ]},
     'Everything else is kept while the school uses Khotwa. [TO FILL: how long each kind of record is kept after a student leaves or graduates, after a school stops using Khotwa, and how long backups are kept]',
@@ -312,7 +314,7 @@ export const PRIVACY: Record<LegalLanguage, LegalDocument> = {
    {id: 'rights', title: '8. Your rights and how to ask', body: [
     'Under the Personal Data Protection Law you can be told how your data is processed, see it and get a copy, ask for it to be corrected or deleted, and withdraw consent where consent is the basis.',
     {list: [
-     'Parents: contact your child’s school first; it manages the child’s records, can correct them in Khotwa and can ask us to delete them. You can also write to us at [TO FILL: privacy contact e-mail or channel]; we will pass your request to the school and help it carry it out.',
+     'Parents: contact your child’s school first; it manages the child’s records, can correct them in Khotwa and can ask us to delete them. You can also write to us at [TO FILL: privacy contact e-mail or channel]; we will pass your request to the school and help it carry it out. You add, change or remove your e-mail yourself in the parent portal (the “More” menu, then “E-mail”).',
      'Schools: ask us for a copy of all the school’s data, or for its deletion.',
      'School staff (the Student Affairs agent, the school manager and the absence officer): each changes their e-mail and password on the «My account» page where their account has it; anyone whose account does not have it can ask the system administrator.',
      'We answer requests within [TO FILL: response time for requests under the regulations].',

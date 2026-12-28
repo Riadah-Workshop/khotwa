@@ -64,6 +64,7 @@ POLICY['/api/admin/bus-tracking'] = ['admin', 'adminInSchool']; // the system ad
 POLICY['/api/admin/bus-school-place'] = ['admin', 'adminInSchool']; // where each school is, for its transport: the system administrator only (checked in test-admin-school-place.mjs)
 POLICY['/api/parent/status'] = ['parent'];
 POLICY['/api/parent/password'] = ['parent'];
+POLICY['/api/parent/email'] = ['parent']; // a parent's optional e-mail for recovering the password (checked in test-parent-email.mjs)
 POLICY['/api/parent/push'] = ['parent']; // a parent's phone registers for push notifications (checked in test-push-routes.mjs)
 POLICY['/api/parent/leave'] = ['parent']; // a parent's leave requests (checked in test-leave-requests.mjs)
 POLICY['/api/parent/absence'] = ['parent']; // a parent's absence notices (checked in test-absence-notices.mjs)

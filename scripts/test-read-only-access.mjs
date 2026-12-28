@@ -68,6 +68,7 @@ const OWN_PROTECTION={
  'fushati/subscription/route.ts':'only the cafeteria administrator (pays) and the system administrator (everything else) are served; every operation checks its role inside the route, and the gateway keeps the school manager out of this path',
  'fushati/route.ts':'cafeteria roles are checked per operation inside the route',
  'parent/password/route.ts':'parent changes the own password only',
+ 'parent/email/route.ts':'a parent adds, changes and removes the own optional e-mail only, with the current password asked every time; the route refuses every other role, and the gateway keeps every other role out of /api/parent/',
  'parent/leave/route.ts':'a parent asks for her own children and takes back her own requests only; the gateway keeps every other role out of /api/parent/',
  'parent/absence/route.ts':'a parent reports her own children absent and changes or cancels her own notices only; the gateway keeps every other role out of /api/parent/',
  'parent/complaints/route.ts':'a parent opens, answers, reads and closes his own children\'s complaints only (each child must be on his own grant); the gateway keeps every other role out of /api/parent/',

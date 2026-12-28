@@ -211,6 +211,9 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_admin_resets'],
   // The cafeteria administrator's reset link (migration 0063).
   ['fushati_password_resets'],
+  // A parent's optional e-mail: its confirmation link and the reset link (migration 0065); the address itself is two columns of khotwa_parent_identities.
+  ['khotwa_parent_email_changes'],
+  ['khotwa_parent_resets'],
   ['khotwa_change_log'],
   ['khotwa_push_devices'],
   ['khotwa_push_sent'],
