@@ -12,9 +12,14 @@
  * The system administrator is served too (migration 0062), by the same rules, unless the owner turns it off (KHOTWA_ADMIN_EMAIL_RESET=off):
  * the link goes only to the administrator's own e-mail, it belongs to the credentials as they were when it was made (any later change
  * of them, in the console or by another reset, makes it worthless), and a school account with the same e-mail is served first.
+ *
+ * The cafeteria (Fushati) administrator is served the same way (migration 0063, fushati_password_resets). Nobody else is: a cafeteria
+ * agent (an employee), a driver and an escort have no e-mail to send to (the driver and the escort have a stand-in «bus:<number>»), and a
+ * parent is known by a mobile number only.
  */
 import {hashPassword} from './account-security.ts';
 import {adminCredentials} from './admin-credentials.ts';
+import {cafeteriaLockKeys} from './login-lock.ts';
 import {sendHostingerSmtp} from './hostinger-smtp.ts';
 import {hex} from './crypto-utils.ts';
 import {invitationOrigin,safeFailureCode,safeHtml,tokenHash,type InviteEnv,type InviteFailureCode} from './deputy-invites.ts';
@@ -28,7 +33,9 @@ export const RESET_PER_EMAIL=3;
 export const RESET_PER_SOURCE=20;
 export type ResetMail={to:string;subject:string;html:string;text:string};
 export type ResetMailer=(env:InviteEnv,mail:ResetMail)=>Promise<void>;
-export type ResetAccount={id:string;full_name:string;email:string;school_name:string};
+/** Whose link it is: a school account (khotwa_accounts), the cafeteria administrator (fushati_users) or the system administrator. */
+export type ResetKind='account'|'cafeteria'|'admin';
+export type ResetAccount={id:string;full_name:string;email:string;school_name:string;kind?:ResetKind};
 
 export function normalizeResetEmail(value:string):string|null{
  const email=value.trim().toLowerCase();
@@ -126,7 +133,59 @@ const adminPasswordChangedMail=(email:string):ResetMail=>({
  html:frame(`<h2>تم تغيير كلمة مرور مدير النظام</h2><p>تم تعيين كلمة مرور جديدة لحساب مدير النظام وأُنهيت الجلسات المفتوحة.</p><p>إن لم تكن أنت من فعل ذلك فاحمِ بريدك الإلكتروني فورًا ثم غيّر كلمة المرور من لوحة الإدارة.</p>`),
  text:`تم تعيين كلمة مرور جديدة لحساب مدير النظام وأُنهيت الجلسات المفتوحة.\nإن لم تكن أنت من فعل ذلك فاحمِ بريدك الإلكتروني فورًا ثم غيّر كلمة المرور من لوحة الإدارة.`
 });
+const cafeteriaResetMail=(user:{full_name:string;email:string},link:string):ResetMail=>({
+ to:user.email,subject:'فسحتي | استعادة كلمة المرور',
+ html:frame(`<h2>استعادة كلمة المرور</h2><p>مرحباً ${safeHtml(user.full_name)}،</p><p>وصلنا طلب لتعيين كلمة مرور جديدة لحسابك في فسحتي. افتح الرابط الآتي خلال 30 دقيقة، وهو يعمل مرة واحدة فقط:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px;display:inline-block">تعيين كلمة مرور جديدة</a></p><p>إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.</p>`),
+ text:`مرحباً ${user.full_name}،\nوصلنا طلب لتعيين كلمة مرور جديدة لحسابك في فسحتي.\nافتح الرابط خلال 30 دقيقة (يعمل مرة واحدة):\n${link}\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.`
+});
+const cafeteriaPasswordChangedMail=(user:{full_name:string;email:string}):ResetMail=>({
+ to:user.email,subject:'فسحتي | تم تغيير كلمة المرور',
+ html:frame(`<h2>تم تغيير كلمة المرور</h2><p>مرحباً ${safeHtml(user.full_name)}،</p><p>تم تعيين كلمة مرور جديدة لحسابك في فسحتي وأُنهيت الجلسات المفتوحة.</p><p>إن لم تكن أنت من فعل ذلك فتواصل مع مدير النظام فورًا.</p>`),
+ text:`مرحباً ${user.full_name}،\nتم تعيين كلمة مرور جديدة لحسابك في فسحتي وأُنهيت الجلسات المفتوحة.\nإن لم تكن أنت من فعل ذلك فتواصل مع مدير النظام فورًا.`
+});
 
+/** How a link is held for one kind of person, how it is taken back when the mail cannot leave, and the mail that carries it. */
+type Pending={hold:(hashed:string,now:number)=>D1PreparedStatement[];withdraw:string;mail:(link:string)=>ResetMail};
+/**
+ * Whose address this is. A school account (Student Affairs, manager, absence officer, bus operator) is served first, then the cafeteria
+ * administrator, then the system administrator. A driver and an escort (who sign in with an ID number) are left out even if an address
+ * was ever put on their account, and so is a cafeteria agent (an employee); a parent is known by a mobile number only.
+ */
+async function findPending(db:D1Database,env:ResetEnv,email:string):Promise<Pending|null>{
+ const account=await db.prepare('SELECT a.id,a.full_name,a.email,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND a.activated_at IS NOT NULL AND s.active=1 AND NOT EXISTS(SELECT 1 FROM khotwa_bus_accounts b WHERE b.account_id=a.id AND b.kind IN (\'driver\',\'escort\'))').bind(email).first<ResetAccount>();
+ if(account)return {
+  hold:(hashed,now)=>[
+   db.prepare('DELETE FROM khotwa_password_resets WHERE account_id=?').bind(account.id),
+   db.prepare('INSERT INTO khotwa_password_resets(token_hash,account_id,expires_at,created_at) VALUES(?,?,?,?)').bind(hashed,account.id,now+RESET_LIFETIME_MS,new Date(now).toISOString())
+  ],
+  withdraw:'DELETE FROM khotwa_password_resets WHERE token_hash=?',
+  mail:link=>({
+   to:account.email,subject:'خطوة | استعادة كلمة المرور',
+   html:frame(`<h2>استعادة كلمة المرور</h2><p>مرحباً ${safeHtml(account.full_name)}،</p><p>وصلنا طلب لتعيين كلمة مرور جديدة لحسابك في ${safeHtml(account.school_name)}. افتح الرابط الآتي خلال 30 دقيقة، وهو يعمل مرة واحدة فقط:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px;display:inline-block">تعيين كلمة مرور جديدة</a></p><p>إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.</p>`),
+   text:`مرحباً ${account.full_name}،\nوصلنا طلب لتعيين كلمة مرور جديدة لحسابك في ${account.school_name}.\nافتح الرابط خلال 30 دقيقة (يعمل مرة واحدة):\n${link}\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.`
+  })
+ };
+ // Only the administrator of the cafeteria: never an agent (an employee), who signs in with a mobile number or an ID.
+ const manager=await db.prepare("SELECT id,full_name,email,session_version FROM fushati_users WHERE email=? AND role='fushati_admin' AND active=1 AND activated_at IS NOT NULL").bind(email).first<{id:string;full_name:string;email:string;session_version:number}>();
+ if(manager)return {
+  hold:(hashed,now)=>[
+   db.prepare('DELETE FROM fushati_password_resets WHERE user_id=?').bind(manager.id),
+   db.prepare('INSERT INTO fushati_password_resets(token_hash,user_id,credential_version,expires_at,created_at) VALUES(?,?,?,?,?)').bind(hashed,manager.id,manager.session_version,now+RESET_LIFETIME_MS,new Date(now).toISOString())
+  ],
+  withdraw:'DELETE FROM fushati_password_resets WHERE token_hash=?',
+  mail:link=>cafeteriaResetMail(manager,link)
+ };
+ const admin=await currentAdmin(db,env);
+ if(admin?.email===email)return {
+  hold:(hashed,now)=>[
+   db.prepare('DELETE FROM khotwa_admin_resets').bind(),
+   db.prepare('INSERT INTO khotwa_admin_resets(token_hash,credential_version,expires_at,created_at) VALUES(?,?,?,?)').bind(hashed,admin.version,now+RESET_LIFETIME_MS,new Date(now).toISOString())
+  ],
+  withdraw:'DELETE FROM khotwa_admin_resets WHERE token_hash=?',
+  mail:link=>adminResetMail(admin.email,link)
+ };
+ return null;
+}
 /**
  * Starts a reset for an e-mail address. Always resolves with no detail the caller could show: the page says the same thing whether
  * a mail was sent, the address is unknown, the account is not active, or the allowance is used up.
@@ -138,34 +197,21 @@ export async function requestPasswordReset(db:D1Database,env:ResetEnv,rawEmail:s
  const emailOk=await spendAllowance(db,emailKey,RESET_PER_EMAIL,now);
  const sourceOk=await spendAllowance(db,source,RESET_PER_SOURCE,now);
  if(!emailOk||!sourceOk)return 'ignored';
- const account=await db.prepare('SELECT a.id,a.full_name,a.email,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND a.activated_at IS NOT NULL AND s.active=1').bind(email).first<ResetAccount>();
- // A school account with the address is served first; only an address that is none of theirs can be the system administrator's.
- const admin=account?null:await currentAdmin(db,env);
- if(!account&&admin?.email!==email)return 'ignored';
+ const pending=await findPending(db,env,email);
+ if(!pending)return 'ignored';
  let origin:string;try{origin=invitationOrigin(env);}catch{console.error('khotwa_password_reset_failed',{code:'APP_URL_INVALID'});await refundAllowance(db,emailKey);await reportResetFailure(db,'APP_URL_INVALID',now);return 'ignored';}
  // Only the real mailer needs the settings; a test's own mailer brings what it needs.
  const missing=mailer===sendAccountMail?mailSettingsProblem(env):null;
  if(missing){console.error('khotwa_password_reset_failed',{code:missing});await refundAllowance(db,emailKey);await reportResetFailure(db,missing,now);return 'ignored';}
  const token=hex(crypto.getRandomValues(new Uint8Array(32))),hashed=await tokenHash(token);
- await db.batch(account?[
-  db.prepare('DELETE FROM khotwa_password_resets WHERE account_id=?').bind(account.id),
-  db.prepare('INSERT INTO khotwa_password_resets(token_hash,account_id,expires_at,created_at) VALUES(?,?,?,?)').bind(hashed,account.id,now+RESET_LIFETIME_MS,new Date(now).toISOString())
- ]:[
-  db.prepare('DELETE FROM khotwa_admin_resets').bind(),
-  db.prepare('INSERT INTO khotwa_admin_resets(token_hash,credential_version,expires_at,created_at) VALUES(?,?,?,?)').bind(hashed,admin!.version,now+RESET_LIFETIME_MS,new Date(now).toISOString())
- ]);
+ await db.batch(pending.hold(hashed,now));
  const link=origin+'/reset-password?token='+token;
  try{
-  if(!account)await mailer(env,adminResetMail(admin!.email,link));
-  else await mailer(env,{
-   to:account.email,subject:'خطوة | استعادة كلمة المرور',
-   html:frame(`<h2>استعادة كلمة المرور</h2><p>مرحباً ${safeHtml(account.full_name)}،</p><p>وصلنا طلب لتعيين كلمة مرور جديدة لحسابك في ${safeHtml(account.school_name)}. افتح الرابط الآتي خلال 30 دقيقة، وهو يعمل مرة واحدة فقط:</p><p><a href="${safeHtml(link)}" style="background:#0f766c;color:#fff;padding:12px 18px;text-decoration:none;border-radius:8px;display:inline-block">تعيين كلمة مرور جديدة</a></p><p>إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.</p>`),
-   text:`مرحباً ${account.full_name}،\nوصلنا طلب لتعيين كلمة مرور جديدة لحسابك في ${account.school_name}.\nافتح الرابط خلال 30 دقيقة (يعمل مرة واحدة):\n${link}\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.`
-  });
+  await mailer(env,pending.mail(link));
   return 'sent';
  }catch(error){
   // The link was never delivered, so it is withdrawn. Only a safe name is logged: no address, token or SMTP detail.
-  await db.prepare(account?'DELETE FROM khotwa_password_resets WHERE token_hash=?':'DELETE FROM khotwa_admin_resets WHERE token_hash=?').bind(hashed).run();
+  await db.prepare(pending.withdraw).bind(hashed).run();
   const code=safeFailureCode(error,env.KHOTWA_SMTP_USER||env.KHOTWA_SMTP_PASSWORD?'smtp':'resend');
   console.error('khotwa_password_reset_failed',{code:'MAIL_NOT_SENT',errorCode:code,name:error instanceof Error?error.name:'unknown'});
   await refundAllowance(db,emailKey);
@@ -183,11 +229,19 @@ async function resetAdmin(db:D1Database,env:ResetEnv,token:string,now:number,lan
  if(!/^[a-f0-9]{64}$/.test(token))return null;
  const admin=await currentAdmin(db,env);if(!admin)return null;
  const row=await db.prepare('SELECT 1 AS ok FROM khotwa_admin_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>? AND credential_version=?').bind(await tokenHash(token),now,admin.version).first();
- return row?{id:ADMIN_RESET_ID,full_name:adminName(language),email:admin.email,school_name:''}:null;
+ return row?{id:ADMIN_RESET_ID,full_name:adminName(language),email:admin.email,school_name:'',kind:'admin'}:null;
 }
-/** Whose link this is: a school account's, or the system administrator's (id ADMIN_RESET_ID). Does not spend the token. */
+/** The cafeteria administrator's link, when it is still valid for the credentials he has now. Does not spend the token. */
+async function resetCafeteria(db:D1Database,token:string,now:number):Promise<ResetAccount|null>{
+ if(!/^[a-f0-9]{64}$/.test(token))return null;
+ const row=await db.prepare("SELECT u.id,u.full_name,u.email FROM fushati_password_resets r JOIN fushati_users u ON u.id=r.user_id WHERE r.token_hash=? AND r.used_at IS NULL AND r.expires_at>? AND r.credential_version=u.session_version AND u.role='fushati_admin' AND u.active=1 AND u.activated_at IS NOT NULL").bind(await tokenHash(token),now).first<{id:string;full_name:string;email:string}>();
+ return row?{...row,school_name:'فسحتي',kind:'cafeteria'}:null;
+}
+/** Whose link this is: a school account's, the cafeteria administrator's, or the system administrator's. Does not spend the token. */
 export async function resetTarget(db:D1Database,env:ResetEnv,token:string,now=Date.now(),language:'ar'|'en'='ar'):Promise<ResetAccount|null>{
- return await resetAccount(db,token,now)||await resetAdmin(db,env,token,now,language);
+ const account=await resetAccount(db,token,now);
+ if(account)return {...account,kind:'account'};
+ return await resetCafeteria(db,token,now)||await resetAdmin(db,env,token,now,language);
 }
 export type ResetOutcome={ok:true;account:ResetAccount}|{ok:false;reason:'invalid'|'policy';message:string};
 /** Spends the token and sets the new password. */
@@ -199,7 +253,8 @@ export async function completePasswordReset(db:D1Database,env:ResetEnv,token:str
  const check=checkPassword(password,{email:account.email,name:account.full_name});
  if(!check.ok)return {ok:false,reason:'policy',message:firstPasswordProblem(check,language)};
  const hashed=await tokenHash(token),passwordHash=await hashPassword(password),stamp=new Date(now).toISOString(),spent=stamp+'#'+crypto.randomUUID();
- if(account.id===ADMIN_RESET_ID)return completeAdminReset(db,env,account,hashed,passwordHash,stamp,spent,mailer,now,invalid);
+ if(account.kind==='admin')return completeAdminReset(db,env,account,hashed,passwordHash,stamp,spent,mailer,now,invalid);
+ if(account.kind==='cafeteria')return completeCafeteriaReset(db,env,account,hashed,passwordHash,spent,mailer,now,invalid);
  // One batch: the token is spent and the password changes together, and only the first request to spend it can change anything.
  const results=await db.batch([
   db.prepare('UPDATE khotwa_password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?').bind(spent,hashed,now),
@@ -231,6 +286,26 @@ async function completeAdminReset(db:D1Database,env:ResetEnv,account:ResetAccoun
  await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind('login:'+admin.email).run();
  try{
   await mailer(env,adminPasswordChangedMail(admin.email));
+ }catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
+ return {ok:true,account};
+}
+/**
+ * The cafeteria administrator's new password. One batch: the link is spent only if it still belongs to the credentials he has, and only
+ * the request that spent it writes the new hash (session_version + 1 ends every session of his; «must change password» is cleared,
+ * because he has just chosen it).
+ */
+async function completeCafeteriaReset(db:D1Database,env:ResetEnv,account:ResetAccount,hashed:string,passwordHash:string,spent:string,mailer:ResetMailer,now:number,invalid:ResetOutcome):Promise<ResetOutcome>{
+ const user=await db.prepare("SELECT session_version,login_identifier FROM fushati_users WHERE id=? AND role='fushati_admin' AND active=1 AND activated_at IS NOT NULL").bind(account.id).first<{session_version:number;login_identifier:string}>();
+ if(!user)return invalid;
+ const results=await db.batch([
+  db.prepare('UPDATE fushati_password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>? AND credential_version=?').bind(spent,hashed,now,user.session_version),
+  db.prepare("UPDATE fushati_users SET password_hash=?,session_version=session_version+1,must_change_password=0 WHERE id=? AND role='fushati_admin' AND active=1 AND session_version=? AND EXISTS(SELECT 1 FROM fushati_password_resets WHERE token_hash=? AND used_at=?)").bind(passwordHash,account.id,user.session_version,hashed,spent),
+  db.prepare('DELETE FROM fushati_password_resets WHERE user_id=? AND used_at IS NULL').bind(account.id)
+ ]);
+ if(!results[0].meta.changes||!results[1].meta.changes)return invalid;
+ for(const key of cafeteriaLockKeys({email:account.email,login_identifier:user.login_identifier}))await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind(key).run();
+ try{
+  await mailer(env,cafeteriaPasswordChangedMail(account));
  }catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
  return {ok:true,account};
 }
