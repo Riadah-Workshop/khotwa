@@ -208,6 +208,40 @@ All signed with HMAC-SHA256 (`KHOTWA_SESSION_SECRET`), carrying **no name and no
 * **Sticker behind the bus** `KR1.<school>.<bus>.<version>.<mac>` — renewing it (operator, while no trip is open) invalidates the old sticker.
 * **Reader key** `KD1.<device>.<48 hex>` — shown **once** when the operator adds the reader; only a hash is kept.
 
+## Ways to read a child
+
+Whatever the way, the answer is the same: the server decides who the child is and what the scan means (`lib/bus-http.ts` `resolveCard`, `lib/bus-rules.ts`
+`scanDecision`). Nothing about the child is decided on the phone.
+
+**What can be read**
+
+* **The bus card** (`KB1.…`, above) — always. Signed, replaceable when lost.
+* **The school barcode** — the 16-digit Code 128 printed in «بطاقات الباركود» (the one attendance reads), so a school that already printed it needs no second card.
+  It is an **option, off by default**: the operations manager switches it on under *Cards → What the buses read* (`op: 'set-scan-options'`, column
+  `khotwa_bus_settings.school_barcode`, migration 0064). The number is the first 12 hex digits of the student's id written as 16 decimal digits
+  (`barcodeForStudent`, `lib/attendance.ts`); it is **not signed and cannot be replaced** when lost, which is why it is not on unless the school asks for it.
+  Arabic-Indic and Persian digits typed by a keyboard are accepted. The number must match **exactly one active student of this school**: a number nobody owns,
+  a child of another school, a child who left, or two children that share a number all answer «no such student» and write nothing.
+  With the option off, the same text answers «bad code» as before.
+
+**How it is read**
+
+* **The driver's phone camera** (default). One camera reads both the QR and the linear barcode (`BrowserMultiFormatReader`).
+* **An external reader (Bluetooth or USB)** that types the code and presses Enter: the driver picks *External reader* on the scan card; the phone stops the camera,
+  keeps the cursor in the box between readings and does not raise the on-screen keyboard. The choice is remembered on that phone (`khotwa:bus-reader`).
+* **A reader fixed in the bus** (below), which sends to `/api/bus-device`; it reads the same codes, with the same option.
+* **Typing the code** in the box, which is also how a keyboard-wedge reader works.
+
+**In, then out, in turn**
+
+The scan card has three kinds: *Automatic* (the default), *Boarding only*, *Leaving only*. **Automatic** is what a morning looks like: the first reading of a
+child puts him on the bus (in), the next takes him off (out), the next puts him on again, and so on for every child separately. The same card shown again
+within a minute is the same showing, not a second one (`DOUBLE_SCAN_SECONDS`). The kind chosen is remembered on that phone (`khotwa:bus-scan-wish`).
+A reading made with no signal waits on the phone and is sent when the signal returns, with its own time, exactly as for the QR.
+
+**Not in this version:** placing a child on a route (`set-rider`) still takes the bus card only; the native iOS app's scanner was not changed here and may still read
+only the QR (it has not been tried on a device).
+
 ## Readers fixed in the bus
 
 A reader or camera needs no account. It sends over the internet:

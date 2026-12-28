@@ -2,6 +2,7 @@
 // problem is answered with, and turning a scanned text into a child of this school.
 import {readCode} from './bus-card.ts';
 import {cardIsCurrent} from './bus-setup.ts';
+import {schoolBarcodeOf, scanOptionsOf, studentOfSchoolBarcode} from './bus-scan-options.ts';
 import {BUS_PROBLEMS} from './bus-rules.ts';
 import type {BusProblem} from './bus-rules.ts';
 import type {Student} from './bus-trips.ts';
@@ -54,7 +55,15 @@ export function statusOf(problem: BusProblem): number {
 export async function resolveCard(db: D1Database, tenant: D1Database, input: {secret: string | undefined; schoolId: string; text: unknown}): Promise<{ok: true; student: Student} | {ok: false; problem: BusProblem}> {
   if (!input.secret) return {ok: false, problem: 'busy'};
   const code = await readCode(input.secret, input.text);
-  if (!code || code.type !== 'card') return {ok: false, problem: 'bad_code'};
+  if (!code) {
+    // Not one of our signed codes. When the school accepts the child's school barcode (16 digits, off until the operations manager switches it on) it is read here;
+    // otherwise, and for anything else, it is the same «bad code» as before.
+    const barcode = schoolBarcodeOf(input.text);
+    if (!barcode || !(await scanOptionsOf(db, input.schoolId)).schoolBarcode) return {ok: false, problem: 'bad_code'};
+    const known = await studentOfSchoolBarcode(tenant, barcode);
+    return known ? {ok: true, student: known} : {ok: false, problem: 'no_student'};
+  }
+  if (code.type !== 'card') return {ok: false, problem: 'bad_code'};
   if (code.schoolId !== input.schoolId) return {ok: false, problem: 'other_school'};
   const state = await cardIsCurrent(db, input.schoolId, code.studentId, code.nonce);
   if (state === 'revoked') return {ok: false, problem: 'card_revoked'};

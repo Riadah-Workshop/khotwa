@@ -33,6 +33,7 @@ import {
 import {arriveAtStop, closeTrip, openTripsOf, recordBreakdown, recordRearCheck, recordScan, recordSkip, startTrip, tripView, upcomingAbsences, voidEvent} from '../../../lib/bus-trips';
 import {endLive, liveTrips, recordPing, trailOf} from '../../../lib/bus-live';
 import {scoreTrip, setLimit, trackRead} from '../../../lib/bus-tracking';
+import {scanOptionsOf, setScanOptions} from '../../../lib/bus-scan-options';
 import {homesOf} from '../../../lib/bus-homes';
 import type {Actor, Written} from '../../../lib/bus-trips';
 import {sendBreakdownNotices, sendBusNotice, sweepNotices} from '../../../lib/bus-notify';
@@ -147,6 +148,7 @@ export async function GET(request: Request) {
     return json({
       me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind), owns: ownsTransport(who), ...(who.admin ? {admin: true} : {})}, school, day, now: new Date(nowMs).toISOString(), buses,
       // The office also gets the school's transport settings (the monthly fee, the school's place) and how many of its buses' and drivers' papers are expired, ending soon or missing.
+      scanOptions: operator ? await scanOptionsOf(E.DB, who.schoolId) : null,
       company: operator ? await companyOf(E.DB, who.schoolId) : null, papers: operator ? (await papersOf(E.DB, who.schoolId, day)).totals : null,
       staff: setup.staff, alerts: operator ? (await loadAlerts(E.DB, who.schoolId, {open: 50})).open : [],
       // The children who will not ride today or on the next school day because their parent sent an absence excuse: their names and days, never the reason.
@@ -348,6 +350,11 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
     case 'save-bus': {
       const saved = await saveBus(E.DB, {schoolId: who.schoolId, actor: who.accountId, id: idOf(body.id) || undefined, name: body.name, plate: body.plate, capacity: body.capacity, active: body.active, make: body.make, type: body.type});
       return saved.ok ? json({ok: true, id: saved.id}) : fail(saved.problem);
+    }
+    case 'set-scan-options': {
+      // Which codes the buses read besides the bus card: the child's school barcode, on or off (lib/bus-scan-options.ts).
+      const saved = await setScanOptions(E.DB, {schoolId: who.schoolId, schoolBarcode: body.schoolBarcode, actorId: who.accountId, actorName: who.name, nowIso: new Date().toISOString()});
+      return saved.ok ? json({ok: true, options: saved.options}) : fail(saved.problem);
     }
     case 'set-speed-limit': {
       const saved = await setLimit(E.DB, {schoolId: who.schoolId, limitKmh: body.limitKmh, actorId: who.accountId, actorName: who.name, nowIso: new Date().toISOString()});

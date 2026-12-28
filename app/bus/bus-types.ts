@@ -23,6 +23,8 @@ export type Home = {
   day: string;
   now: string;
   buses: BusOut[];
+  /** Which codes the buses read besides the bus card (the operations manager's screen only; null for the crew). */
+  scanOptions?: {schoolBarcode: boolean} | null;
   staff: StaffOut[];
   /** The office only: the monthly fee and the school's place (null for a driver and an escort). */
   company?: Company | null;

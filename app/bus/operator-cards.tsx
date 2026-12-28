@@ -2,7 +2,7 @@
 // The printed cards: all the children of a route, or one child searched by name. The QR on a card holds a signed code, never a name. A lost card is replaced: the old
 // code stops working at once.
 import {useState} from 'react';
-import {Printer, QrCode, RefreshCw, Search, UserRound} from 'lucide-react';
+import {Printer, QrCode, RefreshCw, ScanLine, Search, UserRound} from 'lucide-react';
 import {Card, Empty, Notice} from '../ui/kx';
 import {useAsk} from '../ui/ask';
 import {say} from '../../lib/bus-client';
@@ -48,6 +48,13 @@ export default function CardsTab({home, language, act, busy, showPrint}: Operato
 
   return <>
     {node}
+    <Card tone="amber" icon={<ScanLine size={18}/>} title={t('ما يقرأه الباص', 'What the buses read')} description={t('يقرأ الباص بطاقة النقل دائمًا. يمكنك أن تضيف باركود الطالب المدرسي (الـ16 رقمًا المطبوع في «بطاقات الباركود» والذي يُسجَّل به الحضور) فلا تحتاج المدرسة إلى بطاقة ثانية. القراءة بكاميرا جوال السائق أو بقارئ بلوتوث/USB أو بقارئ مثبّت في الباص.', 'The buses always read the bus card. You can add the child\'s school barcode (the 16 digits printed in «Barcode cards», the one attendance uses), so the school needs no second card. It is read by the driver\'s phone camera, a Bluetooth/USB reader or a reader fixed in the bus.')}>
+      <div className="bus-seg" role="group" aria-label={t('ما يقرأه الباص', 'What the buses read')}>
+        <button type="button" className="kx-btn" aria-pressed={!home.scanOptions?.schoolBarcode} disabled={busy} onClick={() => { if (home.scanOptions?.schoolBarcode) void act({op: 'set-scan-options', schoolBarcode: false}, t('الباص يقرأ بطاقة النقل فقط.', 'The buses read the bus card only.')); }}>{t('بطاقة النقل فقط', 'Bus card only')}</button>
+        <button type="button" className="kx-btn" aria-pressed={!!home.scanOptions?.schoolBarcode} disabled={busy} onClick={() => { if (!home.scanOptions?.schoolBarcode) void act({op: 'set-scan-options', schoolBarcode: true}, t('الباص يقرأ بطاقة النقل وباركود الطالب المدرسي.', 'The buses read the bus card and the school barcode.')); }}>{t('بطاقة النقل + باركود المدرسة', 'Bus card + school barcode')}</button>
+      </div>
+      <p className="bus-meta">{t('تنبيه: باركود المدرسة غير موقّع ولا يُستبدل إن ضاع كما تُستبدل بطاقة النقل. بطاقة النقل أضمن.', 'Note: the school barcode is not signed and cannot be replaced when lost, as a bus card can. The bus card is the safer one.')}</p>
+    </Card>
     <Card tone="blue" icon={<QrCode size={18}/>} title={t('بطاقات الطلاب', 'The children\'s cards')} description={t('تُطبع البطاقة بحجم صغير ويحملها الطالب في حقيبته. لا يظهر في الرمز اسم ولا رقم.', 'The card is printed small and the child keeps it in his bag. The code holds no name and no number.')}>
       {routes.length === 0 ? <Empty icon={<QrCode size={24}/>}>{t('أضف مسارًا وطلابًا أولًا.', 'Add a route and children first.')}</Empty> : <>
         <label className="kx-field">{t('المسار', 'Route')}<select className="kx-select" value={chosen?.id ?? ''} onChange={(event) => setRouteId(event.target.value)}>{routes.map((route) => <option key={route.id} value={route.id}>{route.label} — {route.riders}</option>)}</select></label>
