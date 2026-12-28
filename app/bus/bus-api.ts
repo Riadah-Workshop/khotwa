@@ -26,6 +26,9 @@ export const busPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>
 export const papersGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus/documents', {method: 'GET'});
 export const papersUpload = <T,>(form: FormData): Promise<BusAnswer<T>> => call<T>('/api/bus/documents', {method: 'POST', body: form});
 export const papersPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer<T>> => call<T>('/api/bus/documents', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+/** A driver's own digital papers (app/api/bus/my-documents/route.ts): his list, and one scan (multipart: the file is sent as it is, no JSON). */
+export const myPapersGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus/my-documents', {method: 'GET'});
+export const myPapersUpload = <T,>(form: FormData): Promise<BusAnswer<T>> => call<T>('/api/bus/my-documents', {method: 'POST', body: form});
 /** The day's plan of one automatic route: today's, or (`next`) the next school day's. */
 export const planGet = <T,>(routeId: string, next = false): Promise<BusAnswer<T>> => call<T>(`/api/bus?plan=${encodeURIComponent(routeId)}${next ? '&day=next' : ''}`, {method: 'GET'});
 export const schoolGet = <T,>(query = ''): Promise<BusAnswer<T>> => call<T>(`/api/bus-school${query}`, {method: 'GET'});
