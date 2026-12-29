@@ -1,9 +1,9 @@
-// School buses: telling parents the bus is in their neighbourhood and about thirty seconds away, and checking where the bus was when a child got off (docs/SCHOOL-BUS.md «The parent's
+// School buses: telling parents the bus is in their neighbourhood, about thirty seconds away and at the stop, and checking where the bus was when a child got off (docs/SCHOOL-BUS.md «The parent's
 // journey»). The arithmetic is lib/bus-near.ts; this file reads the trip and the school's place, and writes the notices.
 //
 // Nothing here runs by itself: the check is made from what already happens while a bus is out, every time the driver's phone sends a position (about every eleven seconds; a notice at «thirty
 // seconds» needs a point at least that often). It never delays or fails the request that triggered it, and a parent is told each thing once (the row in `khotwa_bus_trip_notices` is the claim).
-import {doorBody, nearBody} from './bus-rules.ts';
+import {doorBody, hereBody, nearBody} from './bus-rules.ts';
 import {etaMinutes} from './bus-late.ts';
 import {freshPosition, loadLate} from './bus-late-read.ts';
 import {nearVerdicts} from './bus-near.ts';
@@ -28,7 +28,7 @@ export async function checkNear(db: D1Database, env: PushEnv, tenant: D1Database
     let told = 0;
     for (const verdict of verdicts) {
       if (verdict.skip) {
-        await skipTripNotice(db, {schoolId: input.schoolId, tripId: input.tripId, studentId: verdict.studentId, kind: 'near', nowIso, meters: verdict.meters, etaSec: verdict.etaSec});
+        await skipTripNotice(db, {schoolId: input.schoolId, tripId: input.tripId, studentId: verdict.studentId, kind: verdict.kind === 'door' ? 'door' : 'near', nowIso, meters: verdict.meters, etaSec: verdict.etaSec});
         continue;
       }
       const expected = verdict.kind === 'near' ? etaMinutes(position, loaded.stops, verdict.stopId) : null;
@@ -37,7 +37,9 @@ export async function checkNear(db: D1Database, env: PushEnv, tenant: D1Database
         meters: verdict.meters, etaSec: verdict.etaSec,
         body: verdict.kind === 'near'
           ? nearBody({studentName: verdict.studentName, busName: loaded.head.bus_name, expectedInMin: expected, onBus})
-          : doorBody({studentName: verdict.studentName, busName: loaded.head.bus_name, onBus}),
+          : verdict.kind === 'door'
+            ? doorBody({studentName: verdict.studentName, busName: loaded.head.bus_name, onBus})
+            : hereBody({studentName: verdict.studentName, busName: loaded.head.bus_name, onBus}),
       });
       if (result === 'sent') told += 1;
     }

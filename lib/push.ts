@@ -21,7 +21,7 @@ export const PUSH_LIMITS = {devicesPerParent: 8, perSend: 400, lookup: 50, keepS
 export type PushEnvironment = 'production' | 'sandbox';
 export type PushPlatform = 'ios' | 'android';
 export type PushKind = 'notice' | 'leave' | 'announcement' | 'absence';
-export type PushMessage = {title: string; body: string; kind: PushKind; notificationId?: string};
+export type PushMessage = {title: string; body: string; kind: PushKind; notificationId?: string; /** How long Apple or Firebase keep the alert for a phone that cannot be reached (30 s to a day); the relay's half a day when empty. */ ttlSec?: number};
 export type PushResult = {devices: number; sent: number; removed: number; failed: number};
 export type PushEnv = {DB?: D1Database; KHOTWA_PUSH_RELAY_URL?: string; KHOTWA_SMTP_RELAY_URL?: string; KHOTWA_SMTP_RELAY_TOKEN?: string};
 
@@ -69,7 +69,7 @@ export function complaintPush(notificationId?: string): PushMessage {
  * A child boarded or left the school bus. It says which, and not who or when: a lock screen names no child (the rule above). The details (the name, the bus, the
  * stop, the time) are in the inbox. The kind stays «notice» so the app opens the inbox, on the notice itself.
  */
-export type BusPushEvent = 'board' | 'alight' | 'correction' | 'wrong' | 'late' | 'breakdown' | 'near' | 'door' | 'arrived' | 'offSchool';
+export type BusPushEvent = 'board' | 'alight' | 'correction' | 'wrong' | 'late' | 'breakdown' | 'near' | 'door' | 'here' | 'arrived' | 'offSchool';
 const BUS_PUSH_TEXT: Record<BusPushEvent, string> = {
   board: 'صعد أحد أبنائك إلى الحافلة.',
   alight: 'نزل أحد أبنائك من الحافلة.',
@@ -81,11 +81,19 @@ const BUS_PUSH_TEXT: Record<BusPushEvent, string> = {
   // The journey: the bus is in the neighbourhood, it is about thirty seconds from the stop, and the child got off at the school (confirmed by where the bus was) or when it was far from it.
   near: 'وصلت حافلة أحد أبنائك إلى الحي.',
   door: 'ستصل حافلة أحد أبنائك بعد نحو 30 ثانية.',
+  here: 'وصلت حافلة أحد أبنائك إلى نقطته الآن.',
   arrived: 'وصل أحد أبنائك إلى المدرسة ونزل من الحافلة.',
   offSchool: 'تنبيه: نزل أحد أبنائك من الحافلة وهي ليست عند المدرسة.',
 };
+/**
+ * How long a bus alert is worth reading when the phone cannot be reached at the moment (switched off, no signal): Apple and Firebase keep it and hand it over when the phone is back,
+ * but «the bus is at your stop» an hour later is only noise, so the alerts about where the bus is now expire in minutes. Everything that happened (he boarded, he got off, a breakdown, a
+ * correction, a wrong bus) is still true hours later and keeps the relay's half a day.
+ */
+export const BUS_PUSH_TTL_SEC: Partial<Record<BusPushEvent, number>> = {near: 30 * 60, door: 5 * 60, here: 5 * 60};
 export function busPush(event: BusPushEvent, notificationId?: string): PushMessage {
-  return {title: 'الحافلة المدرسية', body: `${BUS_PUSH_TEXT[event]} ${OPEN}`, kind: 'notice', notificationId};
+  const ttlSec = BUS_PUSH_TTL_SEC[event];
+  return {title: 'الحافلة المدرسية', body: `${BUS_PUSH_TEXT[event]} ${OPEN}`, kind: 'notice', notificationId, ...(ttlSec ? {ttlSec} : {})};
 }
 export function announcementPush(notificationId?: string): PushMessage {
   return {title: 'إعلان جديد', body: `لديك إعلان جديد من خطوة. ${OPEN}`, kind: 'announcement', notificationId};
@@ -133,7 +141,7 @@ async function deliver(env: PushEnv, devices: readonly Device[], message: PushMe
     const answer = await fetch(url, {
       method: 'POST',
       headers: {'content-type': 'application/json', 'x-khotwa-relay-token': token},
-      body: JSON.stringify({devices, message: {title: message.title, body: message.body, kind: message.kind, notificationId: message.notificationId ?? ''}}),
+      body: JSON.stringify({devices, message: {title: message.title, body: message.body, kind: message.kind, notificationId: message.notificationId ?? '', ...(message.ttlSec ? {ttlSec: message.ttlSec} : {})}}),
       signal: AbortSignal.timeout(PUSH_LIMITS.relayTimeoutMs),
     });
     if (!answer.ok) return {...NOTHING, devices: devices.length, failed: devices.length};

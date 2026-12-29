@@ -13,8 +13,8 @@ type Placed = LateStop & {lat: number; lng: number};
 const hasPlace = (stop: LateStop): stop is Placed => stop.lat !== null && stop.lng !== null && Number.isFinite(stop.lat) && Number.isFinite(stop.lng);
 
 /** What a parent was already told about the bus coming near, on this trip. */
-export type NearChild = {studentId: string; studentName: string; stopId: string; seen?: readonly ('near' | 'door')[]};
-export type NearVerdict = {studentId: string; studentName: string; stopId: string; kind: 'near' | 'door'; meters: number; etaSec: number; /** Only worked for «near»: the notice is not sent, the row is only written so it is not sent later. */ skip: boolean};
+export type NearChild = {studentId: string; studentName: string; stopId: string; seen?: readonly ('near' | 'door' | 'here')[]};
+export type NearVerdict = {studentId: string; studentName: string; stopId: string; kind: 'near' | 'door' | 'here'; meters: number; etaSec: number; /** Only worked for «near»: the notice is not sent, the row is only written so it is not sent later. */ skip: boolean};
 
 /** The bus's speed in km/h for the arithmetic: its own when it reports one, held between the floor and the ceiling; the planner's average when it does not. */
 export function speedForEta(speedKmh: number | null | undefined): number {
@@ -45,17 +45,26 @@ export function nearOf(input: {position: Where; speedKmh: number | null | undefi
 }
 
 /**
- * Who is to be told now. A child is told «in the neighbourhood» once, and «about thirty seconds» once; a child whose bus is already thirty seconds away and was never told the first is
- * only told the second (the first would be told as the bus is leaving the stop). `skip` marks that case so the first is written down and never sent afterwards.
+ * Who is to be told now. A child is told «in the neighbourhood» once, «about thirty seconds» once and «the bus has arrived» (it is within `BUS_NEAR.hereM` of his stop) once. A child
+ * whose bus is already thirty seconds away, or already there, and who was never told the earlier ones is only told the last: the earlier ones would be told as the bus is leaving the stop.
+ * `skip` marks those: they are written down and never sent afterwards.
  */
 export function nearVerdicts(input: {position: Where; speedKmh: number | null | undefined; stops: readonly LateStop[]; children: readonly NearChild[]}): NearVerdict[] {
   const out: NearVerdict[] = [];
   for (const child of input.children) {
     const seen = child.seen ?? [];
-    if (seen.includes('door')) continue;
+    if (seen.includes('here')) continue;
     const near = nearOf({position: input.position, speedKmh: input.speedKmh, stops: input.stops, children: input.children, stopId: child.stopId});
     if (!near || near.state === 'none') continue;
     const base = {studentId: child.studentId, studentName: child.studentName, stopId: child.stopId, meters: near.meters, etaSec: near.etaSec};
+    // At the stop: the first of the stops the bus is heading to, and within the radius.
+    if (near.state === 'door' && near.meters <= BUS_NEAR.hereM) {
+      if (!seen.includes('near')) out.push({...base, kind: 'near', skip: true});
+      if (!seen.includes('door')) out.push({...base, kind: 'door', skip: true});
+      out.push({...base, kind: 'here', skip: false});
+      continue;
+    }
+    if (seen.includes('door')) continue;
     if (near.state === 'door') {
       if (!seen.includes('near')) out.push({...base, kind: 'near', skip: true});
       out.push({...base, kind: 'door', skip: false});

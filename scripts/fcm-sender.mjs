@@ -52,6 +52,12 @@ export function serviceAccountAssertion(config, nowSeconds) {
   return `${header}.${claims}.${base64url(signature)}`;
 }
 
+/** How long Firebase keeps an alert for a phone that cannot be reached: the message's own `ttlSec` (30 seconds to a day) or half a day (as for Apple). */
+export function timeToLive(message) {
+  const own = Number(message?.ttlSec);
+  return Number.isInteger(own) && own >= 30 && own <= 86400 ? own : EXPIRES_AFTER_S;
+}
+
 /**
  * What Firebase is sent for one phone. The visible text is exactly the website's short message, on the app's "school" channel at high priority;
  * the data carries the same keys as for an iPhone ("kind" and "nid") so the app can open the right screen.
@@ -61,7 +67,7 @@ export function fcmMessage(token, message) {
     message: {
       token,
       notification: {title: message.title, body: message.body},
-      android: {priority: 'high', ttl: `${EXPIRES_AFTER_S}s`, notification: {channel_id: ANDROID_CHANNEL, sound: 'default'}},
+      android: {priority: 'high', ttl: `${timeToLive(message)}s`, notification: {channel_id: ANDROID_CHANNEL, sound: 'default'}},
       data: {kind: message.kind, nid: message.notificationId || ''},
     },
   };

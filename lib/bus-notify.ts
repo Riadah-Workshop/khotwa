@@ -123,8 +123,8 @@ type TripNoticeResult = 'sent' | 'no_parent' | 'duplicate' | 'failed';
  * check tries again. Never throws.
  */
 export async function sendTripNotice(db: D1Database, env: PushEnv, tenant: D1Database, input: {
-  schoolId: string; tripId: string; studentId: string; studentName: string; kind: 'late' | 'breakdown' | 'near' | 'door'; n: 1 | 2; body: string; delayMin: number; nowIso: string;
-  /** For «near» and «door»: how far the bus was from the stop (metres) and how long it was expected to take (seconds), kept in the row. */
+  schoolId: string; tripId: string; studentId: string; studentName: string; kind: 'late' | 'breakdown' | 'near' | 'door' | 'here'; n: 1 | 2; body: string; delayMin: number; nowIso: string;
+  /** For «near», «door» and «here»: how far the bus was from the stop (metres) and how long it was expected to take (seconds), kept in the row. */
   meters?: number; etaSec?: number;
 }): Promise<TripNoticeResult> {
   let claimed = false;
@@ -142,7 +142,7 @@ export async function sendTripNotice(db: D1Database, env: PushEnv, tenant: D1Dat
       db.prepare(
         `INSERT OR IGNORE INTO khotwa_notifications(id, kind, category, priority, title, body, school_id, school_name, student_id, student_name, sender_uid, sender_role, sender_name, created_at)
          VALUES(?, 'student', 'bus', ?, ?, ?, ?, ?, ?, ?, ?, 'bus_staff', ?, ?)`,
-      ).bind(id, input.kind === 'breakdown' || input.kind === 'door' ? 'important' : 'normal', BUS_NOTICE_TITLE, input.body, input.schoolId, school?.name ?? '', input.studentId, input.studentName, 'bus', BUS_NOTICE_TITLE, input.nowIso),
+      ).bind(id, input.kind === 'breakdown' || input.kind === 'door' || input.kind === 'here' ? 'important' : 'normal', BUS_NOTICE_TITLE, input.body, input.schoolId, school?.name ?? '', input.studentId, input.studentName, 'bus', BUS_NOTICE_TITLE, input.nowIso),
       db.prepare('INSERT OR IGNORE INTO khotwa_notification_recipients(notification_id, recipient, created_at) VALUES(?, ?, ?)').bind(id, `parent:${phone}`, input.nowIso),
     ]);
     const push: BusPushEvent = input.kind;
@@ -161,7 +161,7 @@ export async function sendTripNotice(db: D1Database, env: PushEnv, tenant: D1Dat
  * Writes down that the «in your neighbourhood» notice of a child is not to be sent (his «about thirty seconds» notice came first, so the first would only arrive as the bus leaves). The row
  * is what the next check reads. Never throws.
  */
-export async function skipTripNotice(db: D1Database, input: {schoolId: string; tripId: string; studentId: string; kind: 'near'; nowIso: string; meters: number; etaSec: number}): Promise<void> {
+export async function skipTripNotice(db: D1Database, input: {schoolId: string; tripId: string; studentId: string; kind: 'near' | 'door'; nowIso: string; meters: number; etaSec: number}): Promise<void> {
   try {
     await db.prepare("INSERT OR IGNORE INTO khotwa_bus_trip_notices(trip_id, student_id, kind, n, school_id, status, delay_min, sent_at, distance_m, eta_sec) VALUES(?, ?, ?, 1, ?, 'skipped', 0, ?, ?, ?)")
       .bind(input.tripId, input.studentId, input.kind, input.schoolId, input.nowIso, Math.max(0, Math.round(input.meters)), Math.max(0, Math.round(input.etaSec))).run();

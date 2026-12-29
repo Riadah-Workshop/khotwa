@@ -27,7 +27,7 @@ export async function loadLate(db: D1Database, schoolId: string, tripId: string)
     db.prepare('SELECT stop_id, seq, lat, lng, arrived_at, planned_at FROM khotwa_bus_trip_stops WHERE trip_id = ? ORDER BY seq').bind(tripId),
     db.prepare('SELECT student_id, student_name, stop_id FROM khotwa_bus_trip_riders WHERE trip_id = ?').bind(tripId),
     db.prepare('SELECT id, kind, student_id, method, reason, voids_event_id, flags, occurred_at, received_at, actor_name, stop_id FROM khotwa_bus_events WHERE trip_id = ? ORDER BY occurred_at, received_at, id').bind(tripId),
-    db.prepare("SELECT student_id, kind, n, delay_min FROM khotwa_bus_trip_notices WHERE trip_id = ? AND kind IN ('late', 'near', 'door')").bind(tripId),
+    db.prepare("SELECT student_id, kind, n, delay_min FROM khotwa_bus_trip_notices WHERE trip_id = ? AND kind IN ('late', 'near', 'door', 'here')").bind(tripId),
   ]);
   const statuses = statusesOf(effectiveEvents((events.results as EventRow[]).map((row) => ({
     id: row.id, kind: row.kind, studentId: row.student_id, stopId: row.stop_id, method: row.method, reason: row.reason, voidsEventId: row.voids_event_id, flags: row.flags,
@@ -36,8 +36,8 @@ export async function loadLate(db: D1Database, schoolId: string, tripId: string)
   // To school, the child who has not boarded yet is the one waiting for the bus; home, the child on the bus is the one whose parent waits at the stop. Nobody else is told.
   const wanted = head.direction === 'to_school' ? 'pending' : 'on_bus';
   const told = new Map<string, {n: number; delayMin: number}[]>();
-  const seen = new Map<string, ('near' | 'door')[]>();
-  for (const row of notices.results as {student_id: string; kind: 'late' | 'near' | 'door'; n: number; delay_min: number}[]) {
+  const seen = new Map<string, ('near' | 'door' | 'here')[]>();
+  for (const row of notices.results as {student_id: string; kind: 'late' | 'near' | 'door' | 'here'; n: number; delay_min: number}[]) {
     if (row.kind === 'late') told.set(row.student_id, [...(told.get(row.student_id) ?? []), {n: row.n, delayMin: row.delay_min}]);
     else seen.set(row.student_id, [...(seen.get(row.student_id) ?? []), row.kind]);
   }

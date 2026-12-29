@@ -37,7 +37,7 @@ export const schoolPost = <T,>(body: Record<string, unknown>): Promise<BusAnswer
  * A tracking question to the endpoint of one of the offices that may look at a school's buses (/api/bus for the transport manager, /api/bus-school for Student Affairs,
  * /api/manager/bus for the school manager, /api/admin/bus-tracking?school=… for the system administrator): `track` says what is asked, the rest narrows it (lib/bus-tracking.ts).
  */
-export const trackGet = <T,>(endpoint: string, track: 'live' | 'history' | 'replay' | 'ranking', params: Record<string, string> = {}): Promise<BusAnswer<T>> =>
+export const trackGet = <T,>(endpoint: string, track: 'live' | 'history' | 'replay' | 'ranking' | 'samples', params: Record<string, string> = {}): Promise<BusAnswer<T>> =>
   call<T>(`${endpoint}${endpoint.includes('?') ? '&' : '?'}${new URLSearchParams({track, ...params}).toString()}`, {method: 'GET'});
 /** The owner's page for his transport company (app/api/bus/company/route.ts) and the system administrator's companies (app/api/admin/bus-companies/route.ts). */
 export const companyGet = <T,>(): Promise<BusAnswer<T>> => call<T>('/api/bus/company', {method: 'GET'});

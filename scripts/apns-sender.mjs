@@ -45,6 +45,15 @@ export function providerToken(config, nowSeconds) {
   return `${header}.${claims}.${base64url(signature)}`;
 }
 
+/**
+ * How long Apple keeps an alert for a phone that cannot be reached (switched off, no signal): the message's own `ttlSec` (30 seconds to a day) or half a day. Apple keeps the
+ * newest alert it could not deliver and hands it over when the phone is back; a notice that is only worth reading for a few minutes («the bus is at your stop») says so.
+ */
+export function timeToLive(message) {
+  const own = Number(message?.ttlSec);
+  return Number.isInteger(own) && own >= 30 && own <= 86400 ? own : EXPIRES_AFTER_S;
+}
+
 /** What Apple is sent. The visible text is exactly the website's short message; "kind" and "nid" let the app open the right screen. */
 export function apnsPayload(message) {
   return {aps: {alert: {title: message.title, body: message.body}, sound: 'default', 'thread-id': message.kind}, kind: message.kind, nid: message.notificationId || ''};
@@ -69,7 +78,7 @@ export function createApnsSender({config, connect = http2.connect, hosts = APNS_
     return session;
   };
 
-  function one(device, body) {
+  function one(device, body, ttl) {
     return new Promise((resolve) => {
       let done = false;
       const finish = (status) => { if (!done) { done = true; resolve({token: device.token, status}); } };
@@ -82,7 +91,7 @@ export function createApnsSender({config, connect = http2.connect, hosts = APNS_
           'apns-topic': config.topic,
           'apns-push-type': 'alert',
           'apns-priority': '10',
-          'apns-expiration': String(Math.floor(now() / 1000) + EXPIRES_AFTER_S),
+          'apns-expiration': String(Math.floor(now() / 1000) + ttl),
           'content-type': 'application/json',
         });
         request.setTimeout(REQUEST_TIMEOUT_MS, () => { request.close(http2.constants.NGHTTP2_CANCEL); finish('failed'); });
@@ -110,8 +119,9 @@ export function createApnsSender({config, connect = http2.connect, hosts = APNS_
     /** devices: [{token, environment}], message: {title, body, kind, notificationId}. Returns [{token, status}] in the same order. */
     async send(devices, message) {
       const body = JSON.stringify(apnsPayload(message));
+      const ttl = timeToLive(message);
       const results = [];
-      for (let index = 0; index < devices.length; index += AT_ONCE) results.push(...(await Promise.all(devices.slice(index, index + AT_ONCE).map((device) => one(device, body)))));
+      for (let index = 0; index < devices.length; index += AT_ONCE) results.push(...(await Promise.all(devices.slice(index, index + AT_ONCE).map((device) => one(device, body, ttl)))));
       return results;
     },
     close() { for (const session of sessions.values()) session.close(); sessions.clear(); },

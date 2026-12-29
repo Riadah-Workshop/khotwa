@@ -187,7 +187,7 @@ once a minute for a trip (one `UPDATE` of `late_checked_at` claims it). **A trip
 The parent of a child on the bus is told, in this order, **in the morning**: the bus is in the neighbourhood, about thirty seconds away, the card was read (he boarded), and — at the school — that he got off **and the system checked
 that the bus was at the school**; **in the afternoon**: the card was read when he boarded at school, the bus is in the neighbourhood, about thirty seconds from his stop, and he got off **at his own stop** (confirmed the same way).
 Every notice is an inbox notice (`bus-<kind>-<trip>-<child>-1`, so a retry never duplicates) with a push that names nobody; each is told **once per child and trip** (the claim row in `khotwa_bus_trip_notices`: kinds
-`near` and `door`).
+`near`, `door` and `here`).
 
 * **«In the neighbourhood»** (`near`, `lib/bus-near.ts`): the bus is within **1 km in a straight line** (`BUS_NEAR.neighbourhoodM`) of the child's stop **and that stop is one of the next two stops the bus has not reached that still
   have a child to tell** (to school: a child who has not boarded; home: a child on the bus). A bus that passes near a stop it will reach much later tells nobody. The notice says about how many minutes it will be at the stop.
@@ -195,6 +195,8 @@ Every notice is an inbox notice (`bus-<kind>-<trip>-<child>-1`, so a retry never
   bus's own speed held between **15 and 50 km/h** (25 when the phone reports none). A bus that reaches this without ever having told the neighbourhood notice does **not** send it afterwards (the row is written as `skipped`): the
   parent gets the one that matters. The check runs on every kept position of the driver's phone (about every 11 seconds, `lib/bus-near-run.ts`), so the notice arrives **between about 19 and 30 seconds** before the bus, not at exactly 30. It
   uses the position the server kept (no older than 120 seconds); with no recent position — the phone is not sending — nobody is told. After the **breakdown** button nobody is told the bus is near.
+* **«The bus has arrived»** (`here`, `important`): when the bus is within **75 m** (`BUS_NEAR.hereM`) of the child's stop — the first of the stops it is heading to — the parent is told «وصلت حافلة X إلى نقطة صعوده/نزوله الآن». It is told **once**; a child who never got the two earlier
+  notices (a bus that came fast) gets only this one (the two are written as `skipped`). The push is short-lived (see «Alerts when the phone is off» below). `live.nearBy` for the page and the iPhone stays `none`, `neighbourhood` or `door`.
 * **The card was read**: the boarding and leaving notices now say how — «بمسح بطاقته (الباركود)» when the card was read by the driver's phone or a reader in the bus, «(سجّله السائق يدويًا)» when the driver wrote it by hand.
 * **Getting off at the school** (to school): when a leaving is recorded, the server compares the bus's newest position (no older than 120 seconds, and the row no more than 120 seconds from now) with the school's place
   (`khotwa_bus_settings`; the administrator's «مواقع المدارس» box or the owner's «مكان المدرسة»). Within **400 m** the row gets the flag `at_school` and the notice says «وصل X إلى مدرسته (اسم المدرسة) ونزل من الحافلة … تأكّد النظام من أن الحافلة كانت عند المدرسة وقت النزول» (and the push says he arrived at school). **More than 1 km away**
@@ -413,12 +415,33 @@ The trail itself (the points) stays **30 days** as before, so the replay of a tr
 
 `track` is `live` (open trips with the driver, the speed and the score so far), `history` (`from`, `to`, optionally `bus`; at most 92 days, never later than today), `replay` (`trip`) or `ranking` (`from`, `to`).
 
-**The screens.** *Now*: the open trips on the map with the driver, the speed (red when over the limit), the score so far and what was found; select a trip to see its path and markers. *History and replay*: the trips of a period (today, 7, 30, 92 days;
-one bus or all) with score and findings; open one to play it on the map with a slider and a play button, with markers for each finding (orange; red when severe) and a list that jumps to each. *Drivers*: the school's mean, who needs a look first,
+**The screens.** *Now*: the open trips on the map with the driver, the speed (red when over the limit), the score so far and what was found; select a trip to see its path and markers. *History and replay*: the trips of a period (today, 7, 30, 92 days, a date; one bus or all) with score and findings; open one to play it on the map with a slider and a play button (now second by second: see the next section), with markers for each finding (orange; red when severe) and a list that jumps to each. *Drivers*: the school's mean, who needs a look first,
 each driver's mean score, counts and distance, and the buses. The «how is the score worked out» note is on every screen.
 
-**Privacy.** A driver's score and route are about an employee: only the offices above see them, nothing is sent to parents, and the scores are deleted after 180 days. The trail is the same location data the school already keeps for 30 days.
+**Privacy.** A driver's score and route are about an employee: only the offices above see them, nothing is sent to parents, and the scores are deleted after 180 days. The thinned trail is the same location data the school already keeps for 30 days; the second-by-second path is kept 90 days (see the next section).
 
+
+## The path, second by second, and alerts when the phone is off
+
+**Why.** The office needs to know exactly where a bus went, not only roughly: a point **every second** is kept for each trip, shown on the map, played back at any speed, followed live, and found again by date.
+
+**Who records it.** The **driver's phone, only while his trip is open** (morning and afternoon alike). The iPhone app (`ios/Khotwa/Features/Bus/BusTracker.swift`) asks for «Always» location permission, records a point a second, keeps the points on the phone when there is no signal and sends
+them in batches of up to 400 about every five seconds (`op: "track"`); it keeps sending with the screen locked, in the background, and is woken again after the system stopped it (significant-location-change) for as long as the trip is open. It never records outside an open trip, and stops when the trip closes
+(points not yet sent are still accepted for **2 hours** after the close). Honest limits: a phone that is **switched off**, a **force-quit** app (iOS does not relaunch it until the driver opens it) or **no signal** cannot send; the points of a stretch without signal arrive when the phone is back, and the replay says where the signal was lost.
+The web page of the crew (Android, a browser) does the same while the page is open and the screen on (`app/bus/bus-tracker.ts`: a point a second, a batch every five seconds, up to two hours of points held when offline); a browser cannot record with the screen off.
+
+**What the server keeps** (`lib/bus-track.ts`, table `khotwa_bus_track`, migration 0069). A point is `[time in ms, latitude, longitude, speed, heading, accuracy]`. A batch is accepted only from the crew of that trip, for an open trip of the school (or for 2 hours after it closed), and is cleaned: a point less sure than **150 m**, in the future by more than 60 s, before the trip began by more than 2 minutes,
+or closer than 0.8 s to another is left out; the batch's points merge with those already kept in time order (a late batch, a second phone and a repeated batch add nothing twice). Points are stored **packed** (about 9 bytes each, about 40 KB for an hour) in chunks of 300, not a row each. Every query names the school of the signed-in session. The path is kept **90 days**
+and swept whenever a trip closes. The older **thinned** trail (a point every 10 s, `khotwa_bus_pings`, 30 days) and the live row are still fed, from the newest point of each batch, and the **safe-driving score reads the thinned trail exactly as before**: nothing about scoring changed.
+
+**Reading it.** `track=samples&trip=ID[&after=ms]` on the four tracking endpoints (`/api/bus`, `/api/bus-school`, `/api/manager/bus`, `/api/admin/bus-tracking?school=`) returns the points (`[time, lat, lng, km/h, heading]`, up to 40 000 a read, `more` when there are more) — all of them, or only those after a time (the live follow). `track=history` also takes
+`driver` and `direction` (`to_school` for the morning, `from_school` for the afternoon); a trip that has the second-by-second path says `detailed`.
+
+**The screens** (transport manager, Student Affairs, school manager, system administrator): *Now* — select a trip to follow it: the path is drawn second by second and the bus moves with each new point (asked again every 3 seconds). *History* — the period (today, yesterday, 7, 30 or 92 days, **one date**, or **from–to dates**), a bus, a driver and the morning or the afternoon run;
+a trip with the fine path says «مسار بالثانية». *Replay* — play and pause, **1× 2× 4× 8× 16× 32× 60×**, from the start, ±10 seconds, a slider by time, and at each moment the time (with seconds), speed, heading and whether there was a signal. A trip recorded before this existed plays from its thinned trail (a point about every 10 s) and says so.
+
+**Alerts when the phone is off or the app is closed.** Every parent notice is an inbox notice **and a push** through Apple (APNs) and Firebase, which show on the lock screen with the app closed. A phone that is **switched off** cannot show anything until it is on again; Apple and Google keep the newest alert and hand it over then, for as long as its **time to live**:
+12 hours by default (he boarded, he got off, a breakdown, a wrong bus, a correction), but only **30 minutes** for «the bus is in the neighbourhood» and **5 minutes** for «30 seconds away» and «the bus has arrived» — an hour later they are only noise (`BUS_PUSH_TTL_SEC`, passed as `ttlSec` through the relay). The private relay holds the Apple and Google keys; they are set by the owner in the host's variables, never in the website or in chat.
 
 ## The owner, the operations manager and who makes whom
 

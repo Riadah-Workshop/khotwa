@@ -1,6 +1,7 @@
 'use client';
-// «الآن» (docs/SCHOOL-BUS.md, «Tracking, history and safe driving»): the open trips of the school on the map, who drives each, how fast, and how safely the trip has been driven
-// so far. It asks again every ten seconds while the page is on screen. Selecting a trip draws the path it has taken and marks what was found on it.
+// «الآن» (docs/SCHOOL-BUS.md, «Tracking, history and safe driving» and «The path, second by second»): the open trips of the school on the map, who drives each, how fast, and how safely
+// the trip has been driven so far. It asks again every ten seconds while the page is on screen. Selecting a trip follows it: the path it has taken, second by second, is drawn and the
+// bus moves with the newest point (asked again every three seconds), and what was found on the trip is marked.
 import {useEffect, useMemo, useState} from 'react';
 import {Bus, Gauge, MapPin, RefreshCw, Save, X} from 'lucide-react';
 import '../ui/kx.css';
@@ -9,8 +10,10 @@ import {Badge, Card, Empty, Notice} from '../ui/kx';
 import BusMap from './bus-map';
 import {busPost, trackGet} from './bus-api';
 import {FoundBadges, ScoreBadge, ScoreHelp} from './tracking-parts';
+import {useTripSamples} from './use-samples';
 import type {LiveSafe, Replay} from '../../lib/bus-tracking';
 import {SAFETY, KIND_TEXT} from '../../lib/bus-safety';
+import {drawn} from '../../lib/bus-playback';
 import {say, timeText} from '../../lib/bus-client';
 import type {Language} from '../../lib/bus-client';
 import {DIRECTION_LABELS} from '../../lib/bus-rules';
@@ -52,9 +55,15 @@ export default function TrackingLive({language, endpoint, canSetLimit, onLimit}:
 
   const current = live?.find((entry) => entry.tripId === selected) ?? null;
   const shown = current && replay?.trip.tripId === selected ? replay : null;
-  const buses = useMemo(() => (live ?? []).filter((entry) => entry.position).map((entry) => ({
-    id: entry.tripId, label: `${entry.busName} • ${entry.routeName}`, lat: entry.position!.lat, lng: entry.position!.lng, stale: entry.position!.stale,
-  })), [live]);
+  // The selected trip is followed point by point (a trip that has no detailed path yet keeps the thinned one).
+  const fine = useTripSamples(endpoint, selected, Boolean(shown?.detailed), 3);
+  const newest = fine.samples.length > 1 ? fine.samples[fine.samples.length - 1] : null;
+  const trail = useMemo(() => (fine.samples.length > 1 ? drawn(fine.samples) : shown?.points ?? []), [fine.samples, shown]);
+  const buses = useMemo(() => (live ?? []).filter((entry) => entry.position).map((entry) => {
+    // The newest point of the followed trip is newer than the position of the list, which is asked for every ten seconds.
+    const here = entry.tripId === selected && newest && Date.now() - newest.at < 120_000 ? newest : null;
+    return {id: entry.tripId, label: `${entry.busName} • ${entry.routeName}`, lat: here ? here.lat : entry.position!.lat, lng: here ? here.lng : entry.position!.lng, stale: here ? false : entry.position!.stale};
+  }), [live, selected, newest]);
   const events = useMemo(() => (shown?.events ?? []).filter((event) => event.kind !== 'gap').map((event, index) => ({
     id: `event-${index}`, label: KIND_TEXT[event.kind][en ? 'en' : 'ar'], lat: event.lat, lng: event.lng, severe: event.severity === 'severe',
   })), [shown, en]);
@@ -70,7 +79,7 @@ export default function TrackingLive({language, endpoint, canSetLimit, onLimit}:
   }
 
   return <Card tone="blue" icon={<Gauge size={18}/>} title={t('أين الحافلات الآن وكيف تُقاد', 'Where the buses are and how they are driven')}
-    description={t('الرحلات المفتوحة فقط، ويتجدد الموقع كل عشر ثوانٍ. اختر رحلة لترى المسار الذي قطعته وما رُصد عليها حتى الآن.', 'Open trips only; the position refreshes every ten seconds. Select a trip to see the path it has taken and what was found so far.')}>
+    description={t('الرحلات المفتوحة فقط، ويتجدد الموقع كل عشر ثوانٍ. اختر رحلة لتتابعها: يُرسم مسارها بالثانية وتتحرك الحافلة مع كل نقطة جديدة، وتظهر ملاحظات القيادة حتى الآن.', 'Open trips only; the position refreshes every ten seconds. Select a trip to follow it: its path is drawn second by second, the bus moves with every new point, and what was found so far is marked.')}>
     <div className="kx-btn-row">
       <button type="button" className="kx-btn" onClick={() => setTick((n) => n + 1)}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>
       {current?.position && <a className="kx-btn" href={mapLink(current.position)} target="_blank" rel="noopener noreferrer"><MapPin size={18}/><span className="kx-btn-text">{t('فتح الموقع في الخرائط', 'Open in Maps')}</span></a>}
@@ -85,7 +94,7 @@ export default function TrackingLive({language, endpoint, canSetLimit, onLimit}:
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
     {notice && <Notice tone="green" role="status">{notice}</Notice>}
     {live && live.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد رحلات مفتوحة الآن.', 'No trip is open right now.')}</Empty>}
-    {(buses.length > 0 || (shown?.points.length ?? 0) > 0) && <BusMap language={language} fitKey={`${selected}|${buses.length}`} buses={buses} trail={shown?.points ?? []} events={events} selectedId={selected || null} onSelect={(id) => { if (!id?.startsWith('event-')) setSelected(id ?? ''); }}/>}
+    {(buses.length > 0 || trail.length > 0) && <BusMap language={language} fitKey={`${selected}|${buses.length}`} buses={buses} trail={trail} events={events} selectedId={selected || null} onSelect={(id) => { if (!id?.startsWith('event-')) setSelected(id ?? ''); }}/>}
     {live && live.length > 0 && <ul className="bus-list">
       {live.map((entry) => {
         const position = entry.position;
