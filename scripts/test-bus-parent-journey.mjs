@@ -289,7 +289,7 @@ try {
       const here = await tripNotice('here', studentId);
       assert.ok(here && here.priority === 'important' && here.body.includes('وصلت حافلة') && here.body.includes('نقطة صعوده'), `the bus has arrived: ${here?.body}`);
     }
-    await ping(ids.trip, west(46.7300, 0.0002), '06:36:46');
+    await ping(ids.trip, west(46.7300, 0.0002), '06:36:48');
     assert.equal((await rows("SELECT 1 FROM khotwa_bus_trip_notices WHERE trip_id = ? AND student_id = ?", ids.trip, kids.omar)).length, 3, 'told once, however many points come');
     clockAt('06:36:50');
     assert.equal((await bus(driver(), {op: 'arrive', tripId: ids.trip, stopId: ids.s2, lat: 24.7, lng: 46.7300})).status, 200);
