@@ -243,6 +243,9 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_bus_trip_scores'],
   // The transport owner, the fleet lists, the papers, the route made every day, the monthly fee and the school's place (migration 0058).
   ['khotwa_bus_documents'],
+  // A driver scans his own papers once; the office can ask for a new scan (migration 0066).
+  ['khotwa_bus_documents', 'rescan_requested_at'],
+  ['khotwa_bus_documents', 'rescan_requested_by_name'],
   ['khotwa_buses', 'make'],
   ['khotwa_buses', 'body_type'],
   ['khotwa_bus_routes', 'plan_mode'],

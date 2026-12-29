@@ -52,7 +52,7 @@ export type DocSubject = (typeof DOC_SUBJECTS)[number];
 export const DOC_KINDS: Record<DocSubject, readonly string[]> = {bus: ['bus_license', 'inspection'], driver: ['driver_license', 'iqama']};
 export type DocKind = 'bus_license' | 'inspection' | 'driver_license' | 'iqama';
 export const DOC_LABELS: Record<DocKind, {ar: string; en: string}> = {
-  bus_license: {ar: 'رخصة سير الحافلة', en: 'Bus licence'}, inspection: {ar: 'الفحص الدوري', en: 'Periodic inspection'},
+  bus_license: {ar: 'استمارة السيارة (رخصة السير)', en: 'Vehicle registration (bus licence)'}, inspection: {ar: 'الفحص الدوري', en: 'Periodic inspection'},
   driver_license: {ar: 'رخصة قيادة السائق', en: 'Driver licence'}, iqama: {ar: 'هوية / إقامة السائق', en: 'Driver ID / residence'},
 };
 export const isDocSubject = (value: unknown): value is DocSubject => value === 'bus' || value === 'driver';

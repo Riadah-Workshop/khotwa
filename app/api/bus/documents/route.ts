@@ -6,6 +6,9 @@
 //   POST  multipart: subjectKind, subjectId, docKind, expiresOn, file    keep a paper: one PDF or JPG of at most 2 MB (the type is read from the file's own first bytes); a paper of the same kind is replaced
 //   POST  {op:'set-expiry', id, expiresOn}     a renewed day for a paper that is there
 //   POST  {op:'delete', id}                    take a paper away
+//   POST  {op:'request-rescan', id}            ask the driver to scan a paper again: until he does (or the office takes the request back with {op:'cancel-rescan', id}) he may replace it
+//
+// The office is never locked out of a paper: it can replace, change or delete any of them. The driver's own page is /api/bus/my-documents, where a paper that is there is fixed for him.
 //
 // The file is in the private bucket under a key nobody can guess and leaves it only through this route, to the office of the same school.
 import {env} from 'cloudflare:workers';
@@ -19,7 +22,7 @@ import {BUS_PROBLEMS} from '../../../../lib/bus-rules';
 import type {BusProblem} from '../../../../lib/bus-rules';
 import {DOC_FILE_BYTES, docFileProblem} from '../../../../lib/bus-fleet';
 import {idOf, readBody, statusOf, textOf} from '../../../../lib/bus-http';
-import {deletePaper, papersOf, paperFile, savePaper, setPaperExpiry} from '../../../../lib/bus-documents';
+import {cancelRescan, deletePaper, papersOf, paperFile, requestRescan, savePaper, setPaperExpiry} from '../../../../lib/bus-documents';
 import type {Store} from '../../../../lib/bus-documents';
 
 export const dynamic = 'force-dynamic';
@@ -80,6 +83,14 @@ export async function POST(request: Request) {
     const op = textOf(read.body.op, 20);
     if (op === 'set-expiry') {
       const done = await setPaperExpiry(E.DB, {schoolId: who.schoolId, id: idOf(read.body.id), expiresOn: read.body.expiresOn, today});
+      return done.ok ? json({ok: true}) : fail(done.problem);
+    }
+    if (op === 'request-rescan') {
+      const done = await requestRescan(E.DB, {schoolId: who.schoolId, id: idOf(read.body.id), byName: who.name, now: new Date().toISOString()});
+      return done.ok ? json({ok: true}) : fail(done.problem);
+    }
+    if (op === 'cancel-rescan') {
+      const done = await cancelRescan(E.DB, {schoolId: who.schoolId, id: idOf(read.body.id)});
       return done.ok ? json({ok: true}) : fail(done.problem);
     }
     if (op === 'delete') {

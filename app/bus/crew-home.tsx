@@ -1,15 +1,17 @@
 'use client';
 // What a driver or an escort sees first: the buses he crews, each with its routes, and the button that starts the trip (or opens the one that is already open).
-// The trip itself is app/bus/trip-panel.tsx. A route runs once a day in each direction; one that was run today shows as done and can still be looked at.
-import {useState} from 'react';
-import {Bus, Check, Map, Play, RefreshCw, X} from 'lucide-react';
+// A driver also has «مستنداتي الرقمية» (app/bus/crew-papers.tsx): the papers of his bus and his own, scanned once. The trip itself is app/bus/trip-panel.tsx. A route runs once a day in each direction; one that was run today shows as done and can still be looked at.
+import {useEffect, useState} from 'react';
+import {Bus, Check, FileText, Map, Play, RefreshCw, X} from 'lucide-react';
 import '../ui/kx.css';
 import './bus.css';
 import {Badge, Card, Empty, Notice, PageHead, TabPanel, Tabs} from '../ui/kx';
 import RoutePlan from './route-plan';
 import AbsenceList from './absence-list';
 import TripPanel from './trip-panel';
-import {busPost} from './bus-api';
+import CrewPapers from './crew-papers';
+import {busPost, myPapersGet} from './bus-api';
+import type {DriverPapersOut} from '../../lib/bus-documents';
 import type {Home} from './bus-types';
 import {say, timeText} from '../../lib/bus-client';
 import type {Language} from '../../lib/bus-client';
@@ -21,7 +23,16 @@ export default function CrewHome({home, language, reload}: {home: Home; language
   const [tripId, setTripId] = useState(() => home.buses.flatMap((bus) => bus.routes).find((route) => route.trip?.status === 'open')?.trip?.id ?? '');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'trips' | 'route'>('trips');
+  const [tab, setTab] = useState<'trips' | 'route' | 'papers'>('trips');
+  // How many of his papers wait for a scan (never scanned, ended, or asked for again by the office): a notice on «Trips» and a number on the tab. Only a driver has papers.
+  const isDriver = home.me.kind === 'driver';
+  const [todo, setTodo] = useState(0);
+  useEffect(() => {
+    if (!isDriver) return undefined;
+    let live = true;
+    void myPapersGet<DriverPapersOut>().then((answer) => { if (live && answer.ok && answer.json) setTodo(answer.json.todo); });
+    return () => { live = false; };
+  }, [isDriver]);
   const routes = home.buses.flatMap((bus) => bus.routes.filter((route) => route.active).map((route) => ({route, bus})));
   const [chosen, setChosen] = useState('');
   const shown = routes.find((entry) => entry.route.id === chosen) ?? routes[0];
@@ -40,10 +51,12 @@ export default function CrewHome({home, language, reload}: {home: Home; language
       description={t('اختر المسار وابدأ الرحلة. تُحفظ كل حركة باسمك ووقتها، ويصل ولي الأمر إشعار عند صعود الطالب ونزوله.', 'Choose the route and start the trip. Every row is saved under your name and time, and the parent is notified when the child gets on and off.')}
       actions={<button type="button" className="kx-btn" onClick={reload}><RefreshCw size={18}/><span className="kx-btn-text">{t('تحديث', 'Refresh')}</span></button>}/>
     {error && <Notice tone="red" icon={<X size={18}/>} role="alert">{error}</Notice>}
-    <Tabs idPrefix="crew" label={t('أقسام السائق', 'Driver sections')} rtl={language === 'ar'} value={tab} onChange={(id) => setTab(id as 'trips' | 'route')} items={[
+    <Tabs idPrefix="crew" label={t('أقسام السائق', 'Driver sections')} rtl={language === 'ar'} value={tab} onChange={(id) => setTab(id as 'trips' | 'route' | 'papers')} items={[
       {id: 'trips', label: t('الرحلات', 'Trips'), icon: <Bus size={18}/>, tone: 'green'},
       {id: 'route', label: t('المسار', 'Route'), icon: <Map size={18}/>, tone: 'blue'},
+      ...(isDriver ? [{id: 'papers', label: t('مستنداتي الرقمية', 'My digital papers'), icon: <FileText size={18}/>, tone: 'amber' as const, badge: todo}] : []),
     ]}/>
+    {isDriver && <TabPanel idPrefix="crew" id="papers" active={tab === 'papers'}><CrewPapers language={language} changed={setTodo}/></TabPanel>}
     <TabPanel idPrefix="crew" id="route" active={tab === 'route'}>
       {routes.length === 0 && <Empty icon={<Map size={24}/>}>{t('لا مسارات فعّالة لحافلتك بعد.', 'No active routes for your bus yet.')}</Empty>}
       {shown && <Card tone="blue" icon={<Map size={18}/>} title={t('مسار اليوم', 'The route of the day')} description={t('ترتيب الصعود لهذا اليوم بحسب أماكن الصعود التي حدّدها أولياء الأمور، مع استثناء الغائبين بعذر. اتبع الأرقام، وافتح الطريق في خرائط هاتفك.', 'Today\'s order of pick-ups from the places the parents put, leaving out the children with an excuse. Follow the numbers and open the road in your phone\'s maps.')}>
@@ -54,6 +67,10 @@ export default function CrewHome({home, language, reload}: {home: Home; language
       </Card>}
     </TabPanel>
     <TabPanel idPrefix="crew" id="trips" active={tab === 'trips'}>
+    {isDriver && todo > 0 && <Notice tone="amber" icon={<FileText size={18}/>} role="status">
+      <span>{todo} {t('من مستنداتك تنتظر المسح (الفحص الدوري أو الاستمارة أو الإقامة أو الرخصة).', 'of your papers wait for a scan (inspection, registration, residence permit or licence).')} </span>
+      <button type="button" className="kx-btn" onClick={() => setTab('papers')}><FileText size={16}/><span className="kx-btn-text">{t('مستنداتي الرقمية', 'My digital papers')}</span></button>
+    </Notice>}
     <AbsenceList absences={home.absences} language={language}/>
     {home.buses.length === 0 && <Empty icon={<Bus size={24}/>}>{t('لا توجد حافلة مسندة إليك. اطلب من مشغّل النقل المدرسي إضافتك إلى طاقم حافلة.', 'No bus is assigned to you. Ask the bus operator to add you to a bus crew.')}</Empty>}
     {home.buses.map((bus) => <Card key={bus.id} tone="green" icon={<Bus size={18}/>} title={bus.name} description={[bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`].filter(Boolean).join(' • ')}>

@@ -438,5 +438,7 @@ export const BUS_PROBLEMS = {
   file_big: 'الملف أكبر من 2 ميغابايت',
   file_type: 'الملف يجب أن يكون PDF أو JPG',
   files_off: 'تخزين الملفات غير مفعّل الآن',
+  expiry_old: 'تاريخ الانتهاء الجديد يجب أن يكون بعد التاريخ المسجّل في المستند المنتهي',
+  doc_locked: 'هذا المستند محفوظ ومقفل: يمكنك مسحه من جديد بعد انتهائه أو إذا طلبت منك الإدارة ذلك',
 } as const;
 export type BusProblem = keyof typeof BUS_PROBLEMS;

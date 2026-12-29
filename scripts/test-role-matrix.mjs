@@ -104,6 +104,7 @@ POLICY['/api/absence-officer'] = ['absenceOfficer']; // the absence officer's ow
 POLICY['/api/absence-officers'] = STAFF; // Student Affairs gives and takes away the permission; the administrator does it from /api/admin (checked in test-absence-officer.mjs)
 POLICY['/api/bus'] = ['busStaff', 'adminInSchool']; // the bus staff's own API (operator, driver, escort) and the administrator inside a school he opened, who runs its transport as the operator (checked in test-admin-bus.mjs)
 POLICY['/api/bus/documents'] = ['busStaff', 'adminInSchool']; // the papers of buses and drivers: the transport's office only; a driver or an escort is refused by the route (checked in test-bus-operations.mjs)
+POLICY['/api/bus/my-documents'] = ['busStaff', 'adminInSchool']; // the driver's own digital papers: the gateway lets the bus accounts and the administrator inside a school through, and the route itself serves a DRIVER only (an escort, the office and the administrator are refused inside; checked in test-bus-my-documents.mjs)
 POLICY['/api/bus-staff'] = STAFF; // Student Affairs and the administrator make the operator, drivers and escorts (checked in test-bus-routes.mjs)
 POLICY['/api/bus-school'] = STAFF; // what the school sees of its buses: trips, alerts, a child's history (checked in test-bus-routes.mjs)
 POLICY['/api/bus-device'] = STAFF; // only the POST is public (below): a reader fixed in a bus sends with its own key, the route checks the key (checked in test-bus-routes.mjs)
