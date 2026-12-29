@@ -13,13 +13,15 @@
  * the link goes only to the administrator's own e-mail, it belongs to the credentials as they were when it was made (any later change
  * of them, in the console or by another reset, makes it worthless), and a school account with the same e-mail is served first.
  *
- * The cafeteria (Fushati) administrator is served the same way (migration 0063, fushati_password_resets). Nobody else is: a cafeteria
- * agent (an employee), a driver and an escort have no e-mail to send to (the driver and the escort have a stand-in «bus:<number>»), and a
- * parent is known by a mobile number only.
+ * The cafeteria (Fushati) administrator is served the same way (migration 0063, fushati_password_resets). So is a parent who has added an
+ * e-mail and confirmed it (migration 0065, khotwa_parent_resets, lib/parent-email.ts): the link goes only to that confirmed address and is
+ * tied to the password and the address as they were. Nobody else is: a cafeteria agent (an employee), a driver and an escort have no e-mail
+ * to send to (the driver and the escort have a stand-in «bus:<number>»), and a parent who added none is known by a mobile number only.
  */
 import {hashPassword} from './account-security.ts';
 import {adminCredentials} from './admin-credentials.ts';
-import {cafeteriaLockKeys} from './login-lock.ts';
+import {cafeteriaLockKeys,parentLockKeys} from './login-lock.ts';
+import {parentLinkedSchools} from './parent-identities.ts';
 import {sendHostingerSmtp} from './hostinger-smtp.ts';
 import {hex} from './crypto-utils.ts';
 import {invitationOrigin,safeFailureCode,safeHtml,tokenHash,type InviteEnv,type InviteFailureCode} from './deputy-invites.ts';
@@ -33,9 +35,9 @@ export const RESET_PER_EMAIL=3;
 export const RESET_PER_SOURCE=20;
 export type ResetMail={to:string;subject:string;html:string;text:string};
 export type ResetMailer=(env:InviteEnv,mail:ResetMail)=>Promise<void>;
-/** Whose link it is: a school account (khotwa_accounts), the cafeteria administrator (fushati_users) or the system administrator. */
-export type ResetKind='account'|'cafeteria'|'admin';
-export type ResetAccount={id:string;full_name:string;email:string;school_name:string;kind?:ResetKind};
+/** Whose link it is: a school account (khotwa_accounts), the cafeteria administrator (fushati_users), the system administrator, or a parent (khotwa_parent_identities). */
+export type ResetKind='account'|'cafeteria'|'admin'|'parent';
+export type ResetAccount={id:string;full_name:string;email:string;school_name:string;kind?:ResetKind;/** A parent's mobile number (the name a parent's password may not contain). */phone?:string};
 
 export function normalizeResetEmail(value:string):string|null{
  const email=value.trim().toLowerCase();
@@ -81,10 +83,11 @@ const RESET_FAILURE_HINTS:Partial<Record<InviteFailureCode,string>>={
  * administrator's Diagnostics tab (kind «api», route /forgot-password): only the safe code (written with spaces, because the report cleaner
  * replaces any 28-character word with «token»), never an address, a token or a server reply.
  */
-async function reportResetFailure(db:D1Database,code:InviteFailureCode,now:number):Promise<void>{
- const report=normalizeIssue({kind:'api',message:'Password reset e-mail was not sent: '+code.replace(/_/g,' '),detail:RESET_FAILURE_HINTS[code]||'',route:'/forgot-password'});
+export async function reportMailFailure(db:D1Database,code:InviteFailureCode,now:number,what='Password reset e-mail was not sent',route='/forgot-password'):Promise<void>{
+ const report=normalizeIssue({kind:'api',message:what+': '+code.replace(/_/g,' '),detail:RESET_FAILURE_HINTS[code]||'',route});
  if(report)await recordIssue(db,report,{role:'system',accountKey:'',schoolId:'',channel:'web',appVersion:'',platform:'server'},new Date(now));
 }
+const reportResetFailure=(db:D1Database,code:InviteFailureCode,now:number)=>reportMailFailure(db,code,now);
 /** Gives back one request of an hour's allowance: a mail that could not leave must not use up the person's three tries. */
 async function refundAllowance(db:D1Database,id:string):Promise<void>{
  try{await db.prepare('UPDATE khotwa_reset_limits SET requests=MAX(requests-1,0) WHERE id=?').bind(id).run();}catch{/* the allowance only stays spent */}
@@ -144,12 +147,23 @@ const cafeteriaPasswordChangedMail=(user:{full_name:string;email:string}):ResetM
  text:`مرحباً ${user.full_name}،\nتم تعيين كلمة مرور جديدة لحسابك في فسحتي وأُنهيت الجلسات المفتوحة.\nإن لم تكن أنت من فعل ذلك فتواصل مع مدير النظام فورًا.`
 });
 
+const parentResetMail=(email:string,link:string):ResetMail=>({
+ to:email,subject:'خطوة | استعادة كلمة المرور • Password reset',
+ html:frame(`<h2>استعادة كلمة المرور</h2><p>وصلنا طلب لتعيين كلمة مرور جديدة لحساب ولي الأمر المرتبط بهذا البريد في خطوة. افتح الرابط الآتي خلال 30 دقيقة، وهو يعمل مرة واحدة.</p><p><a href="${safeHtml(link)}" style="display:inline-block;background:#174f42;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">تعيين كلمة مرور جديدة</a></p><p style="color:#52626b;font-size:13px">إن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.</p><hr/><p dir="ltr" lang="en">We received a request to set a new password for the parent account linked to this address in Khotwa. Open <a href="${safeHtml(link)}">this link</a> within 30 minutes (it works once). If you did not ask for it, ignore this message: your password has not changed.</p>`),
+ text:`وصلنا طلب لتعيين كلمة مرور جديدة لحساب ولي الأمر المرتبط بهذا البريد في خطوة.\nافتح الرابط خلال 30 دقيقة (يعمل مرة واحدة):\n${link}\nإن لم تطلب ذلك فتجاهل هذه الرسالة؛ كلمة مرورك الحالية لم تتغير.\n\nWe received a request to set a new password for the parent account linked to this address in Khotwa. Open the link within 30 minutes (it works once). If you did not ask for it, ignore this message.`
+});
+const parentPasswordChangedMail=(email:string):ResetMail=>({
+ to:email,subject:'خطوة | تم تغيير كلمة المرور • Password changed',
+ html:frame(`<h2>تم تغيير كلمة المرور</h2><p>تم تعيين كلمة مرور جديدة لحساب ولي الأمر في خطوة وأُنهيت الجلسات المفتوحة.</p><p>إن لم تكن أنت من فعل ذلك فتواصل مع مدرسة ابنك فورًا.</p><hr/><p dir="ltr" lang="en">A new password was set for the parent account in Khotwa and its open sessions were ended. If this was not you, contact your child's school now.</p>`),
+ text:`تم تعيين كلمة مرور جديدة لحساب ولي الأمر في خطوة وأُنهيت الجلسات المفتوحة.\nإن لم تكن أنت من فعل ذلك فتواصل مع مدرسة ابنك فورًا.\n\nA new password was set for the parent account in Khotwa and its open sessions were ended. If this was not you, contact your child's school now.`
+});
+
 /** How a link is held for one kind of person, how it is taken back when the mail cannot leave, and the mail that carries it. */
 type Pending={hold:(hashed:string,now:number)=>D1PreparedStatement[];withdraw:string;mail:(link:string)=>ResetMail};
 /**
  * Whose address this is. A school account (Student Affairs, manager, absence officer, bus operator) is served first, then the cafeteria
- * administrator, then the system administrator. A driver and an escort (who sign in with an ID number) are left out even if an address
- * was ever put on their account, and so is a cafeteria agent (an employee); a parent is known by a mobile number only.
+ * administrator, then the system administrator, then a parent whose confirmed address this is. A driver and an escort (who sign in with an
+ * ID number) are left out even if an address was ever put on their account, and so is a cafeteria agent (an employee).
  */
 async function findPending(db:D1Database,env:ResetEnv,email:string):Promise<Pending|null>{
  const account=await db.prepare('SELECT a.id,a.full_name,a.email,s.name AS school_name FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.email=? AND a.active=1 AND a.activated_at IS NOT NULL AND s.active=1 AND NOT EXISTS(SELECT 1 FROM khotwa_bus_accounts b WHERE b.account_id=a.id AND b.kind IN (\'driver\',\'escort\'))').bind(email).first<ResetAccount>();
@@ -183,6 +197,16 @@ async function findPending(db:D1Database,env:ResetEnv,email:string):Promise<Pend
   ],
   withdraw:'DELETE FROM khotwa_admin_resets WHERE token_hash=?',
   mail:link=>adminResetMail(admin.email,link)
+ };
+ // A parent: only an address the parent confirmed from the mailbox itself (lib/parent-email.ts), and only while the number still has a school.
+ const parent=await db.prepare('SELECT phone,session_version FROM khotwa_parent_identities WHERE email=? AND email_verified_at IS NOT NULL').bind(email).first<{phone:string;session_version:number}>();
+ if(parent&&(await parentLinkedSchools(db,parent.phone)).length)return {
+  hold:(hashed,now)=>[
+   db.prepare('DELETE FROM khotwa_parent_resets WHERE phone=?').bind(parent.phone),
+   db.prepare('INSERT INTO khotwa_parent_resets(token_hash,phone,email,credential_version,expires_at,created_at) VALUES(?,?,?,?,?,?)').bind(hashed,parent.phone,email,parent.session_version,now+RESET_LIFETIME_MS,new Date(now).toISOString())
+  ],
+  withdraw:'DELETE FROM khotwa_parent_resets WHERE token_hash=?',
+  mail:link=>parentResetMail(email,link)
  };
  return null;
 }
@@ -237,11 +261,18 @@ async function resetCafeteria(db:D1Database,token:string,now:number):Promise<Res
  const row=await db.prepare("SELECT u.id,u.full_name,u.email FROM fushati_password_resets r JOIN fushati_users u ON u.id=r.user_id WHERE r.token_hash=? AND r.used_at IS NULL AND r.expires_at>? AND r.credential_version=u.session_version AND u.role='fushati_admin' AND u.active=1 AND u.activated_at IS NOT NULL").bind(await tokenHash(token),now).first<{id:string;full_name:string;email:string}>();
  return row?{...row,school_name:'فسحتي',kind:'cafeteria'}:null;
 }
-/** Whose link this is: a school account's, the cafeteria administrator's, or the system administrator's. Does not spend the token. */
+/** A parent's link, when it is still valid for the password and the address the parent has now. Does not spend the token. */
+async function resetParent(db:D1Database,token:string,now:number,language:'ar'|'en'):Promise<ResetAccount|null>{
+ if(!/^[a-f0-9]{64}$/.test(token))return null;
+ const row=await db.prepare('SELECT i.phone,i.email FROM khotwa_parent_resets r JOIN khotwa_parent_identities i ON i.phone=r.phone WHERE r.token_hash=? AND r.used_at IS NULL AND r.expires_at>? AND r.credential_version=i.session_version AND i.email=r.email AND i.email_verified_at IS NOT NULL').bind(await tokenHash(token),now).first<{phone:string;email:string}>();
+ if(!row||!(await parentLinkedSchools(db,row.phone)).length)return null;
+ return {id:'parent:'+row.phone,full_name:language==='en'?'Parent':'ولي الأمر',email:row.email,school_name:'',kind:'parent',phone:row.phone};
+}
+/** Whose link this is: a school account's, the cafeteria administrator's, the system administrator's, or a parent's. Does not spend the token. */
 export async function resetTarget(db:D1Database,env:ResetEnv,token:string,now=Date.now(),language:'ar'|'en'='ar'):Promise<ResetAccount|null>{
  const account=await resetAccount(db,token,now);
  if(account)return {...account,kind:'account'};
- return await resetCafeteria(db,token,now)||await resetAdmin(db,env,token,now,language);
+ return await resetCafeteria(db,token,now)||await resetAdmin(db,env,token,now,language)||await resetParent(db,token,now,language);
 }
 export type ResetOutcome={ok:true;account:ResetAccount}|{ok:false;reason:'invalid'|'policy';message:string};
 /** Spends the token and sets the new password. */
@@ -250,11 +281,12 @@ export async function completePasswordReset(db:D1Database,env:ResetEnv,token:str
  const invalid:ResetOutcome={ok:false,reason:'invalid',message:en?'This reset link was already used or has expired. Ask for a new one.':'رابط الاستعادة مستخدم أو منتهي الصلاحية. اطلب رابطًا جديدًا.'};
  const account=await resetTarget(db,env,token,now,language);if(!account)return invalid;
  if(password!==confirm)return {ok:false,reason:'policy',message:en?'The two passwords do not match':'كلمتا المرور غير متطابقتين'};
- const check=checkPassword(password,{email:account.email,name:account.full_name});
+ const check=checkPassword(password,{email:account.email,name:account.phone??account.full_name});
  if(!check.ok)return {ok:false,reason:'policy',message:firstPasswordProblem(check,language)};
  const hashed=await tokenHash(token),passwordHash=await hashPassword(password),stamp=new Date(now).toISOString(),spent=stamp+'#'+crypto.randomUUID();
  if(account.kind==='admin')return completeAdminReset(db,env,account,hashed,passwordHash,stamp,spent,mailer,now,invalid);
  if(account.kind==='cafeteria')return completeCafeteriaReset(db,env,account,hashed,passwordHash,spent,mailer,now,invalid);
+ if(account.kind==='parent')return completeParentReset(db,env,account,hashed,passwordHash,spent,mailer,now,invalid);
  // One batch: the token is spent and the password changes together, and only the first request to spend it can change anything.
  const results=await db.batch([
   db.prepare('UPDATE khotwa_password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>?').bind(spent,hashed,now),
@@ -306,6 +338,27 @@ async function completeCafeteriaReset(db:D1Database,env:ResetEnv,account:ResetAc
  for(const key of cafeteriaLockKeys({email:account.email,login_identifier:user.login_identifier}))await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind(key).run();
  try{
   await mailer(env,cafeteriaPasswordChangedMail(account));
+ }catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
+ return {ok:true,account};
+}
+/**
+ * A parent's new password. One batch: the link is spent only if it still belongs to the password and the address the parent has, and only
+ * the request that spent it writes the new hash (session_version + 1 ends every session of the parent; «must change password» is cleared,
+ * because the parent has just chosen it).
+ */
+async function completeParentReset(db:D1Database,env:ResetEnv,account:ResetAccount,hashed:string,passwordHash:string,spent:string,mailer:ResetMailer,now:number,invalid:ResetOutcome):Promise<ResetOutcome>{
+ const phone=account.phone||'';
+ const row=await db.prepare('SELECT session_version FROM khotwa_parent_identities WHERE phone=? AND email=? AND email_verified_at IS NOT NULL').bind(phone,account.email).first<{session_version:number}>();
+ if(!row)return invalid;
+ const results=await db.batch([
+  db.prepare('UPDATE khotwa_parent_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>? AND credential_version=? AND email=?').bind(spent,hashed,now,row.session_version,account.email),
+  db.prepare('UPDATE khotwa_parent_identities SET password_hash=?,session_version=session_version+1,must_change_password=0 WHERE phone=? AND email=? AND session_version=? AND EXISTS(SELECT 1 FROM khotwa_parent_resets WHERE token_hash=? AND used_at=?)').bind(passwordHash,phone,account.email,row.session_version,hashed,spent),
+  db.prepare('DELETE FROM khotwa_parent_resets WHERE phone=? AND used_at IS NULL').bind(phone)
+ ]);
+ if(!results[0].meta.changes||!results[1].meta.changes)return invalid;
+ for(const key of parentLockKeys(phone))await db.prepare('DELETE FROM khotwa_login_limits WHERE id=?').bind(key).run();
+ try{
+  await mailer(env,parentPasswordChangedMail(account.email));
  }catch(error){console.error('khotwa_password_notice_failed',{name:error instanceof Error?error.name:'unknown'});}
  return {ok:true,account};
 }

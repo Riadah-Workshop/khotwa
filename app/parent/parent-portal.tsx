@@ -1,10 +1,11 @@
 'use client';
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
-import {Bell, Building2, Bus, BusFront, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ContactRound, ClipboardList, FileText, TriangleAlert, Clock, DoorOpen, GraduationCap, Lightbulb, LayoutGrid, Languages, Download, LockKeyhole, LogOut, RefreshCw, Scale, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
+import {Mail, Bell, Building2, Bus, BusFront, CalendarCheck2, CalendarDays, CalendarX2, Check, CircleHelp, ContactRound, ClipboardList, FileText, TriangleAlert, Clock, DoorOpen, GraduationCap, Lightbulb, LayoutGrid, Languages, Download, LockKeyhole, LogOut, RefreshCw, Scale, ShieldCheck, ShoppingBasket, Users, X} from 'lucide-react';
 import '../ui/kx.css';
 import './parent.css';
 import FushatiParent, {CAFETERIA_VIEWS} from './fushati-parent';
+import ParentAccountEmail from './account-email';
 import LeaveRequest from './leave-request';
 import AbsenceNotice from './absence-notice';
 import Activities, {useWaitingActivities} from './activities';
@@ -39,6 +40,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [passwordPanel, setPasswordPanel] = useState(false);
+  const [emailPanel, setEmailPanel] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [unread, setUnread] = useInboxCount();
   const [oldPassword, setOldPassword] = useState('');
@@ -121,6 +123,8 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
           {label: language === 'en' ? 'العربية' : 'English', icon: <Languages size={18}/>, onSelect: toggleLanguage},
           {label: t('تحديث', 'Refresh'), icon: <RefreshCw size={18}/>, disabled: loading, onSelect: () => { void load(); }},
           {label: t('كلمة المرور', 'Password'), icon: <LockKeyhole size={18}/>, onSelect: () => setPasswordPanel(x => !x)},
+          // An optional e-mail to recover the password with (app/parent/account-email.tsx, lib/parent-email.ts).
+          {label: t('البريد الإلكتروني', 'E-mail'), icon: <Mail size={18}/>, onSelect: () => setEmailPanel(x => !x)},
           // The account's own data as a JSON file (lib/account-data.ts).
           {label: t('تنزيل بياناتي', 'Download my data'), icon: <Download size={18}/>, href: '/account/data'},
           {label: tourHelpLabel(language), icon: <CircleHelp size={18}/>, onSelect: tour.start, separatorBefore: true},
@@ -145,6 +149,7 @@ export default function ParentPortal({tourKey}: {tourKey?: string}) {
           <button type="button" className="kx-btn is-small" data-tone="blue" onClick={() => setInboxOpen(true)}>{t('فتح الإشعارات', 'Open notifications')}</button>
         </Notice>}
 
+      {emailPanel && <ParentAccountEmail language={language} onClose={() => setEmailPanel(false)}/>}
       {passwordPanel && <Card tone="amber" icon={<LockKeyhole size={18}/>} title={t('تغيير كلمة المرور', 'Change password')} description={t('بعد التغيير ستسجل الدخول من جديد.', 'You will be asked to sign in again afterwards.')}>
         <form className="kx-grid" onSubmit={changePassword}>
           <div className="kx-form-grid">

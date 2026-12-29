@@ -32,8 +32,12 @@ export async function ownAccount(db:D1Database,claim:DataClaim):Promise<Own|null
   return r?{name:r.full_name,email:r.email.includes('@')?r.email:'',phone:r.phone||'',schoolId:'',schools:[],created:r.created_at,activated:r.activated_at,passwordSet:null,firstLogin:null}:null;
  }
  if(claim.role==='parent'&&claim.phone){
-  const r=await db.prepare('SELECT phone,created_at FROM khotwa_parent_identities WHERE phone=?').bind(claim.phone).first<{phone:string;created_at:string}>();
-  return r?{name:'',email:'',phone:r.phone,schoolId:'',schools:await parentLinkedSchools(db,r.phone),created:r.created_at,activated:null,passwordSet:null,firstLogin:null}:null;
+  // The parent's e-mail (lib/parent-email.ts) is part of the account: the confirmed address, or nothing. An address still waiting for its link is not listed.
+  type ParentOwn={phone:string;created_at:string;email?:string|null};
+  let r:ParentOwn|null;
+  try{r=await db.prepare('SELECT phone,created_at,email FROM khotwa_parent_identities WHERE phone=?').bind(claim.phone).first<ParentOwn>();}
+  catch{r=await db.prepare('SELECT phone,created_at FROM khotwa_parent_identities WHERE phone=?').bind(claim.phone).first<ParentOwn>();/* a database that has not had migration 0065 yet */}
+  return r?{name:'',email:r.email||'',phone:r.phone,schoolId:'',schools:await parentLinkedSchools(db,r.phone),created:r.created_at,activated:null,passwordSet:null,firstLogin:null}:null;
  }
  return null;
 }
