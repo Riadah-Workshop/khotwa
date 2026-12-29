@@ -3,6 +3,7 @@
 //
 // Everything names the school of the signed session in every query. A position is never read for a trip that is closed: the row is deleted when the trip closes.
 import {LIVE, ageSeconds, cleanPing, isStale, thinTrail} from './bus-places.ts';
+import {sweepTracks} from './bus-track.ts';
 import type {Direction} from './bus-rules.ts';
 import type {BusProblem} from './bus-rules.ts';
 
@@ -66,6 +67,8 @@ export async function endLive(db: D1Database, schoolId: string, tripId: string, 
     db.prepare('DELETE FROM khotwa_bus_live WHERE trip_id = ? AND school_id = ?').bind(tripId, schoolId),
     db.prepare('DELETE FROM khotwa_bus_pings WHERE school_id = ? AND at < ?').bind(schoolId, cutoff),
   ]);
+  // The detailed path (second by second) is kept longer than the thinned trail.
+  await sweepTracks(db, schoolId, nowMs);
 }
 
 /** The open trips of a school (or of some buses of it) with the newest position of each. */

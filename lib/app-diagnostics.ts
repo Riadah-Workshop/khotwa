@@ -245,6 +245,7 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   // The bus's position and where a child is picked up (migration 0055).
   ['khotwa_bus_live'],
   ['khotwa_bus_pings'],
+  ['khotwa_bus_track'], // migration 0069: the path of a trip, a point a second, packed
   ['khotwa_bus_homes'],
   // The school's speed limit and the safe-driving score kept for each closed trip (migration 0057).
   ['khotwa_bus_settings'],

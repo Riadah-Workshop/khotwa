@@ -11,13 +11,13 @@ export const REQUEST_ID = /^[\w-]{8,64}$/;
 const ID = /^[\w-]{1,80}$/;
 
 /** A small JSON object from the request, or the reason there is none: 'type' (not JSON), 'big' (over the limit) or 'bad' (not an object). */
-export async function readBody(request: Request, maxChars = 6000): Promise<{ok: true; body: Record<string, unknown>} | {ok: false; why: 'type' | 'big' | 'bad'}> {
+export async function readBody(request: Request, maxChars = 6000): Promise<{ok: true; body: Record<string, unknown>; size: number} | {ok: false; why: 'type' | 'big' | 'bad'}> {
   if (!request.headers.get('content-type')?.includes('application/json')) return {ok: false, why: 'type'};
   const text = await request.text();
   if (text.length > maxChars) return {ok: false, why: 'big'};
   try {
     const value: unknown = JSON.parse(text);
-    return value && typeof value === 'object' && !Array.isArray(value) ? {ok: true, body: value as Record<string, unknown>} : {ok: false, why: 'bad'};
+    return value && typeof value === 'object' && !Array.isArray(value) ? {ok: true, body: value as Record<string, unknown>, size: text.length} : {ok: false, why: 'bad'};
   } catch {
     return {ok: false, why: 'bad'};
   }

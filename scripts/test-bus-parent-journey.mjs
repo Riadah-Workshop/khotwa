@@ -281,8 +281,16 @@ try {
       assert.ok(door);
       assert.equal(door.priority, 'important');
     }
+    // 0.0004 degrees of longitude is about forty metres: the bus is AT the stop now, and the parent is told so once (the third notice; the first two were skipped or sent already).
     await ping(ids.trip, west(46.7300, 0.0004), '06:36:42');
-    assert.equal((await rows("SELECT 1 FROM khotwa_bus_trip_notices WHERE trip_id = ? AND student_id = ?", ids.trip, kids.omar)).length, 2, 'two rows, nothing more');
+    assert.equal((await rows("SELECT 1 FROM khotwa_bus_trip_notices WHERE trip_id = ? AND student_id = ?", ids.trip, kids.omar)).length, 3, 'near (skipped), door and here');
+    for (const studentId of [kids.omar, kids.nop]) {
+      assert.equal((await claim('here', studentId)).status, 'sent', studentId);
+      const here = await tripNotice('here', studentId);
+      assert.ok(here && here.priority === 'important' && here.body.includes('وصلت حافلة') && here.body.includes('نقطة صعوده'), `the bus has arrived: ${here?.body}`);
+    }
+    await ping(ids.trip, west(46.7300, 0.0002), '06:36:48');
+    assert.equal((await rows("SELECT 1 FROM khotwa_bus_trip_notices WHERE trip_id = ? AND student_id = ?", ids.trip, kids.omar)).length, 3, 'told once, however many points come');
     clockAt('06:36:50');
     assert.equal((await bus(driver(), {op: 'arrive', tripId: ids.trip, stopId: ids.s2, lat: 24.7, lng: 46.7300})).status, 200);
     for (const studentId of [kids.omar, kids.nop]) assert.equal((await bus(driver(), {op: 'scan', tripId: ids.trip, code: ids.code[studentId], wish: 'board', requestId: rid()})).status, 200);

@@ -32,6 +32,7 @@ import {
 } from '../../../lib/bus-setup';
 import {arriveAtStop, closeTrip, openTripsOf, recordBreakdown, recordRearCheck, recordScan, recordSkip, startTrip, tripView, upcomingAbsences, voidEvent} from '../../../lib/bus-trips';
 import {endLive, liveTrips, recordPing, trailOf} from '../../../lib/bus-live';
+import {recordTrack} from '../../../lib/bus-track';
 import {scoreTrip, setLimit, trackRead} from '../../../lib/bus-tracking';
 import {scanOptionsOf, setScanOptions} from '../../../lib/bus-scan-options';
 import {homesOf} from '../../../lib/bus-homes';
@@ -216,7 +217,7 @@ async function schoolStudent(studentId: string): Promise<{id: string; name: stri
 /** The steps of a trip. `kind` says who may take them: the crew of the bus, or also the operator. */
 async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> {
   const op = textOf(body.op, 20);
-  const crewOnly = op === 'start' || op === 'arrive' || op === 'scan' || op === 'rear-check' || op === 'close' || op === 'place' || op === 'position';
+  const crewOnly = op === 'start' || op === 'arrive' || op === 'scan' || op === 'rear-check' || op === 'close' || op === 'place' || op === 'position' || op === 'track';
   if (crewOnly && !runsTrips(who.kind)) return fail('not_allowed');
   const actor = actorOf(who);
   const tripId = idOf(body.tripId);
@@ -309,6 +310,27 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
     // ...and whether it has reached a child's neighbourhood or is about thirty seconds from his stop (every point; a parent is told each once).
     if (kept.ok && kept.kept) await checkNear(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
     return kept.ok ? json({ok: true, kept: kept.kept}) : fail(kept.problem);
+  }
+
+  if (op === 'track') {
+    // The crew's phone sends the points it recorded (about one a second) in a batch. They are kept as the path of the trip; the newest one feeds the live row and the checks that
+    // a position feeds (late, near), exactly as a `position` does. A batch for a trip that closed a little while ago is kept too (the phone had no signal).
+    const stored = await recordTrack(E.DB, {schoolId: who.schoolId, tripId, raw: body.points, nowMs});
+    if (!stored.ok) return fail(stored.problem);
+    // `live` says whether the trip is still open: the phone stops recording when it is not (a trip closed by someone else), whatever became of this batch's newest point.
+    const live = stored.open;
+    if (stored.open && stored.newest) {
+      const newest = stored.newest;
+      const kept = await recordPing(E.DB, {
+        schoolId: who.schoolId, tripId, actorId: who.accountId, nowMs,
+        raw: {lat: newest.lat, lng: newest.lng, speed: newest.kmh === null ? undefined : newest.kmh / 3.6, heading: newest.heading ?? undefined, accuracy: newest.acc ?? undefined, at: new Date(newest.at).toISOString()},
+      });
+      if (kept.ok && kept.kept) {
+        await checkLate(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
+        await checkNear(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
+      }
+    }
+    return json({ok: true, kept: stored.kept, live});
   }
 
   if (op === 'breakdown') {
@@ -507,7 +529,10 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
   }
 }
 
-const TRIP_OPS = new Set(['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'place', 'position', 'breakdown']);
+const TRIP_OPS = new Set(['start', 'arrive', 'scan', 'manual', 'skip', 'void', 'rear-check', 'close', 'find', 'place', 'position', 'track', 'breakdown']);
+/** The longest body a batch of positions may have (a batch of 400 points is about 25 000 characters); every other step keeps the small limit. */
+const TRACK_BODY_CHARS = 60_000;
+const STEP_BODY_CHARS = 6000;
 
 export async function POST(request: Request) {
   // The shared read-only guard is not used here: it turns every role except the administrator and Student Affairs away, and this route is the one write the bus
@@ -515,7 +540,8 @@ export async function POST(request: Request) {
   const who = await whoIsAsking(E.DB);
   if (!who) return json({error: 'يرجى تسجيل الدخول'}, 401);
   if (!trustedBrowserOrigin(request, E.KHOTWA_PUBLIC_ORIGINS, true)) return json({error: 'طلب غير مسموح'}, 403);
-  const read = await readBody(request);
+  const read = await readBody(request, TRACK_BODY_CHARS);
+  if (read.ok && read.size > STEP_BODY_CHARS && read.body.op !== 'track') return json({error: 'الطلب كبير جدًا', problem: 'bad_input'}, 413);
   if (!read.ok) return json({error: read.why === 'big' ? 'الطلب كبير جدًا' : 'طلب غير صحيح', problem: 'bad_input'}, read.why === 'big' ? 413 : 400);
   try {
     const op = textOf(read.body.op, 24);

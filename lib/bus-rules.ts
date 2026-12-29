@@ -368,7 +368,7 @@ export function breakdownBody(input: {studentName: string; busName: string; onBu
  *    `schoolFarM`; in between nothing is claimed. At his own stop in the afternoon the bus is «at his stop» within `stopConfirmM`. A position older than `positionSec` (or older than the
  *    row it is compared with) is never used.
  */
-export const BUS_NEAR = {neighbourhoodM: 1000, doorSeconds: 30, minKmh: 15, maxKmh: 50, nextStops: 2, schoolConfirmM: 400, schoolFarM: 1000, stopConfirmM: 300, positionSec: 120} as const;
+export const BUS_NEAR = {neighbourhoodM: 1000, doorSeconds: 30, hereM: 75, minKmh: 15, maxKmh: 50, nextStops: 2, schoolConfirmM: 400, schoolFarM: 1000, stopConfirmM: 300, positionSec: 120} as const;
 
 /** «The bus is in the neighbourhood»: with the minutes it is expected in when there is a figure. `onBus` is the afternoon, when the child is on the bus and gets off at his stop. */
 export function nearBody(input: {studentName: string; busName: string; expectedInMin: number | null; onBus: boolean}): string {
@@ -386,6 +386,15 @@ export function doorBody(input: {studentName: string; busName: string; onBus: bo
   return input.onBus
     ? `حافلة ${name}${bus} ستصل إلى نقطة نزوله بعد نحو ${BUS_NEAR.doorSeconds} ثانية. يرجى أن تكون عند النقطة لاستقباله.`
     : `حافلة ${name}${bus} ستصل إلى نقطة صعوده بعد نحو ${BUS_NEAR.doorSeconds} ثانية. يرجى أن يكون ${name} جاهزًا في الأسفل.`;
+}
+
+/** «The bus has arrived»: it is at the child's stop (within `BUS_NEAR.hereM` of it). The parent is at the stop, or the child is on his way down. */
+export function hereBody(input: {studentName: string; busName: string; onBus: boolean}): string {
+  const name = firstName(input.studentName) || 'ابنك';
+  const bus = input.busName ? ` (${input.busName})` : '';
+  return input.onBus
+    ? `وصلت حافلة ${name}${bus} إلى نقطة نزوله الآن.`
+    : `وصلت حافلة ${name}${bus} إلى نقطة صعوده الآن.`;
 }
 
 // ---- alerts and problems --------------------------------------------------------------------------------------------------------------

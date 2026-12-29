@@ -7,6 +7,7 @@
 import {LIVE, thinTrail} from './bus-places.ts';
 import {liveTrips} from './bus-live.ts';
 import type {LiveOut} from './bus-live.ts';
+import {trackOf, tripsWithTrack} from './bus-track.ts';
 import {SAFETY, analyseTrip, bandOf, cleanLimit, isLimit, rankDrivers, summarise} from './bus-safety.ts';
 import type {Band, DriverRank, Place, SafetyCounts, SafetyEvent, SafetyPoint, SafetyReport, Summary, TripScore} from './bus-safety.ts';
 import type {BusProblem} from './bus-rules.ts';
@@ -188,6 +189,8 @@ export type HistoryTrip = {
   overspeed: number; severeOverspeed: number; sudden: number; unplannedStop: number; gap: number;
   /** The trail is still kept, so the trip can be replayed on the map. */
   replayable: boolean;
+  /** The path was kept point by point (about one a second): the replay is smooth and exact. Older trips only have the thinned trail. */
+  detailed: boolean;
 };
 
 type HistoryRow = {
@@ -205,10 +208,11 @@ export async function historyOf(db: D1Database, schoolId: string, input: {from: 
        FROM khotwa_bus_trips t LEFT JOIN khotwa_bus_trip_scores s ON s.trip_id = t.id AND s.school_id = t.school_id
       WHERE t.school_id = ? AND t.service_date BETWEEN ? AND ?${bus} ORDER BY t.started_at DESC LIMIT ${MAX_TRIPS}`,
   ).bind(schoolId, input.from, input.to, ...(input.busId ? [input.busId] : [])).all<HistoryRow>()).results;
+  const detailed = await tripsWithTrack(db, schoolId, rows.map((row) => row.id));
   return rows.map((row) => ({
     tripId: row.id, day: row.service_date, busId: row.bus_id, busName: row.bus_name, routeName: row.route_name, direction: row.direction, startedAt: row.started_at, closedAt: row.closed_at, open: row.status === 'open',
     driver: row.driver_id ? {id: row.driver_id, name: row.driver_name ?? ''} : null, score: row.score, band: bandOf(row.score), limitKmh: row.limit_kmh, distanceM: row.distance_m ?? 0, maxSpeedKmh: row.max_speed_kmh ?? 0,
-    overspeed: row.overspeed ?? 0, severeOverspeed: row.severe_overspeed ?? 0, sudden: row.sudden ?? 0, unplannedStop: row.unplanned_stop ?? 0, gap: row.gap ?? 0, replayable: row.has_trail === 1,
+    overspeed: row.overspeed ?? 0, severeOverspeed: row.severe_overspeed ?? 0, sudden: row.sudden ?? 0, unplannedStop: row.unplanned_stop ?? 0, gap: row.gap ?? 0, replayable: row.has_trail === 1 || detailed.has(row.id), detailed: detailed.has(row.id),
   }));
 }
 
@@ -218,6 +222,8 @@ export type Replay = {
   /** The path, thinned to what the screen can draw. Empty when the trail is no longer kept (30 days). */
   points: SafetyPoint[];
   trailKept: boolean;
+  /** The path is also kept point by point: ask for it with `track=samples`. */
+  detailed: boolean;
   stops: {name: string; seq: number; lat: number | null; lng: number | null; arrivedAt: string}[];
   events: SafetyEvent[];
   report: Omit<SafetyReport, 'events'>;
@@ -235,6 +241,7 @@ export async function replayOf(db: D1Database, schoolId: string, tripId: string)
     db.prepare('SELECT score, limit_kmh, driver_id, driver_name FROM khotwa_bus_trip_scores WHERE trip_id = ? AND school_id = ?').bind(tripId, schoolId).first<{score: number | null; limit_kmh: number; driver_id: string; driver_name: string}>(),
   ]);
   const points = pings.get(tripId) ?? [];
+  const detailed = await tripsWithTrack(db, schoolId, [tripId]);
   const open = trip.status === 'open';
   // A closed trip is shown against the limit it was judged by, so the replay and the saved score never disagree.
   const report = analyseTrip({points, limitKmh: saved?.limit_kmh ?? limit, knownPlaces: placesOfStops(stops.get(tripId) ?? []), startMs: Date.parse(trip.started_at), endMs: open ? null : Date.parse(trip.closed_at)});
@@ -242,7 +249,7 @@ export async function replayOf(db: D1Database, schoolId: string, tripId: string)
   const driver = saved?.driver_id ? {id: saved.driver_id, name: saved.driver_name} : drivers.get(tripId) ?? null;
   return {
     trip: {tripId, day: trip.service_date, busId: trip.bus_id, busName: trip.bus_name, routeName: trip.route_name, direction: trip.direction, startedAt: trip.started_at, closedAt: trip.closed_at, open},
-    driver, points: thinTrail(points, REPLAY_POINTS), trailKept: points.length > 0,
+    driver, points: thinTrail(points, REPLAY_POINTS), trailKept: points.length > 0 || detailed.has(tripId), detailed: detailed.has(tripId),
     stops: (stops.get(tripId) ?? []).map((stop) => ({name: stop.name, seq: stop.seq, lat: stop.arrived_lat ?? stop.lat, lng: stop.arrived_lng ?? stop.lng, arrivedAt: stop.arrived_at})),
     events, report: figures, saved: saved ? {score: saved.score, band: bandOf(saved.score), limitKmh: saved.limit_kmh} : null,
   };
@@ -338,6 +345,7 @@ export type TrackAnswer = {status: number; body: Record<string, unknown>} | null
  *   live      the open trips with where each is, who drives it and how it is being driven
  *   history   the trips of a period (from, to, optionally bus) with their scores
  *   replay    one trip (trip) with its path, stops and events
+ *   samples   the path of one trip point by point (trip), or only what came after a time (after, milliseconds): the live map follows a trip with it
  *   ranking   the drivers, the buses and the school over a period
  * Returns null when the request does not ask for any of them, so the route goes on with its own business.
  */
@@ -351,12 +359,22 @@ export async function trackRead(db: D1Database, input: {schoolId: string; params
     const replay = await replayOf(db, input.schoolId, input.params.get('trip') ?? '');
     return replay ? {status: 200, body: {replay, now: nowIso}} : {status: 404, body: {error: 'غير موجود', problem: 'not_found'}};
   }
+  if (track === 'samples') {
+    const trip = input.params.get('trip') ?? '';
+    const after = Number(input.params.get('after') ?? '0');
+    const path = idOk(trip) && Number.isFinite(after) && after >= 0 ? await trackOf(db, input.schoolId, trip, Math.floor(after)) : null;
+    return path ? {status: 200, body: {track: path, now: nowIso}} : {status: 404, body: {error: 'غير موجود', problem: 'not_found'}};
+  }
   if (track === 'history' || track === 'ranking') {
     const period = periodOf(input.params, input.today);
     const bus = input.params.get('bus') ?? '';
-    if (bus && !idOk(bus)) return {status: 400, body: {error: 'بيانات غير صحيحة', problem: 'bad_input'}};
+    const driver = input.params.get('driver') ?? '';
+    const direction = input.params.get('direction') ?? '';
+    if ((bus && !idOk(bus)) || (driver && !idOk(driver)) || (direction && direction !== 'to_school' && direction !== 'from_school')) return {status: 400, body: {error: 'بيانات غير صحيحة', problem: 'bad_input'}};
     const filter = {from: period.from, to: period.to, busId: bus || undefined};
-    const body = track === 'history' ? {trips: await historyOf(db, input.schoolId, filter)} : {ranking: await rankingOf(db, input.schoolId, filter)};
+    // A driver and a direction narrow the history only (the ranking is of every driver; a school's morning and afternoon are one drive to it).
+    const trips = track === 'history' ? (await historyOf(db, input.schoolId, filter)).filter((trip) => (!driver || trip.driver?.id === driver) && (!direction || trip.direction === direction)) : [];
+    const body = track === 'history' ? {trips} : {ranking: await rankingOf(db, input.schoolId, filter)};
     return {status: 200, body: {...body, from: period.from, to: period.to, limitKmh, now: nowIso}};
   }
   return {status: 400, body: {error: 'بيانات غير صحيحة', problem: 'bad_input'}};

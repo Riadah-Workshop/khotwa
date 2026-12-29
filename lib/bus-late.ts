@@ -46,7 +46,7 @@ export function etaMinutes(from: Where, stops: readonly LateStop[], targetId: st
 }
 
 /** A child the check is about: where he waits (to school) or is dropped (home), and what he has been told on this trip. */
-export type LateChild = {studentId: string; studentName: string; stopId: string; told: {n: number; delayMin: number}[]; /** What the bus coming near has already told his parent on this trip (lib/bus-near.ts). */ seen?: ('near' | 'door')[]};
+export type LateChild = {studentId: string; studentName: string; stopId: string; told: {n: number; delayMin: number}[]; /** What the bus coming near has already told his parent on this trip (lib/bus-near.ts). */ seen?: ('near' | 'door' | 'here')[]};
 export type LateVerdict = {studentId: string; studentName: string; stopId: string; n: 1 | 2; lateByMin: number; expectedInMin: number | null};
 
 /** How late the bus is for a stop, in minutes, and when it is expected. Null when the stop has no usual time or has been reached. */

@@ -146,7 +146,7 @@ const validPush=body=>{
   if(!body||typeof body!=='object'||!Array.isArray(body.devices)||body.devices.length<1||body.devices.length>400)return false;
   if(!body.devices.every(d=>d&&typeof d.token==='string'&&Object.hasOwn(PUSH_TOKEN,platformOf(d))&&PUSH_TOKEN[platformOf(d)].test(d.token)&&(d.environment==='production'||d.environment==='sandbox')))return false;
   const m=body.message;
-  return Boolean(m)&&typeof m==='object'&&typeof m.title==='string'&&m.title.length>0&&m.title.length<=200&&typeof m.body==='string'&&m.body.length>0&&m.body.length<=400&&KINDS.has(m.kind)&&typeof m.notificationId==='string'&&m.notificationId.length<=80;
+  return Boolean(m)&&typeof m==='object'&&typeof m.title==='string'&&m.title.length>0&&m.title.length<=200&&typeof m.body==='string'&&m.body.length>0&&m.body.length<=400&&KINDS.has(m.kind)&&typeof m.notificationId==='string'&&m.notificationId.length<=80&&(m.ttlSec===undefined||(Number.isInteger(m.ttlSec)&&m.ttlSec>=30&&m.ttlSec<=86400));
 };
 export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,deliver=sendViaNodeTls,push=null,fcm=null}={}){
   if(!token||token.length<32)throw new Error('Missing internal relay authorization token');
@@ -161,7 +161,7 @@ export function createRelayServer({token=process.env.KHOTWA_SMTP_RELAY_TOKEN,del
         for await(const chunk of req){size+=chunk.length;if(size>MAX_PUSH_REQUEST)return reply(413,{code:'PAYLOAD_TOO_LARGE'});chunks.push(chunk);}
         const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if(!validPush(body))return reply(400,{code:'INVALID_PUSH'});
-        const message={title:body.message.title,body:body.message.body,kind:body.message.kind,notificationId:body.message.notificationId};
+        const message={title:body.message.title,body:body.message.body,kind:body.message.kind,notificationId:body.message.notificationId,...(body.message.ttlSec===undefined?{}:{ttlSec:body.message.ttlSec})};
         const apple=body.devices.filter(d=>platformOf(d)==='ios').map(d=>({token:d.token,environment:d.environment}));
         const android=body.devices.filter(d=>platformOf(d)==='android').map(d=>({token:d.token}));
         const appleSender=apple.length?push||defaultPushSender():null;

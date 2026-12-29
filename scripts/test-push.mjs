@@ -14,12 +14,12 @@ import {DatabaseSync} from 'node:sqlite';
 import {generateKeyPairSync, verify} from 'node:crypto';
 import {runner} from './support/checks.mjs';
 import {
-  PUSH_LIMITS, absencePush, announcementPush, broadcastPush, cleanAppVersion, cleanDeviceToken, claimOnce, isPushEnvironment, isPushPlatform, leavePush, noticePush, phonesWithDevices, pushAbsences,
+  PUSH_LIMITS, absencePush, announcementPush, broadcastPush, busPush, cleanAppVersion, cleanDeviceToken, claimOnce, isPushEnvironment, isPushPlatform, leavePush, noticePush, phonesWithDevices, pushAbsences,
   pushPhone, pushRelayUrl, sendPush, sentKey,
 } from '../lib/push.ts';
 import {parentPhone} from '../lib/parent-view.ts';
-import {KINDS, apnsConfigFrom, apnsPayload, createApnsSender, providerToken} from './apns-sender.mjs';
-import {ANDROID_CHANNEL, FCM_SCOPE, GOOGLE_TOKEN_URL, KINDS as FCM_KINDS, createFcmSender, fcmConfigFrom, fcmMessage, serviceAccountAssertion} from './fcm-sender.mjs';
+import {KINDS, apnsConfigFrom, apnsPayload, createApnsSender, providerToken, timeToLive} from './apns-sender.mjs';
+import {ANDROID_CHANNEL, FCM_SCOPE, GOOGLE_TOKEN_URL, KINDS as FCM_KINDS, createFcmSender, fcmConfigFrom, fcmMessage, serviceAccountAssertion, timeToLive as fcmTimeToLive} from './fcm-sender.mjs';
 import {createRelayServer} from './smtp-relay.mjs';
 
 let checks = 0;
@@ -172,6 +172,7 @@ try {
     const first = seenByApple.find((r) => r.path.endsWith(hex('a0', 1)));
     assert.deepEqual([first.method, first.path, first.topic, first.pushType, first.priority], ['POST', '/3/device/' + hex('a0', 1), 'com.riadah.khotwa', 'alert', '10']);
     assert.ok(Number(first.expiration) > clock / 1000, 'the alert expires later, not at once');
+    assert.equal(Number(first.expiration), Math.floor(clock / 1000) + 12 * 3600, 'half a day when the message says nothing');
     assert.deepEqual(JSON.parse(first.body), apnsPayload(message));
     assert.match(first.authorization, /^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
   });
@@ -238,6 +239,18 @@ await check('the request for an access token is an RS256 JWT for the service acc
   assert.equal(GOOGLE_TOKEN_URL, 'https://oauth2.googleapis.com/token');
   assert.equal(verify('sha256', Buffer.from(`${header}.${claims}`), rsa.publicKey, Buffer.from(signature, 'base64url')), true);
   assert.equal(verify('sha256', Buffer.from(`${header}.${claims}x`), rsa.publicKey, Buffer.from(signature, 'base64url')), false);
+});
+
+await check('an alert about where the bus is now expires in minutes on a phone that cannot be reached, and every other alert keeps half a day (Apple and Firebase alike)', () => {
+  const live = busPush('here');
+  assert.deepEqual([busPush('near').ttlSec, busPush('door').ttlSec, live.ttlSec], [1800, 300, 300]);
+  for (const event of ['board', 'alight', 'correction', 'wrong', 'late', 'breakdown', 'arrived', 'offSchool']) assert.equal(busPush(event).ttlSec, undefined, event);
+  assert.match(live.body, /وصلت حافلة أحد أبنائك إلى نقطته الآن/);
+  assert.doesNotMatch(live.body, /\d/, 'no number and no name on the lock screen');
+  assert.deepEqual([timeToLive({ttlSec: 300}), timeToLive({}), timeToLive({ttlSec: 5}), timeToLive({ttlSec: 100000}), timeToLive({ttlSec: 'x'})], [300, 43200, 43200, 43200, 43200], 'only 30 s to a day is believed');
+  assert.deepEqual([fcmTimeToLive({ttlSec: 1800}), fcmTimeToLive({})], [1800, 43200]);
+  assert.equal(fcmMessage('tok', busPush('here')).message.android.ttl, '300s');
+  assert.equal(fcmMessage('tok', busPush('board')).message.android.ttl, '43200s');
 });
 
 await check('the Firebase message carries the same short text and the same data keys as the Apple one, on the "school" channel at high priority', () => {
@@ -381,6 +394,16 @@ try {
     assert.deepEqual(answer.json, {configured: true, results: [{token: hex('a0', 1), status: 'sent'}, {token: hex('b0', 2), status: 'gone'}]});
     assert.deepEqual(sentToApple[0].devices, goodPush.devices);
     assert.deepEqual(sentToApple[0].msg, {title: 'عنوان', body: 'نص', kind: 'notice', notificationId: ''});
+  });
+
+  await check('the relay hands the alert\'s own expiry to the senders and refuses a silly one', async () => {
+    sentToApple.length = 0;
+    const withTtl = (ttlSec) => ({...goodPush, message: {...goodPush.message, ttlSec}});
+    assert.equal((await door('/internal/push', withTtl(300))).status, 200);
+    assert.equal(sentToApple[0].msg.ttlSec, 300);
+    sentToApple.length = 0;
+    for (const silly of [5, 86401, 1.5, '300', null]) assert.equal((await door('/internal/push', withTtl(silly))).status, 400, String(silly));
+    assert.equal(sentToApple.length, 0);
   });
 
   await check('anything malformed is refused before Apple is asked', async () => {
