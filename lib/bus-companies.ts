@@ -46,7 +46,7 @@ export async function companyOfSchool(db: D1Database, schoolId: string): Promise
   }
 }
 
-async function companyById(db: D1Database, id: string): Promise<CompanyInfo | null> {
+export async function companyById(db: D1Database, id: string): Promise<CompanyInfo | null> {
   if (!idOk(id)) return null;
   const row = await db.prepare('SELECT id, name, active FROM khotwa_bus_companies WHERE id = ?').bind(id).first<{id: string; name: string; active: number}>();
   return row ? {id: row.id, name: row.name, active: row.active === 1} : null;
@@ -57,9 +57,9 @@ export async function companySchools(db: D1Database, companyId: string): Promise
   return rows.results.map((row) => ({id: row.id, name: row.name, city: row.city ?? '', active: row.active === 1}));
 }
 
-type Person = {id: string; kind: BusKind; companyId: string; scope: string; denied: string; linkedTo: string; homeSchoolId: string; name: string; active: boolean; email: string; version: number};
+export type Person = {id: string; kind: BusKind; companyId: string; scope: string; denied: string; linkedTo: string; homeSchoolId: string; name: string; active: boolean; email: string; version: number};
 
-async function personRow(db: D1Database, accountId: string): Promise<Person | null> {
+export async function personRow(db: D1Database, accountId: string): Promise<Person | null> {
   if (!idOk(accountId)) return null;
   const row = await db.prepare(
     `SELECT b.account_id, b.kind, b.company_id, b.scope, b.denied, b.linked_to, a.school_id, a.full_name, a.active, a.email, a.session_version
@@ -69,8 +69,8 @@ async function personRow(db: D1Database, accountId: string): Promise<Person | nu
   return {id: row.account_id, kind: row.kind, companyId: row.company_id, scope: row.scope, denied: row.denied, linkedTo: row.linked_to, homeSchoolId: row.school_id, name: row.full_name, active: row.active === 1, email: row.email, version: row.session_version};
 }
 
-type LinkRow = {id: string; schoolId: string; active: boolean};
-async function linksOf(db: D1Database, primaryId: string): Promise<LinkRow[]> {
+export type LinkRow = {id: string; schoolId: string; active: boolean};
+export async function linksOf(db: D1Database, primaryId: string): Promise<LinkRow[]> {
   const rows = await db.prepare('SELECT b.account_id, b.school_id, a.active FROM khotwa_bus_accounts b JOIN khotwa_accounts a ON a.id = b.account_id WHERE b.linked_to = ?').bind(primaryId).all<{account_id: string; school_id: string; active: number}>();
   return rows.results.map((row) => ({id: row.account_id, schoolId: row.school_id, active: row.active === 1}));
 }
@@ -88,7 +88,7 @@ export async function primaryOf(db: D1Database, accountId: string): Promise<Pers
  * Take links away (the rows of the link accounts: crew, papers, the bus row, the account). What they recorded in a school (trips, boardings) stays, as when any bus account is deleted.
  * The statements are returned with the keys of the papers' files, so the caller deletes the statements in its own batch and the files after.
  */
-async function dropLinks(db: D1Database, links: readonly {id: string; schoolId: string}[]): Promise<{statements: D1PreparedStatement[]; keys: string[]}> {
+export async function dropLinks(db: D1Database, links: readonly {id: string; schoolId: string}[]): Promise<{statements: D1PreparedStatement[]; keys: string[]}> {
   const statements: D1PreparedStatement[] = [];
   const keys: string[] = [];
   for (const link of links) {
@@ -112,7 +112,7 @@ async function seatTaken(db: D1Database, schoolId: string, kind: BusKind, person
 }
 
 /** Link a person to one school of his company: an ordinary school account without a password. A no-op when it is his home school or already linked. */
-async function linkTo(db: D1Database, person: Person, schoolId: string, nowIso: string): Promise<{ok: true; created: boolean} | Fail> {
+export async function linkTo(db: D1Database, person: Person, schoolId: string, nowIso: string): Promise<{ok: true; created: boolean} | Fail> {
   if (schoolId === person.homeSchoolId) return {ok: true, created: false};
   const school = await db.prepare('SELECT 1 AS yes FROM khotwa_schools s JOIN khotwa_bus_company_schools l ON l.school_id = s.id WHERE s.id = ? AND s.active = 1 AND l.company_id = ?').bind(schoolId, person.companyId).first();
   if (!school) return fail('not_company');
