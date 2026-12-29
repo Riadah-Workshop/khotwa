@@ -42,10 +42,11 @@ Every list in the school-transport screens is **one short line for each item** (
 changes an item is in the menu, never a row of buttons. The name opens the item's own page (`EditorView`, with Back and a «you have not saved» guard). The one place several things are decided at once keeps its form.
 
 * **Buses** («الحافلات»): the line says the make and type, the plate, the seats and who crews it, with a papers badge when a paper is expired, ending soon or missing. The menu: open and edit, the papers, the crew,
-  the sticker behind the bus, how the children are read (the driver's phone or fixed readers), delete (asks first). **Inside the bus's page** (`app/bus/bus-page.tsx`) are its details, its **papers** (the vehicle registration «استمارة السيارة (رخصة السير)»
+  the sticker behind the bus, how the children are read (the driver's phone or fixed readers), **move to another school** (a company's school with another school the person reaches), delete (asks first). **Inside the bus's page** (`app/bus/bus-page.tsx`) are its details, its **papers** (the vehicle registration «استمارة السيارة (رخصة السير)»
   and the periodic inspection: upload or replace the file, change the day, delete), the **crew**, the **sticker** (show to print, renew) and **how the children are read** («قراءة الطلاب»: the driver's phone or
-  fixed readers, and, for fixed readers, the readers: list, revoke, add; the key is shown once). One «Save» keeps the details, the way of reading and the crew together; the line says how the bus reads («القراءة: …»). Nothing of the bus is outside its page; only «a new bus» stays on top of the list.
-* **Team** («الفريق»): the line says the role, the last four digits of the sign-in number and the buses he crews. The menu: open and edit, papers, his buses, a new password, switch off or on, delete (asks first).
+  fixed readers, and, for fixed readers, the readers: list, revoke, add; the key is shown once). One «Save» keeps the details, the way of reading and the crew together; the line says how the bus reads («القراءة: …»). Nothing of the bus is outside its page; only «a new bus» stays on top of the list. A company's school also has the part **«نقل إلى مدرسة أخرى»** at its end
+  (`app/bus/move-school.tsx`).
+* **Team** («الفريق»): the line says the role, the last four digits of the sign-in number and the buses he crews. The menu: open and edit, papers, his buses, a new password, **move to another school** (a driver of a company's school), switch off or on, delete (asks first).
   **Inside the driver's page** (`app/bus/staff-page.tsx`): his **name**, his **sign-in number** (a wrong one is changed here; every session ends and the password stays), whether the account is on, a **new password**, his
   **papers** (driving licence and residence permit: upload, replace, change the day, ask him to scan again, delete; a driver only), and the **buses he crews**. A person of a transport company who works here from
   his own school (a link) has a line but no menu and no page: he is managed from his own account («الشركة»).
@@ -465,6 +466,29 @@ A transport company can serve **several schools** (migration `0067`, `lib/bus-co
 They are checked in one place for every step (`capabilityOf` in `/api/bus`; the papers routes check `papers`) and answered `cap_off` (403). The list is copied to the person's links so every school reads it without a join, and the page tells the person what was switched off.
 
 **What a company does not share.** Records stay per school: a child, a bus, a trip, a boarding belongs to one school and is seen only from an account of that school. The system administrator's way in is unchanged. **Not in this version:** the iPhone app has no school switcher and no company screens (the person switches on the website; the iPhone keeps working in the school it signed in to); a driver's own papers (his iqama, his licence) are kept per school, so he scans them once in each school he works in; escorts are not part of a company; one tracking or report view across all of a company's schools.
+
+### Moving a bus or a driver to another school
+
+The owner, an operations manager who works in both schools and the system administrator (inside the school's transport) can **move a bus, and a driver, from one school of the company to another** (`lib/bus-move.ts`,
+`/api/bus` steps `move-bus` and `move-driver`, no migration). After the move it appears under **one school only**, the new one, and the person who runs it from there controls it there. The page offers it in the
+bus's and the driver's three-dot menu and at the end of their pages («نقل إلى مدرسة أخرى», `app/bus/move-school.tsx`), with the schools the server lists in `home.moveTo` (the other active schools of the same active company
+that the person reaches; none for a school with no company). It asks once and says what will happen; unsaved changes on the page must be saved first.
+
+* **Only inside one company.** Both schools are active schools of the same active company and the person reaches both (the owner and the administrator reach every one; an operations manager the schools the owner gave
+  him). Anything else is refused: `not_allowed` (403), `not_company` (a driver who is not the company's), `same_school`, `bad_input`. A person whose `fleet` (bus) or `team` (driver) action is switched off is refused `cap_off`.
+* **A bus keeps its id**, its name, make, type, plate and seats. It must not have an open trip (`trip_open`, 409) and the new school must not have a bus of the same name (`duplicate`) or be full (`limit`). Its **papers**
+  (the registration and the inspection) and its **fixed readers** move with it (the readers keep their keys); the way it reads its children (the driver's phone or fixed readers) stays as it was set. Its **crew** is dropped. Its **routes, their stops and the
+  children on them stay in the old school, switched off**, with their trips and history: a child of the old school is never shown in the other one, and the parents no longer see the bus. If the bus is moved back, the
+  routes are there again, still off, for the operations manager to switch on. The **rear sticker is printed again** (it carries the school), and the page says so.
+* **With its drivers.** The option «انقل سائقيها معها» moves the company's drivers who crew the bus as well (each by the driver rule below) and keeps them on it; an escort cannot move (he belongs to his school) and
+  anyone who is not the company's driver leaves the crew; the answer says how many were dropped.
+* **A driver** moves by leaving the old school and joining the new one; his other schools stay as they are. If the old school is his **home school**, his own account is re-homed to the new one (the e-mail-less sign-in
+  by ID, the password and the papers stay; his sessions end, so he signs in again; a link he already had in the new school is folded into his own account). If he only worked there from his home school (a link), the
+  link is taken away and a link is made in the new school (unless that is his home school, or he is already there). He leaves the old school's buses either way. He cannot be moved during an open trip, nor when the new
+  school has no room for another driver (`limit`). An escort, an operations manager and an owner are not moved here (`not_found`); neither is an account of another school.
+* **Papers and files:** only the school of a bus's or a driver's papers changes; the files in the bucket keep their keys, and a paper of a kind the driver lacks in the new school is moved while a doubled one is deleted with its file.
+* **Logged** in the change log as «نقل حافلة إلى مدرسة أخرى» and «نقل سائق إلى مدرسة أخرى». Tests: `scripts/test-bus-move-school.mjs` (the rules, the isolation of both schools, the refusals) and
+  `scripts/test-bus-screens.mjs` (the parts of the pages). **Not in this version:** the iPhone app has no move screen (the office pages are in the web app).
 
 ## The fleet and its papers
 

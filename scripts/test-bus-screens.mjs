@@ -113,6 +113,22 @@ for (const language of ['ar', 'en']) {
   const linked = render('app/bus/operator-team.tsx', props(language, {}, {kind: 'driver', id: 'k', section: ''}));
   assert.ok(!linked.includes(ar ? 'بيانات الحساب' : 'Account details'), 'a company\'s person has no page here');
 
+  // Moving to another school (a school of a transport company with another school this person reaches): a part of the bus's page and of the driver's page, nowhere else, and only with a choice.
+  const moveTitle = ar ? 'نقل إلى مدرسة أخرى' : 'Move to another school';
+  const choices = [{schoolId: 's2', schoolName: 'مدرسة الورود'}];
+  assert.ok(!inBus.includes(moveTitle) && !inDriver.includes(moveTitle), 'a school with no other school of its company has no move part');
+  const crewed = {buses: [{...bus, crew: [{accountId: 'd', name: 'سائق', kind: 'driver'}], routes: [auto, manual]}]};
+  const busMove = render('app/bus/operator-buses.tsx', props(language, {moveTo: choices, ...crewed}, {kind: 'bus', id: 'b1', section: 'move'}));
+  assert.ok(busMove.includes(moveTitle) && busMove.includes('id="bus-sec-move"') && busMove.includes('مدرسة الورود'), 'the bus page offers the schools of the company');
+  assert.ok(busMove.includes(ar ? 'انقل سائقيها معها' : 'Move its drivers with it'), 'a bus with a driver can take him along');
+  assert.ok(!render('app/bus/operator-buses.tsx', props(language, {moveTo: choices}, {kind: 'bus', id: 'b1', section: ''})).includes(ar ? 'انقل سائقيها معها' : 'Move its drivers with it'), 'a bus with no driver has nothing to take along');
+  assert.ok(!render('app/bus/operator-buses.tsx', props(language, {moveTo: choices, me: {...home().me, denied: ['fleet']}}, {kind: 'bus', id: 'b1', section: ''})).includes(moveTitle), 'switched off by the owner: no move part');
+  assert.ok(!render('app/bus/operator-buses.tsx', props(language, {moveTo: choices}, none)).includes('id="bus-sec-move"'), 'the list itself has no move part');
+  const driverMove = render('app/bus/operator-team.tsx', props(language, {moveTo: choices}, {kind: 'driver', id: 'd', section: 'move'}));
+  assert.ok(driverMove.includes(moveTitle) && driverMove.includes('id="staff-sec-move"') && driverMove.includes('مدرسة الورود'), 'the driver page offers the schools of the company');
+  assert.ok(!render('app/bus/operator-team.tsx', props(language, {moveTo: choices}, {kind: 'driver', id: 'e', section: ''})).includes(moveTitle), 'an escort is not moved');
+  assert.ok(!render('app/bus/operator-team.tsx', props(language, {moveTo: choices, me: {...home().me, denied: ['team']}}, {kind: 'driver', id: 'd', section: ''})).includes(moveTitle), 'team switched off: no move part');
+
   // The company tab: the owner edits the fee and sees the operations manager; the operations manager only reads the fee.
   const owner = render('app/bus/operator-company.tsx', props(language, {me: {...home().me, kind: 'owner', owns: true}}));
   assert.ok(owner.includes('value="150"'), 'the owner has the fee to change');

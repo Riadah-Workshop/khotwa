@@ -43,7 +43,7 @@ export function statusOf(problem: BusProblem): number {
     case 'files_off': return 503;
     case 'auto_route': return 409;
     case 'busy': return 503;
-    case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'id_taken': case 'inactive': case 'limit': case 'doc_locked': case 'company_taken': case 'school_taken': case 'school_busy': case 'phone_mode': case 'home_school': case 'has_company': case 'linked': return 409;
+    case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'id_taken': case 'inactive': case 'limit': case 'doc_locked': case 'company_taken': case 'school_taken': case 'school_busy': case 'phone_mode': case 'trip_open': case 'home_school': case 'has_company': case 'linked': return 409;
     default: return 400;
   }
 }

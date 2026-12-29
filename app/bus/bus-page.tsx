@@ -2,7 +2,8 @@
 // The page of ONE bus, opened from its line in the «الحافلات» list: everything about the bus is inside it, nothing outside. Its details (name, make, type, seats, plate, in service),
 // its papers (the vehicle registration «استمارة السيارة» and the periodic inspection: add, replace, change the day, delete), the crew (who drives and who escorts it), the sticker behind
 // the bus (show it to print, renew it), how its children are read (the driver's phone, or readers fixed in the bus: one or the other) and, when it is the fixed readers, the readers
-// themselves (their key is shown once). One «Save» keeps the details, the way of reading and the crew together.
+// themselves (their key is shown once) and — for a school of a transport company — moving the bus to another school of it (app/bus/move-school.tsx). One «Save» keeps the details, the
+// way of reading and the crew together.
 import {useEffect, useState} from 'react';
 import {Bus, Check, FileText, KeyRound, Plus, Printer, QrCode, RefreshCw, Trash2, Users, X} from 'lucide-react';
 import {Badge, EditorView} from '../ui/kx';
@@ -14,6 +15,7 @@ import FleetFields, {fleetBody, fleetReady} from './fleet-fields';
 import type {Fleet} from './fleet-fields';
 import {fleetTitle} from '../../lib/bus-fleet';
 import {SubjectPapersPanel} from './subject-papers';
+import MoveSchool from './move-school';
 import type {OperatorProps} from './operator-types';
 import type {BusOut} from './bus-types';
 
@@ -35,6 +37,10 @@ export default function BusPage({bus, home, language, act, busy, showPrint, edit
   const dirty = detailsDirty || crewDirty;
   const toggle = (id: string) => setCrew((list) => (list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]));
   const back = () => setEditing({kind: '', id: '', section: ''});
+  // The other schools of the company this bus can go to (none for a school with no company, or when the owner switched the fleet off for this account).
+  const moveTo = home.me.denied?.includes('fleet') ? [] : home.moveTo ?? [];
+  const activeRoutes = bus.routes.filter((route) => route.active);
+  const crewDrivers = bus.crew.filter((member) => home.staff.some((person) => person.accountId === member.accountId && person.kind === 'driver')).length;
 
   // The part the person asked for («المستندات»، «الطاقم»…) is brought into view once the page is drawn (after the page has put its own heading in view).
   const section = editing.kind === 'bus' && editing.id === bus.id ? editing.section : '';
@@ -144,5 +150,8 @@ export default function BusPage({bus, home, language, act, busy, showPrint, edit
         </div>
       </>}
     </section>
+
+    {moveTo.length > 0 && <MoveSchool kind="bus" id={bus.id} name={bus.name} targets={moveTo} language={language} act={act} busy={busy} dirty={dirty} after={back}
+      routes={activeRoutes.length} kids={activeRoutes.reduce((sum, route) => sum + route.riders.length, 0)} drivers={crewDrivers}/>}
   </EditorView>;
 }
