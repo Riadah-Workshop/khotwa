@@ -8,6 +8,7 @@ import '../ui/kx.css';
 import './bus.css';
 import {Badge, Card, Empty, Notice, Stat} from '../ui/kx';
 import {useAsk} from '../ui/ask';
+import {ActionMenu} from '../ui/action-menu';
 import BusMap from './bus-map';
 import BusScanner from './bus-scanner';
 import {useBusTracker} from './bus-tracker';
@@ -374,14 +375,16 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
           </span>}
         </div>
         {group.riders.length === 0 ? <p className="bus-meta">{t('لا طلاب على هذه المحطة.', 'No children on this stop.')}</p> : <ul className="bus-list">
-          {group.riders.map((rider) => <li key={rider.studentId} className="bus-row" data-status={rider.status} data-due={dueIds.has(rider.studentId)}>
+          {group.riders.map((rider) => <li key={rider.studentId} className="bus-row has-menu" data-status={rider.status} data-due={dueIds.has(rider.studentId)}>
             <div><span className="bus-name">{rider.name}</span><span className="bus-sub">{rider.grade} / {rider.classroom}{rider.lastAt && ` • ${timeText(rider.lastAt)}`}{rider.method === 'manual' && ` • ${t('يدويًا', 'by hand')}`}{!rider.onList && ` • ${t('ليس على القائمة', 'not on the list')}`}</span></div>
             <div className="bus-actions">
               <Badge tone={STATUS_TONE[rider.status]}>{say(STATUS_LABELS[rider.status], language)}</Badge>
-              {open && rider.status === 'pending' && homes[rider.studentId] && <a className="kx-btn is-small" href={directionsLink(homes[rider.studentId])} target="_blank" rel="noopener noreferrer"><MapPin size={16}/><span className="kx-btn-text">{t('الاتجاهات', 'Directions')}</span></a>}
-              {open && (rider.status === 'pending' || rider.status === 'off') && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'manual', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'board'})}><Check size={16}/><span className="kx-btn-text">{t('صعود يدوي', 'Board by hand')}</span></button>}
-              {open && rider.status === 'on_bus' && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'manual', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'alight'})}><Check size={16}/><span className="kx-btn-text">{t('نزول يدوي', 'Leave by hand')}</span></button>}
-              {open && rider.status === 'pending' && <button type="button" className="kx-btn is-small" onClick={() => startForm({kind: 'skip', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'board'})}><X size={16}/><span className="kx-btn-text">{t('لا يركب اليوم', 'Not riding')}</span></button>}
+              {open && <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${rider.name}`} actions={[
+                {label: t('الاتجاهات إلى بيته', 'Directions to his home'), icon: <MapPin size={18}/>, hidden: rider.status !== 'pending' || !homes[rider.studentId], onSelect: () => { const home = homes[rider.studentId]; if (home) window.open(directionsLink(home), '_blank', 'noopener,noreferrer'); }},
+                {label: t('صعود يدوي', 'Board by hand'), icon: <Check size={18}/>, hidden: rider.status !== 'pending' && rider.status !== 'off', onSelect: () => startForm({kind: 'manual', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'board'})},
+                {label: t('نزول يدوي', 'Leave by hand'), icon: <Check size={18}/>, hidden: rider.status !== 'on_bus', onSelect: () => startForm({kind: 'manual', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'alight'})},
+                {label: t('لا يركب اليوم', 'Not riding today'), icon: <X size={18}/>, tone: 'amber', hidden: rider.status !== 'pending', onSelect: () => startForm({kind: 'skip', title: rider.name, studentId: rider.studentId, eventId: '', wish: 'board'})},
+              ]}/>}
             </div>
           </li>)}
         </ul>}

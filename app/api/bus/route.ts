@@ -40,7 +40,7 @@ import {sendBreakdownNotices, sendBusNotice, sweepNotices} from '../../../lib/bu
 import {checkLate} from '../../../lib/bus-late-run';
 import {checkNear} from '../../../lib/bus-near-run';
 import {loadAlerts, resolveAlert} from '../../../lib/bus-school';
-import {MAY_MANAGE, createBusAccount, resendBusInvite, setBusStaffActive, setBusStaffPassword} from '../../../lib/bus-staff';
+import {MAY_MANAGE, createBusAccount, deleteBusStaff, renameBusStaff, resendBusInvite, setBusStaffActive, setBusStaffLogin, setBusStaffPassword} from '../../../lib/bus-staff';
 import {companyOf, setMonthlyFee, setSchoolPlace} from '../../../lib/bus-company';
 import {dayPlan} from '../../../lib/bus-plan';
 import {papersOf, paperKeys} from '../../../lib/bus-documents';
@@ -463,6 +463,9 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
       const changed = await setBusStaffPassword(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), password: body.password, kinds: MAY_MANAGE[makerOf(who)]});
       return changed.ok ? json({ok: true, ...(changed.generatedPassword ? {generatedPassword: changed.generatedPassword} : {})}) : json(refusalBody(changed), statusOf(changed.problem));
     }
+    case 'rename-staff': return done(await renameBusStaff(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), fullName: body.fullName, kinds: MAY_MANAGE[makerOf(who)]}));
+    case 'set-staff-login': return done(await setBusStaffLogin(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), identifier: body.identifier, kinds: MAY_MANAGE[makerOf(who)]}));
+    case 'delete-staff': return done(await deleteBusStaff(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), kinds: MAY_MANAGE[makerOf(who)], store: E.BUCKET}));
     case 'set-staff-active': return done(await setBusStaffActive(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: MAY_MANAGE[makerOf(who)]}));
     case 'set-fee': {
       // The monthly fee a child pays for the transport is the owner's (and the administrator's) to set: the cost and income figures are worked out from it.

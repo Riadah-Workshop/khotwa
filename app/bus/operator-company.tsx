@@ -3,8 +3,9 @@
 // sees it), the place of the school (the morning route ends there and the afternoon route starts from it), and, for the owner, the operations manager he puts in charge of the buses.
 // One owner and one operations manager are active at a time for a school; nothing here is shared with another school (docs/SCHOOL-BUS.md «The owner and the operations manager»).
 import {useState} from 'react';
-import {Banknote, Check, Mail, MapPin, Users} from 'lucide-react';
+import {Banknote, Check, Mail, MapPin, Power, Users} from 'lucide-react';
 import {Badge, Card, Empty} from '../ui/kx';
+import {ActionMenu} from '../ui/action-menu';
 import OsmMap from '../../components/osm-map';
 import {currentPlace} from './bus-api';
 import {NewStaffForm} from './staff-login';
@@ -67,14 +68,15 @@ export default function CompanyTab({home, language, act, busy}: OperatorProps) {
       <NewStaffForm language={language} busy={busy} kinds={['operator']} send={sendNew} onInvited={() => { /* the list below is reloaded by the screen */ }}/>
       {office.length === 0 && <Empty icon={<Users size={24}/>}>{t('لا يوجد مدير عمليات بعد.', 'No operations manager yet.')}</Empty>}
       <ul className="bus-list">
-        {office.map((member) => <li key={member.accountId} className="bus-row" data-status={member.active ? undefined : 'skipped'}>
+        {office.map((member) => <li key={member.accountId} className="bus-row has-menu" data-status={member.active ? undefined : 'skipped'}>
           <div><span className="bus-name">{member.name}</span><span className="bus-sub">{member.kind === 'owner' ? t('صاحب النقل المدرسي', 'Owner of the school transport') : t('مدير العمليات', 'Operations manager')}</span></div>
           <div className="bus-actions">
             <Badge tone={member.active ? 'green' : 'slate'}>{member.active ? t('فعّال', 'Active') : t('موقوف', 'Off')}</Badge>
-            {member.kind === 'operator' && <>
-              <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'resend-staff', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة الدعوة', 'Send the invitation again')}</span></button>
-              <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'set-staff-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب.', 'The account was switched off.') : t('فُعّل الحساب.', 'The account was switched on.')); }}><span className="kx-btn-text">{member.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>
-            </>}
+            {member.kind === 'operator' && <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${member.name}`} actions={[
+              {label: t('إعادة إرسال الدعوة', 'Send the invitation again'), icon: <Mail size={18}/>, disabled: busy || !member.active, onSelect: () => { void act({op: 'resend-staff', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }},
+              {label: member.active ? t('إيقاف الحساب', 'Switch off') : t('تفعيل الحساب', 'Switch on'), icon: <Power size={18}/>, tone: member.active ? 'amber' : 'green', separatorBefore: true, disabled: busy,
+                onSelect: () => { void act({op: 'set-staff-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب.', 'The account was switched off.') : t('فُعّل الحساب.', 'The account was switched on.')); }},
+            ]}/>}
           </div>
         </li>)}
       </ul>

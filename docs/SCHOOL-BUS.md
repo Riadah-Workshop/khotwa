@@ -36,6 +36,30 @@ put a child on a stop by scanning his card). The operator has «Today» (every r
 Student Affairs has «School bus» under «More» (alerts, the day's trips, one trip read only, a child's history). A parent has «الحافلة» in the follow-up with the child's
 card QR. A scan without a signal is kept on the phone (150, a day) and sent when there is one; the Swift logic is `Core/BusLogic.swift`, tested in `KhotwaTests/BusTests.swift`.
 
+### Short lines, three dots, and a page for each bus and each driver
+
+Every list in the school-transport screens is **one short line for each item** (its name, a line of details, a badge or two) with a **three-dot menu** (`app/ui/action-menu.tsx`); what edits, deletes or
+changes an item is in the menu, never a row of buttons. The name opens the item's own page (`EditorView`, with Back and a «you have not saved» guard). The one place several things are decided at once keeps its form.
+
+* **Buses** («الحافلات»): the line says the make and type, the plate, the seats and who crews it, with a papers badge when a paper is expired, ending soon or missing. The menu: open and edit, the papers, the crew,
+  the sticker behind the bus, the readers fixed in the bus, delete (asks first). **Inside the bus's page** (`app/bus/bus-page.tsx`) are its details, its **papers** (the vehicle registration «استمارة السيارة (رخصة السير)»
+  and the periodic inspection: upload or replace the file, change the day, delete), the **crew**, the **sticker** (show to print, renew) and the **readers** (list, revoke, add; the key is shown once). One «Save»
+  keeps the details and the crew together. Nothing of the bus is outside its page; only «a new bus» stays on top of the list.
+* **Team** («الفريق»): the line says the role, the last four digits of the sign-in number and the buses he crews. The menu: open and edit, papers, his buses, a new password, switch off or on, delete (asks first).
+  **Inside the driver's page** (`app/bus/staff-page.tsx`): his **name**, his **sign-in number** (a wrong one is changed here; every session ends and the password stays), whether the account is on, a **new password**, his
+  **papers** (driving licence and residence permit: upload, replace, change the day, ask him to scan again, delete; a driver only), and the **buses he crews**. A person of a transport company who works here from
+  his own school (a link) has a line but no menu and no page: he is managed from his own account («الشركة»).
+* **Papers** («المستندات») is the overview: one line for each bus and driver with the state of each of its papers; the menu opens the bus's or the driver's page at its papers (`app/bus/subject-papers.tsx` is the one
+  piece that shows, adds and changes a subject's papers).
+* **Other lists** with several actions per line use the same menu: a route's stops (up, down, delete), the children on a route (take off), a child's card (print, replace), the operations manager (invite again, switch off), the
+  company's people («شركتي»: open the schools and actions, new password or a new invitation, switch off), a child on the trip (directions, board or leave by hand, not riding today), Student Affairs' bus accounts,
+  and the system administrator's companies.
+
+The steps behind a driver's page are in `/api/bus` (`lib/bus-staff.ts`), all under the **`team`** switch of the company (`lib/bus-capabilities.ts`) and only for drivers and escorts, never the owner or the operations manager:
+`rename-staff` (a new name), `set-staff-login` (a new sign-in number: ten digits, one account per number; the old number stops at once and its lock is lifted), `delete-staff` (the account, his place on every bus, his papers
+and their files, and his links in the company's other schools; the trips and events he recorded stay as they were, as when the administrator deletes an account; without file storage an account that has papers is not deleted).
+A linked person is refused with `linked`. Tests: `scripts/test-bus-staff-manage.mjs`, and `scripts/test-bus-screens.mjs` draws the lists and the pages.
+
 ## Who does what
 
 | Who | Account | What they can do |
@@ -426,7 +450,7 @@ They are checked in one place for every step (`capabilityOf` in `/api/bus`; the 
 
 A bus is made from lists, not typed (`lib/bus-fleet.ts`): the **make** (Toyota, Hyundai, Isuzu, Mitsubishi, Nissan, Mercedes-Benz, Ford, other), the **type** (Hiace, Coaster, large bus) and the **seats** that type is sold with (Hiace 12, 14, 15; Coaster 18, 22, 26, 30; large bus 40, 45, 50, 55, 60), then the plate (three characters at least). A bus made before the lists existed keeps its own seat number until its make and type are picked.
 
-**Papers** (`lib/bus-documents.ts`, tab «المستندات»): the bus licence and the periodic inspection of each bus, the driving licence and the residence permit (iqama) of each driver, each with the day it ends. A paper is one PDF or JPG of at most 2 MB (the type is read from the file's own first bytes, not its name); a new one of the same kind replaces the old, and its file is deleted. Where each stands: *valid*, *ending soon* (30 days or less), *expired*, *missing*. The papers **warn and never stop a trip**: the count shows on «Today» and on the tab. They are in the private bucket under a key nobody can guess and leave only through `/api/bus/documents`, to the owner, the operations manager and the administrator inside the school; a driver or an escort cannot list or download them there (a driver reaches his own papers through his own page, below). A bus's papers go with the bus, a driver's with his account, all with the school. There are no papers for escorts in this version. The bus licence is worded **«استمارة السيارة (رخصة السير)»** / *Vehicle registration (bus licence)*, the word drivers use.
+**Papers** (`lib/bus-documents.ts`; added inside the bus's or the driver's own page, overview in the tab «المستندات»): the bus licence and the periodic inspection of each bus, the driving licence and the residence permit (iqama) of each driver, each with the day it ends. A paper is one PDF or JPG of at most 2 MB (the type is read from the file's own first bytes, not its name); a new one of the same kind replaces the old, and its file is deleted. Where each stands: *valid*, *ending soon* (30 days or less), *expired*, *missing*. The papers **warn and never stop a trip**: the count shows on «Today» and on the tab. They are in the private bucket under a key nobody can guess and leave only through `/api/bus/documents`, to the owner, the operations manager and the administrator inside the school; a driver or an escort cannot list or download them there (a driver reaches his own papers through his own page, below). A bus's papers go with the bus, a driver's with his account, all with the school. There are no papers for escorts in this version. The bus licence is worded **«استمارة السيارة (رخصة السير)»** / *Vehicle registration (bus licence)*, the word drivers use.
 
 ### The driver's digital papers («مستنداتي الرقمية»)
 
