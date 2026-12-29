@@ -44,6 +44,8 @@ import {MAY_MANAGE, createBusAccount, resendBusInvite, setBusStaffActive, setBus
 import {companyOf, setMonthlyFee, setSchoolPlace} from '../../../lib/bus-company';
 import {dayPlan} from '../../../lib/bus-plan';
 import {papersOf, paperKeys} from '../../../lib/bus-documents';
+import {capabilityOf, companyOfSchool, linkedIdsOf, mayDo, schoolChoices, switchTarget} from '../../../lib/bus-companies';
+import {busSwitchCookie, sessionRemembered} from '../../../lib/standalone-auth';
 import type {StaffEnv} from '../../../lib/bus-staff';
 import type {PushEnv} from '../../../lib/push';
 
@@ -63,6 +65,24 @@ async function reachTrip(who: Who, tripId: string): Promise<{ok: true; busId: st
   if (!trip) return {ok: false, problem: 'not_found'};
   if (!inOffice(who) && !(await busesOfCrew(E.DB, who.schoolId, who.accountId)).includes(trip.bus_id)) return {ok: false, problem: 'not_crew'};
   return {ok: true, busId: trip.bus_id, open: trip.status === 'open'};
+}
+
+/** The staff list with the accounts that are a company's people working here marked: they are managed from the person's own account (lib/bus-companies.ts). */
+async function markLinks<T extends {accountId: string}>(staff: T[], schoolId: string): Promise<(T & {linked: boolean})[]> {
+  const linked = await linkedIdsOf(E.DB, schoolId);
+  return staff.map((member) => ({...member, linked: linked.has(member.accountId)}));
+}
+
+/** A company's person opens another school he works in: the session becomes that school's account, with the version of his own account. */
+async function switchSchool(request: Request, who: Who, body: Body): Promise<Response> {
+  const secret = E.KHOTWA_SESSION_SECRET;
+  if (!secret) return fail('busy');
+  if (who.admin) return fail('not_allowed');
+  const target = await switchTarget(E.DB, {fromAccountId: who.accountId, schoolId: body.schoolId});
+  if (!target) return fail('not_allowed');
+  const response = json({ok: true, schoolId: target.schoolId});
+  response.headers.set('Set-Cookie', await busSwitchCookie(secret, {e: target.email, uid: target.accountId, sid: target.schoolId, ver: target.version}, sessionRemembered(request)));
+  return response;
 }
 
 // ---- reading ---------------------------------------------------------------------------------------------------------------------------
@@ -146,11 +166,13 @@ export async function GET(request: Request) {
       }),
     }));
     return json({
-      me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind), owns: ownsTransport(who), ...(who.admin ? {admin: true} : {})}, school, day, now: new Date(nowMs).toISOString(), buses,
+      // `schools` are the schools this person can switch to (a transport company's people work in several; empty for everybody else), `transportCompany` the name of the school's transport company ('' = none), `denied` the actions the owner switched off.
+      me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind), owns: ownsTransport(who), denied: who.denied, ...(who.admin ? {admin: true} : {})}, school, day, now: new Date(nowMs).toISOString(), buses,
+      schools: who.admin ? [] : await schoolChoices(E.DB, who.accountId), transportCompany: (await companyOfSchool(E.DB, who.schoolId))?.name ?? '',
       // The office also gets the school's transport settings (the monthly fee, the school's place) and how many of its buses' and drivers' papers are expired, ending soon or missing.
       scanOptions: operator ? await scanOptionsOf(E.DB, who.schoolId) : null,
       company: operator ? await companyOf(E.DB, who.schoolId) : null, papers: operator ? (await papersOf(E.DB, who.schoolId, day)).totals : null,
-      staff: setup.staff, alerts: operator ? (await loadAlerts(E.DB, who.schoolId, {open: 50})).open : [],
+      staff: operator ? await markLinks(setup.staff, who.schoolId) : setup.staff, alerts: operator ? (await loadAlerts(E.DB, who.schoolId, {open: 50})).open : [],
       // The children who will not ride today or on the next school day because their parent sent an absence excuse: their names and days, never the reason.
       absences: {today: day, next, list: await upcomingAbsences(E.DB, who.schoolId, setup.buses.map((bus) => bus.id), [day, next])},
     });
@@ -429,7 +451,7 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
     }
     case 'create-staff': {
       // The administrator makes any kind, the owner makes the operations manager and the crew, the operations manager makes drivers and escorts (lib/bus-staff.ts MAY_MAKE).
-      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, identifier: body.identifier, password: body.password, maker: makerOf(who), makerName: who.name});
+      const created = await createBusAccount(E.DB, E, {schoolId: who.schoolId, kind: body.kind, fullName: body.fullName, email: body.email, identifier: body.identifier, password: body.password, maker: makerOf(who), makerName: who.name, makerAccountId: who.accountId});
       return created.ok ? json({ok: true, id: created.id, invitationStatus: created.invitation.status, invitationErrorCode: created.invitation.errorCode, ...(created.generatedPassword ? {generatedPassword: created.generatedPassword} : {})}) : json(refusalBody(created), statusOf(created.problem));
     }
     case 'resend-staff': {
@@ -466,6 +488,10 @@ export async function POST(request: Request) {
   if (!read.ok) return json({error: read.why === 'big' ? 'الطلب كبير جدًا' : 'طلب غير صحيح', problem: 'bad_input'}, read.why === 'big' ? 413 : 400);
   try {
     const op = textOf(read.body.op, 24);
+    if (op === 'switch-school') return await switchSchool(request, who, read.body);
+    // The actions the owner may switch off for an operations manager or a driver are checked here, once, for every step that belongs to them (lib/bus-companies.ts).
+    const needed = capabilityOf(op, who.kind);
+    if (needed && !mayDo(who, needed)) return fail('cap_off');
     if (TRIP_OPS.has(op)) return await tripStep(who, read.body, Date.now());
     return (await setupStep(who, read.body)) ?? refuse('bad_input');
   } catch (error) {

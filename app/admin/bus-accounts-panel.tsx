@@ -13,7 +13,7 @@ import type {SendStaff} from '../bus/staff-login';
 export type BusSchool = {id: string; name: string; active: number};
 export type BusAccountRow = {
   id: string; school_id: string; email: string; full_name: string; active: number; busKind?: 'owner' | 'operator' | 'driver' | 'escort';
-  password_set_at: string | null; first_login_at: string | null; invitation_status: string; signInLocked?: boolean;
+  password_set_at: string | null; first_login_at: string | null; invitation_status: string; signInLocked?: boolean; /** A transport company's person's account in another school (a link): managed from his own account, never here. */ busLinked?: boolean; busCompanyId?: string;
 };
 type Kind = 'owner' | 'operator' | 'driver' | 'escort';
 const KINDS: readonly Kind[] = ['owner', 'operator', 'driver', 'escort'];
@@ -78,7 +78,7 @@ export default function BusAccountsPanel({schools, accounts, busy, en, save, ent
       {sorted.length === 0 ? <Empty icon={<Users size={24}/>}>{t('لا توجد حسابات نقل لهذه المدرسة بعد.', 'This school has no transport accounts yet.')}</Empty>
         : <div className="admin-cards">{sorted.map((u) => <article key={u.id} className="admin-item" data-tone={u.active ? 'blue' : 'slate'}>
           <div className="admin-item-head"><Chip tone={u.busKind === 'operator' || u.busKind === 'owner' ? 'green' : 'blue'} icon={u.busKind === 'operator' || u.busKind === 'owner' ? <Bus size={20}/> : <Users size={20}/>}/><div><strong>{u.full_name}</strong><small>{KIND_TEXT[u.busKind ?? 'escort'][en ? 1 : 0]}</small></div>
-            <ActionMenu label={t('إجراءات', 'Actions') + ': ' + u.full_name} actions={[
+            {!u.busLinked && <ActionMenu label={t('إجراءات', 'Actions') + ': ' + u.full_name} actions={[
               {label: u.active ? t('إيقاف', 'Disable') : t('تفعيل', 'Enable'), icon: <Power size={18}/>, tone: u.active ? 'amber' : 'green', disabled: busy,
                 onSelect: () => { void save('set-bus-account-active', {id: u.id, schoolId: u.school_id, active: !u.active}); }},
               {label: t('إعادة إرسال الدعوة', 'Resend the invitation'), icon: <Mail size={18}/>, disabled: busy || !u.active || u.email.startsWith('bus:'),
@@ -88,12 +88,13 @@ export default function BusAccountsPanel({schools, accounts, busy, en, save, ent
               {label: t('حذف', 'Delete'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
                 confirm: {message: t('حذف هذا الحساب بشكل نهائي؟ يخرج من كل الحافلات، ويبقى ما سجّله من رحلات وأحداث كما هو. اكتب البريد الإلكتروني (أو رقم الدخول لسائق ومرافق) للتأكيد:', 'Permanently delete this account? He leaves every bus; the trips and events he recorded stay as they are. Type the email address (or the sign-in number of a driver or escort) to confirm:'), yes: t('احذف نهائياً', 'Delete for good'), no: cancelText, expected: u.email.startsWith('bus:') ? u.email.slice(4) : u.email},
                 onSelect: () => { void save('delete-account', {id: u.id, confirmEmail: u.email.startsWith('bus:') ? u.email.slice(4) : u.email}); }},
-            ]}/></div>
+            ]}/>}</div>
           <dl className="admin-facts"><div className="wide"><dt>{u.email.startsWith('bus:') ? t('رقم الدخول (هوية أو إقامة)', 'Sign-in number (ID or residence)') : t('البريد', 'Email')}</dt><dd dir="ltr">{u.email.startsWith('bus:') ? u.email.slice(4) : u.email}</dd></div></dl>
           {u.email.startsWith('bus:') && <div className="admin-steps"><NewPassword language={en ? 'en' : 'ar'} busy={busy} name={u.full_name} send={send('set-bus-account-password', {id: u.id})}/></div>}
           <div className="admin-steps">
             <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? t('نشط', 'Active') : t('موقوف', 'Disabled')}</Badge>
-            {badges(u)}
+            {u.busLinked ? <Badge tone="violet">{t('حساب مرتبط بشركة النقل: يتبع حساب صاحبه الأصلي', 'Linked to the transport company: follows his own account')}</Badge> : u.busCompanyId ? <Badge tone="violet">{t('ضمن شركة نقل', 'In a transport company')}</Badge> : null}
+            {!u.busLinked && badges(u)}
             {u.signInLocked && <Badge tone="red" icon={<LockKeyhole size={13}/>}>{t('الدخول مقفل مؤقتًا', 'Sign-in locked for now')}</Badge>}
           </div>
         </article>)}</div>}

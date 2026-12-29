@@ -17,13 +17,14 @@ import HolidaysPanel from './holidays-panel';
 import BusAccountsPanel from './bus-accounts-panel';
 import BusFleetPanel from './bus-fleet-panel';
 import SchoolPlacesPanel from './school-places-panel';
+import BusCompaniesPanel from './bus-companies-panel';
 import StudentCleanup from './student-cleanup';
 import FushatiCleanup from './fushati-cleanup';
 import BackupRestore from './backup-restore';
 import AnnouncementComposer from '../inbox/announcement-composer';
 
 type School = {id: string; code: string; name: string; region: string; city: string; stage: string; active: number; studentCount: number; deputyCount: number};
-type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer' | 'bus_staff'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null; signInLocked?: boolean; busKind?: 'operator' | 'driver' | 'escort'};
+type Account = {id: string; school_id: string; email: string; full_name: string; role: 'deputy' | 'manager' | 'absence_officer' | 'bus_staff'; active: number; password_set_at: string | null; first_login_at: string | null; invitation_status: string; invitation_error_code: string | null; email_accepted_at: string | null; email_delivered_at: string | null; signInLocked?: boolean; busKind?: 'operator' | 'driver' | 'escort'; busLinked?: boolean; busCompanyId?: string};
 type RecordRow = Record<string, string | number | null>;
 type SchoolDraft = {name: string; code: string; region: string; city: string; stage: string};
 type AdminSection = 'overview' | 'schools' | 'users' | 'bus' | 'fleet' | 'cafeteria' | 'announcements' | 'records' | 'students' | 'restore' | 'diagnostics' | 'changes' | 'calendar' | 'security';
@@ -340,6 +341,7 @@ export default function AdminConsole({activeSchoolId, tourKey}: {activeSchoolId:
       </TabPanel>
 
       <TabPanel idPrefix="admin" id="bus" active={section === 'bus'}>
+        {section === 'bus' && <BusCompaniesPanel en={en}/>}
         {section === 'bus' && <SchoolPlacesPanel en={en}/>}
         <BusAccountsPanel schools={schools} accounts={accounts} busy={busy} en={en} save={save} enter={id => { void switchSchool(id, '/bus'); }} cancelText={cancelText} badges={u => <>
           <Badge tone={INVITATION_TONE[u.invitation_status] || 'slate'}>{statuses[u.invitation_status]?.[en ? 1 : 0] || u.invitation_status}</Badge>

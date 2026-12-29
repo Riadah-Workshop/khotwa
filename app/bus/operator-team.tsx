@@ -24,10 +24,11 @@ export default function TeamTab({home, language, act, busy}: OperatorProps) {
           <div><span className="bus-name">{member.name}</span><span className="bus-sub">{member.kind === 'driver' ? t('سائق', 'Driver') : t('مرافق', 'Escort')}{member.loginId && <> · <bdi dir="ltr">{member.loginId}</bdi></>}</span></div>
           <div className="bus-actions">
             <Badge tone={member.active ? 'green' : 'slate'}>{member.active ? t('فعّال', 'Active') : t('موقوف', 'Off')}</Badge>
-            {member.loginId
+            {member.linked && <Badge tone="violet">{t('من شركة النقل — يُدار من صاحب النقل', 'From the transport company — managed by its owner')}</Badge>}
+            {!member.linked && (member.loginId
               ? <NewPassword language={language} busy={busy} name={member.name} send={(body) => act<{generatedPassword?: string}>({op: 'set-staff-password', id: member.accountId, ...body})}/>
-              : <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'resend-staff', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة إرسال الدعوة', 'Resend the invitation')}</span></button>}
-            <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'set-staff-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب وانتهت جلسته.', 'The account is off and its session has ended.') : t('أُعيد تفعيل الحساب.', 'The account is active again.')); }}><Power size={16}/><span className="kx-btn-text">{member.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>
+              : <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'resend-staff', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة إرسال الدعوة', 'Resend the invitation')}</span></button>)}
+            {!member.linked && <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void act({op: 'set-staff-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب وانتهت جلسته.', 'The account is off and its session has ended.') : t('أُعيد تفعيل الحساب.', 'The account is active again.')); }}><Power size={16}/><span className="kx-btn-text">{member.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>}
           </div>
         </li>)}
       </ul>

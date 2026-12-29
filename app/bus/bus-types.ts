@@ -15,11 +15,17 @@ export type RiderHome = {lat: number; lng: number; label: string} | null;
 export type RiderOut = SetupRoute['riders'][number] & {home: RiderHome};
 export type RouteOut = Omit<SetupRoute, 'riders'> & {riders: RiderOut[]; trip: RouteTrip};
 export type BusOut = Omit<SetupBus, 'routes'> & {routes: RouteOut[]};
-export type StaffOut = SetupOut['staff'][number];
+/** `linked`: a transport company's person who works in this school from his own school (his account here follows his own; it is managed from the company page, not from this list). */
+export type StaffOut = SetupOut['staff'][number] & {linked?: boolean};
+/** The schools a transport company's person can switch to (his own and the others he works in). Empty for everybody else. */
+export type SchoolChoice = {schoolId: string; schoolName: string; accountId: string; current: boolean};
 export type Home = {
   /** `admin`: the system administrator running the school's transport (he reaches the page from the admin console and goes back to it). */
-  me: {name: string; kind: BusKind; kindLabel: string; runsTrips: boolean; /** The owner of the school's transport (or the system administrator): the one who sets the monthly fee. */ owns?: boolean; admin?: boolean};
+  me: {name: string; kind: BusKind; kindLabel: string; runsTrips: boolean; /** The owner of the school's transport (or the system administrator): the one who sets the monthly fee. */ owns?: boolean; admin?: boolean; /** The actions the owner of the transport company switched off for this account (lib/bus-capabilities.ts). */ denied?: string[]};
   school: string;
+  /** The schools this person can switch to (a transport company's people), and the name of the school's transport company ('' when it has none). */
+  schools?: SchoolChoice[];
+  transportCompany?: string;
   day: string;
   now: string;
   buses: BusOut[];

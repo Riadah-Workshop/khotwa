@@ -73,3 +73,10 @@
 .trk-bar span[data-tone="red"]{background:#dc2626}
 .trk-bar span[data-tone="slate"]{background:#94a3b8}
 .bus-h{margin:14px 0 2px;font-size:15px;font-weight:800}
+.bus-switcher{margin-block-end:12px;max-inline-size:420px}.bus-switcher .kx-field span{display:flex;align-items:center;gap:6px}
+.co-person{display:grid;gap:10px;padding:12px;border:1px solid #d5e1db;border-radius:14px;background:#fff}
+.co-person+.co-person{margin-block-start:10px}
+.co-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.co-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px 14px}
+.co-checks .kx-check small{display:block;font-weight:400;color:var(--kx-muted);font-size:12.5px}
+.co-sub{font-weight:800;font-size:13.5px;margin:2px 0 0}

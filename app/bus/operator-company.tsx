@@ -8,6 +8,7 @@ import {Badge, Card, Empty} from '../ui/kx';
 import OsmMap from '../../components/osm-map';
 import {currentPlace} from './bus-api';
 import {NewStaffForm} from './staff-login';
+import CompanyPeople from './company-people';
 import type {SendStaff} from './staff-login';
 import type {OperatorProps} from './operator-types';
 import {FEE_MAX_SAR} from '../../lib/bus-company';
@@ -21,6 +22,8 @@ export default function CompanyTab({home, language, act, busy}: OperatorProps) {
   const [locating, setLocating] = useState(false);
   const [locateFailed, setLocateFailed] = useState(false);
   const office = home.staff.filter((member) => member.kind === 'operator' || member.kind === 'owner');
+  // The school belongs to a transport company: its owner's own page for it (the operations manager is the company's, made by the system administrator).
+  const ofCompany = Boolean(home.transportCompany) && home.me.kind === 'owner' && !home.me.admin;
   const place = picked ?? company.school;
   const feeOk = /^\d{1,5}$/.test(fee) && Number(fee) <= FEE_MAX_SAR;
   const sendNew: SendStaff = (body) => act<{generatedPassword?: string}>({op: 'create-staff', ...body});
@@ -57,7 +60,9 @@ export default function CompanyTab({home, language, act, busy}: OperatorProps) {
       </div>
     </Card>
 
-    {owns && <Card tone="violet" icon={<Users size={18}/>} title={t('مدير العمليات', 'The operations manager')}
+    {ofCompany && <CompanyPeople language={language} busy={busy}/>}
+
+    {owns && !ofCompany && <Card tone="violet" icon={<Users size={18}/>} title={t('مدير العمليات', 'The operations manager')}
       description={t('يضيف الحافلات والسائقين والمرافقين ويتابع المسارات اليومية. يصله بريد دعوة ليختار كلمة سره. مدير عمليات واحد فعّال للمدرسة في كل وقت.', 'He adds the buses, the drivers and the escorts and follows the daily routes. An invitation by e-mail lets him choose his password. One operations manager is active for the school at a time.')}>
       <NewStaffForm language={language} busy={busy} kinds={['operator']} send={sendNew} onInvited={() => { /* the list below is reloaded by the screen */ }}/>
       {office.length === 0 && <Empty icon={<Users size={24}/>}>{t('لا يوجد مدير عمليات بعد.', 'No operations manager yet.')}</Empty>}

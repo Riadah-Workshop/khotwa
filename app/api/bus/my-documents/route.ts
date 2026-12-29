@@ -9,6 +9,7 @@
 // and the bus he is moved to shows its own papers: those that are missing he scans, those that are there are not his to change.
 import {env} from 'cloudflare:workers';
 import {whoIsAsking} from '../../../bus-who';
+import {mayDo} from '../../../../lib/bus-companies';
 import {originRefusal} from '../../../../lib/request-origin';
 import {evidenceMime} from '../../../../lib/evidence-files';
 import {privateFileResponse} from '../../../../lib/private-file';
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
   const who = await whoIsAsking(E.DB);
   if (!who) return json({error: 'يرجى تسجيل الدخول'}, 401);
   if (who.kind !== 'driver') return fail('not_allowed');
+  // The owner can switch the driver's own papers off (lib/bus-companies.ts).
+  if (!mayDo(who, 'papers')) return fail('cap_off');
   const refusal = originRefusal(request, E.KHOTWA_PUBLIC_ORIGINS, true);
   if (refusal) return json({error: 'طلب غير مسموح', problem: refusal}, 403);
   try {
