@@ -280,7 +280,10 @@ struct BusTrip: Decodable, Equatable, Identifiable {
     /// When the crew pressed the breakdown button (empty or missing: the bus has not broken down), and who pressed it.
     let breakdownAt: String?
     let breakdownByName: String?
+    /// Who reads the children on this bus: "phone" (the driver's phone) or "readers" (readers fixed in the bus). Missing in an older server's answer: the phone.
+    let readBy: String?
 
+    var readsWithReaders: Bool { readBy == "readers" }
     var wrongList: [BusWrongBus] { wrong ?? [] }
     var isBrokenDown: Bool { !(breakdownAt ?? "").isEmpty }
     var isOpen: Bool { status == "open" }

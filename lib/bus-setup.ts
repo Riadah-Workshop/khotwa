@@ -3,7 +3,8 @@
 //
 // Nothing here is deleted when a trip ever used it: a bus or a route with history is switched off, never removed, because the trips keep pointing at it.
 import {BUS_LIMITS, cleanLabel, maskBusLogin, validClock} from './bus-rules.ts';
-import type {BusProblem, Direction} from './bus-rules.ts';
+import {isReadBy} from './bus-rules.ts';
+import type {BusProblem, Direction, ReadBy} from './bus-rules.ts';
 import {newDeviceKey, newNonce} from './bus-card.ts';
 import {cleanFleet} from './bus-fleet.ts';
 
@@ -21,6 +22,7 @@ async function isAutoRoute(db: D1Database, schoolId: string, routeId: string): P
 export type SetupOut = {
   buses: {
     id: string; name: string; plate: string; capacity: number; active: boolean; rearVersion: number; /** From the lists (lib/bus-fleet.ts); '' for a bus made before them. */ make: string; type: string;
+    /** Who reads the children on this bus: the driver's phone, or the readers fixed in it (docs/SCHOOL-BUS.md «Who reads the children»). */ readBy: ReadBy;
     crew: {accountId: string; name: string; kind: string}[];
     devices: {id: string; name: string; mode: string; lastSeenAt: string; revoked: boolean}[];
     routes: {
@@ -35,7 +37,7 @@ export type SetupOut = {
 /** The school's buses with everything on them. `busIds` limits it to some buses (a driver's own); null is all of the school's. */
 export async function loadSetup(db: D1Database, schoolId: string, busIds: readonly string[] | null, withStaff: boolean): Promise<SetupOut> {
   const limit = busIds ? ` AND id IN (${busIds.map(() => '?').join(',') || "''"})` : '';
-  const buses = (await db.prepare(`SELECT id, name, plate, capacity, active, rear_version, make, body_type FROM khotwa_buses WHERE school_id = ?${limit} ORDER BY name`).bind(schoolId, ...(busIds ?? [])).all<{id: string; name: string; plate: string; capacity: number; active: number; rear_version: number; make: string; body_type: string}>()).results;
+  const buses = (await db.prepare(`SELECT id, name, plate, capacity, active, rear_version, make, body_type, read_by FROM khotwa_buses WHERE school_id = ?${limit} ORDER BY name`).bind(schoolId, ...(busIds ?? [])).all<{id: string; name: string; plate: string; capacity: number; active: number; rear_version: number; make: string; read_by: string; body_type: string}>()).results;
   const ids = buses.map((bus) => bus.id);
   const marks = ids.map(() => '?').join(',') || "''";
   const [crew, devices, routes, stops, riders, staff] = await db.batch([
@@ -52,7 +54,7 @@ export async function loadSetup(db: D1Database, schoolId: string, busIds: readon
   const rows = (result: {results: unknown[]}): Row[] => result.results as Row[];
   return {
     buses: buses.map((bus) => ({
-      id: bus.id, name: bus.name, plate: bus.plate, capacity: bus.capacity, active: bus.active === 1, rearVersion: bus.rear_version, make: bus.make, type: bus.body_type,
+      id: bus.id, name: bus.name, plate: bus.plate, capacity: bus.capacity, active: bus.active === 1, rearVersion: bus.rear_version, make: bus.make, type: bus.body_type, readBy: bus.read_by === 'readers' ? 'readers' : 'phone',
       crew: rows(crew).filter((row) => row.bus_id === bus.id).map((row) => ({accountId: String(row.account_id), name: String(row.full_name), kind: String(row.kind)})),
       devices: rows(devices).filter((row) => row.bus_id === bus.id).map((row) => ({id: String(row.id), name: String(row.name), mode: String(row.mode), lastSeenAt: String(row.last_seen_at), revoked: !!row.revoked_at})),
       routes: rows(routes).filter((row) => row.bus_id === bus.id).map((route) => ({
@@ -75,7 +77,7 @@ export async function busesOfCrew(db: D1Database, schoolId: string, accountId: s
 
 // ---- buses ------------------------------------------------------------------------------------------------------------------------------
 
-export async function saveBus(db: D1Database, input: {schoolId: string; actor: string; id?: string; name: unknown; plate: unknown; capacity: unknown; active: unknown; make?: unknown; type?: unknown}): Promise<Ok<{id: string}>> {
+export async function saveBus(db: D1Database, input: {schoolId: string; actor: string; id?: string; name: unknown; plate: unknown; capacity: unknown; active: unknown; make?: unknown; type?: unknown; /** 'phone' or 'readers'. Left out, a bus keeps what it has (a new bus reads with the driver's phone). */ readBy?: unknown}): Promise<Ok<{id: string}>> {
   const name = cleanLabel(input.name, BUS_LIMITS.name.min, BUS_LIMITS.name.max);
   if (!name) return fail('bad_input');
   // Make, type and seats come from the lists (lib/bus-fleet.ts). A caller that sends neither make nor type (the way buses were saved before the lists) keeps what the bus has.
@@ -83,18 +85,22 @@ export async function saveBus(db: D1Database, input: {schoolId: string; actor: s
   if (!fleet.ok) return fail(input.make || input.type ? 'bad_fleet' : 'bad_input');
   const {make, type, seats, plate} = fleet.fleet;
   const listed = input.make !== undefined || input.type !== undefined;
+  if (input.readBy !== undefined && !isReadBy(input.readBy)) return fail('bad_input');
   try {
     if (input.id) {
       if (!idOk(input.id)) return fail('not_found');
       const done = listed
         ? await db.prepare('UPDATE khotwa_buses SET name = ?, plate = ?, capacity = ?, make = ?, body_type = ?, active = ? WHERE id = ? AND school_id = ?').bind(name, plate, seats, make, type, input.active === false ? 0 : 1, input.id, input.schoolId).run()
         : await db.prepare('UPDATE khotwa_buses SET name = ?, plate = ?, capacity = ?, active = ? WHERE id = ? AND school_id = ?').bind(name, plate, seats, input.active === false ? 0 : 1, input.id, input.schoolId).run();
-      return done.meta.changes ? {ok: true, id: input.id} : fail('not_found');
+      if (!done.meta.changes) return fail('not_found');
+      // How the bus reads its children is its own step: a caller that does not send it (the way buses were saved before it) leaves it as it was.
+      if (isReadBy(input.readBy)) await db.prepare('UPDATE khotwa_buses SET read_by = ? WHERE id = ? AND school_id = ?').bind(input.readBy, input.id, input.schoolId).run();
+      return {ok: true, id: input.id};
     }
     const count = (await db.prepare('SELECT COUNT(*) AS n FROM khotwa_buses WHERE school_id = ?').bind(input.schoolId).first<{n: number}>())?.n ?? 0;
     if (count >= BUS_LIMITS.buses) return fail('limit');
     const id = crypto.randomUUID();
-    await db.prepare('INSERT INTO khotwa_buses(id, school_id, name, plate, capacity, make, body_type, active, created_at, created_by) VALUES(?, ?, ?, ?, ?, ?, ?, 1, ?, ?)').bind(id, input.schoolId, name, plate, seats, make, type, new Date().toISOString(), input.actor).run();
+    await db.prepare('INSERT INTO khotwa_buses(id, school_id, name, plate, capacity, make, body_type, read_by, active, created_at, created_by) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)').bind(id, input.schoolId, name, plate, seats, make, type, isReadBy(input.readBy) ? input.readBy : 'phone', new Date().toISOString(), input.actor).run();
     return {ok: true, id};
   } catch (error) {
     return unique(error) ? fail('duplicate') : Promise.reject(error);
@@ -145,13 +151,22 @@ export async function renewRearTag(db: D1Database, schoolId: string, busId: stri
   return {ok: true, version: row?.rear_version ?? 1};
 }
 
+/** Who reads the children on a bus ('phone' when the bus is not found). */
+export async function readByOf(db: D1Database, schoolId: string, busId: string): Promise<ReadBy> {
+  const row = await db.prepare('SELECT read_by FROM khotwa_buses WHERE id = ? AND school_id = ?').bind(busId, schoolId).first<{read_by: string}>();
+  return row?.read_by === 'readers' ? 'readers' : 'phone';
+}
+
 // ---- readers fixed in a bus --------------------------------------------------------------------------------------------------------------
 
 /** Add a reader or camera to a bus. The key is returned once and only its hash is kept. */
 export async function addDevice(db: D1Database, input: {schoolId: string; actor: string; busId: string; name: unknown; mode: unknown}): Promise<Ok<{id: string; key: string}>> {
   const name = cleanLabel(input.name, BUS_LIMITS.name.min, BUS_LIMITS.name.max);
   if (!name || (input.mode !== 'entry' && input.mode !== 'exit' && input.mode !== 'toggle') || !idOk(input.busId)) return fail('bad_input');
-  if (!(await db.prepare('SELECT 1 AS yes FROM khotwa_buses WHERE id = ? AND school_id = ?').bind(input.busId, input.schoolId).first())) return fail('not_found');
+  const bus = await db.prepare('SELECT read_by FROM khotwa_buses WHERE id = ? AND school_id = ?').bind(input.busId, input.schoolId).first<{read_by: string}>();
+  if (!bus) return fail('not_found');
+  // A bus that reads with the driver's phone takes no fixed reader: the operator chooses «fixed readers» for it first.
+  if (bus.read_by !== 'readers') return fail('phone_mode');
   const live = (await db.prepare("SELECT COUNT(*) AS n FROM khotwa_bus_devices WHERE bus_id = ? AND revoked_at = ''").bind(input.busId).first<{n: number}>())?.n ?? 0;
   if (live >= BUS_LIMITS.devicesPerBus) return fail('limit');
   const id = crypto.randomUUID();

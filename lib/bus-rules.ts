@@ -402,6 +402,12 @@ export const ALERT_LABELS: Record<AlertKind, {ar: string; en: string}> = {
   off_school: {ar: 'طالب سُجّل نزوله والباص بعيد عن المدرسة', en: 'A child was marked as off the bus while the bus was far from the school'},
 };
 
+/** Who reads the children on a bus: the driver's phone, or the readers fixed in the bus (one or the other). */
+export const READ_BY = ['phone', 'readers'] as const;
+export type ReadBy = (typeof READ_BY)[number];
+export const isReadBy = (value: unknown): value is ReadBy => value === 'phone' || value === 'readers';
+export const READ_BY_LABELS: Record<ReadBy, {ar: string; en: string}> = {phone: {ar: 'جوال السائق', en: 'The driver\'s phone'}, readers: {ar: 'أجهزة قراءة ثابتة', en: 'Fixed readers'}};
+
 export const BUS_PROBLEMS = {
   not_found: 'غير موجود',
   not_allowed: 'غير مسموح لهذا الحساب',
@@ -416,6 +422,9 @@ export const BUS_PROBLEMS = {
   trip_done: 'أُنجزت رحلة هذا المسار اليوم',
   bus_busy: 'للباص رحلة مفتوحة أخرى',
   no_open_trip: 'لا توجد رحلة مفتوحة لهذا الباص',
+  phone_scan_off: 'هذه الحافلة تقرأ الطلاب بأجهزة قراءة ثابتة، فلا يُسجَّل المسح بجوال السائق. استعمل الإضافة اليدوية إن تعطل الجهاز.',
+  reader_scan_off: 'هذه الحافلة تقرأ الطلاب بجوال السائق، فلا تُسجَّل قراءة الأجهزة الثابتة فيها.',
+  phone_mode: 'هذه الحافلة تقرأ الطلاب بجوال السائق. اختر لها «أجهزة قراءة ثابتة» أولًا ثم أضف الجهاز.',
   not_today: 'هذه الرحلة ليست رحلة اليوم',
   bad_code: 'الرمز غير صالح',
   other_school: 'الرمز لمدرسة أخرى',

@@ -229,6 +229,7 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   ['khotwa_bus_accounts', 'scope'],
   ['khotwa_bus_accounts', 'denied'],
   ['khotwa_buses'],
+  ['khotwa_buses', 'read_by'],
   ['khotwa_bus_crew'],
   ['khotwa_bus_routes'],
   ['khotwa_bus_stops'],

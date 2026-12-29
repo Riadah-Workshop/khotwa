@@ -127,6 +127,7 @@ try {
     const device = await newDeviceKey(ids.deviceId);
     ids.deviceKey = device.key;
     await DB.prepare('INSERT INTO khotwa_bus_devices(id, school_id, bus_id, name, mode, secret_hash, created_at, created_by) VALUES(?, ?, ?, ?, ?, ?, ?, ?)').bind(ids.deviceId, A.id, ids.bus, 'قارئ الباب', 'entry', device.secretHash, now, 'seed').run();
+    await DB.prepare("UPDATE khotwa_buses SET read_by = 'readers' WHERE id = ?").bind(ids.bus).run();
     await paper(A.id, 'bus', ids.bus, 'bus_license', 'bus-docs/move-bus-license');
     await paper(A.id, 'driver', ids.one, 'iqama', 'bus-docs/move-driver-one-iqama');
     await DB.prepare("INSERT INTO khotwa_bus_trips(id, school_id, route_id, bus_id, direction, service_date, bus_name, route_name, status, started_at, started_by, started_by_name) VALUES(?, ?, ?, ?, 'to_school', '2026-12-28', 'الحافلة السابعة', 'مسار الشمال', 'closed', ?, ?, 'سائق')").bind('move-old-trip', A.id, ids.route, ids.bus, now, ids.one).run();
@@ -170,6 +171,7 @@ try {
     assert.deepEqual([inB.routes, inB.crew], [[], []], 'school B sees none of school A\'s routes, children or crew');
     assert.deepEqual(inB.devices.map((device) => device.name), ['قارئ الباب']);
     assert.equal((await one('SELECT school_id FROM khotwa_bus_devices WHERE id = ?', ids.deviceId)).school_id, B.id);
+    assert.equal(inB.readBy, 'readers', 'how the bus reads its children (here: the fixed readers) moves with it');
     assert.equal((await one("SELECT school_id FROM khotwa_bus_documents WHERE subject_id = ? AND doc_kind = 'bus_license'", ids.bus)).school_id, B.id, 'the bus\'s paper went with it');
     assert.ok(files.has('bus-docs/move-bus-license'), 'and its file is where it was');
     // The old school keeps its own: the route (off), the child on it, the trip.

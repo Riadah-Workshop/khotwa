@@ -54,6 +54,8 @@ try {
   const op = () => sessions.bus.operator.a;
   const driver = () => sessions.bus.driver.a;
   const bus = (cookie, body) => call(cookie, '/api/bus', {method: 'POST', body});
+  // Which way a bus reads its children (the driver's phone until the operator chooses fixed readers for it): the bus is saved again with the same details.
+  const readWith = async (busId, readBy) => { const own = (await call(op(), '/api/bus')).json.buses.find((b) => b.id === busId); return bus(op(), {op: 'save-bus', id: busId, name: own.name, plate: own.plate, capacity: own.capacity, active: own.active, readBy}); };
   let counter = 0;
   const rid = () => `req-${String(++counter).padStart(6, '0')}-barcode`;
 
@@ -76,7 +78,9 @@ try {
     for (const studentId of [KID.amal, KID.badr]) assert.equal((await bus(op(), {op: 'set-rider', routeId: ids.route, stopId: ids.stop, studentId})).status, 200, studentId);
     const cards = (await bus(op(), {op: 'cards', studentIds: [KID.amal, KID.badr]})).json.cards;
     ids.card = Object.fromEntries(cards.map((card) => [card.studentId, card.code]));
+    assert.equal((await readWith(ids.bus, 'readers')).status, 200);
     ids.key = (await bus(op(), {op: 'add-device', busId: ids.bus, name: 'قارئ الباب', mode: 'entry'})).json.key;
+    assert.equal((await readWith(ids.bus, 'phone')).status, 200, 'the driver\'s phone reads the children again (the reader is switched to in the check about readers)');
     const started = await bus(driver(), {op: 'start', routeId: ids.route});
     assert.equal(started.status, 200, started.text);
     ids.trip = started.json.trip.id;
@@ -181,6 +185,7 @@ try {
   // ---- 6. A reader fixed in the bus ------------------------------------------------------------------------------------------------------------
 
   await check('a reader fixed in the bus reads the school barcode too, and is refused while the switch is off', async () => {
+    assert.equal((await readWith(ids.bus, 'readers')).status, 200);
     const deviceRead = (text) => call('', '/api/bus-device', {method: 'POST', body: {code: text, requestId: rid()}, headers: {authorization: `Bearer ${ids.key}`}});
     assert.equal((await bus(op(), {op: 'set-scan-options', schoolBarcode: false})).status, 200);
     const refused = await deviceRead(code(KID.badr));

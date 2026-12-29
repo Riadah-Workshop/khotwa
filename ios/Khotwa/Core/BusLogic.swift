@@ -181,6 +181,8 @@ enum BusText {
         case "trip_done": return "This route's trip for today is already done."
         case "bus_busy": return "The bus has another trip open."
         case "no_open_trip": return "There is no open trip for this bus."
+        case "phone_scan_off": return "This bus reads the children with fixed readers, so a scan on the phone is not recorded. Use boarding or leaving by hand if a reader breaks."
+        case "reader_scan_off": return "This bus reads the children with the driver's phone, so a fixed reader is not recorded."
         case "not_today": return "This is not today's trip."
         case "bad_code": return "The code is not valid."
         case "other_school": return "The code belongs to another school."

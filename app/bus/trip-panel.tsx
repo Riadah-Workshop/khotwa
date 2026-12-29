@@ -61,6 +61,8 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
   const chain = useRef<Promise<void>>(Promise.resolve());
   const flushing = useRef(false);
   const open = trip?.status === 'open';
+  // A bus the operator set to fixed readers takes its children from them; this phone then keeps its camera for the sticker behind the bus and for putting a child on a stop.
+  const readers = trip?.readBy === 'readers';
   // The crew's phone tells the school where the bus is while the trip is open and this page is open.
   const tracker = useBusTracker(tripId, canRun && open);
   // When the last child is accounted for the driver's phone buzzes once (and the banner below says so): he is told it is all counted without looking at the screen.
@@ -176,6 +178,11 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
     if (code.startsWith('KR1.')) {
       const done = await step({op: 'rear-check', code}, 'rear');
       if (done) { setLine({tone: 'green', text: t('تم مسح ملصق مؤخرة الحافلة.', 'The sticker behind the bus was scanned.')}); buzz(60); } else buzz([200, 100, 200]);
+      return;
+    }
+    if (readers) {
+      setLine({tone: 'amber', text: t('هذه الحافلة تقرأ الطلاب بأجهزة قراءة ثابتة، فلا يُسجَّل المسح بجوالك. إن تعطل الجهاز فاستعمل الصعود أو النزول اليدوي من قائمة الطالب.', 'This bus reads the children with fixed readers, so a scan on your phone is not recorded. If a reader breaks, use boarding or leaving by hand from the child\'s menu.')});
+      buzz([200, 100, 200]);
       return;
     }
     const item: QueuedScan = {requestId: newRequestId(), tripId, code, wish, stopId: '', deviceAt: new Date().toISOString()};
@@ -343,16 +350,16 @@ export default function TripPanel({tripId, language, canRun, onBack}: {tripId: s
       </div>
     </Card>}
 
-    {canRun && open && <Card tone="blue" icon={<ScanLine size={18}/>} title={placing ? t('أضف طالبًا إلى المحطة', 'Put a child on the stop') : t('امسح البطاقة', 'Scan the card')}
-      description={placing ? t('امسح بطاقة الطالب ليُضاف إلى هذه المحطة في المسار.', 'Scan the child\'s card to put him on this stop of the route.') : t('اقرأ بطاقة الطالب (رمز QR، أو باركود المدرسة إن فعّله مدير العمليات) بالكاميرا أو بقارئ خارجي. في آخر الرحلة امسح الملصق خلف الحافلة.', 'Read the child\'s card (the QR, or the school barcode if the operations manager switched it on) with the camera or an external reader. At the end, scan the sticker behind the bus.')}>
-      {!placing && <div className="bus-seg" role="group" aria-label={t('نوع المسح', 'Kind of scan')}>
+    {canRun && open && <Card tone="blue" icon={<ScanLine size={18}/>} title={placing ? t('أضف طالبًا إلى المحطة', 'Put a child on the stop') : readers ? t('ملصق مؤخرة الحافلة', 'The sticker behind the bus') : t('امسح البطاقة', 'Scan the card')}
+      description={placing ? t('امسح بطاقة الطالب ليُضاف إلى هذه المحطة في المسار.', 'Scan the child\'s card to put him on this stop of the route.') : readers ? t('هذه الحافلة تقرأ الطلاب بأجهزة قراءة ثابتة، فيُسجَّل صعود الطالب ونزوله منها. كاميرا جوالك لملصق المؤخرة في آخر الرحلة. وإن تعطل جهاز فاستعمل الصعود أو النزول اليدوي من قائمة الطالب.', 'This bus reads the children with fixed readers, so each child\'s boarding and leaving comes from them. Your phone\'s camera is for the sticker behind the bus at the end. If a reader breaks, use boarding or leaving by hand from the child\'s menu.') : t('اقرأ بطاقة الطالب (رمز QR، أو باركود المدرسة إن فعّله مدير العمليات) بالكاميرا أو بقارئ خارجي. في آخر الرحلة امسح الملصق خلف الحافلة.', 'Read the child\'s card (the QR, or the school barcode if the operations manager switched it on) with the camera or an external reader. At the end, scan the sticker behind the bus.')}>
+      {!placing && !readers && <div className="bus-seg" role="group" aria-label={t('نوع المسح', 'Kind of scan')}>
         {(['toggle', 'board', 'alight'] as const).map((value) => <button key={value} type="button" className="kx-btn" aria-pressed={wish === value} onClick={() => chooseWish(value)}>{say(WISH_LABELS[value], language)}</button>)}
       </div>}
-      {!placing && <p className="bus-meta">{wish === 'toggle'
+      {!placing && !readers && <p className="bus-meta">{wish === 'toggle'
         ? t('تلقائي: أول مسح للطالب دخول، والمسح التالي خروج، وهكذا بالتناوب (صباحًا صعوده ثم نزوله عند المدرسة).', 'Automatic: a child\'s first scan is in, the next is out, and so on in turn (in the morning he boards, then leaves at the school).')
         : wish === 'board' ? t('صعود فقط: كل مسح يسجّل صعود الطالب.', 'Boarding only: every scan records the child getting on.')
         : t('نزول فقط: كل مسح يسجّل نزول الطالب.', 'Leaving only: every scan records the child getting off.')}</p>}
-      <BusScanner language={language} onCode={onCode} paused={false} hint={t('يقرأ البطاقة وملصق المؤخرة تلقائيًا.', 'Reads the card and the sticker behind the bus by itself.')}/>
+      <BusScanner language={language} onCode={onCode} paused={false} hint={readers && !placing ? t('يقرأ ملصق المؤخرة تلقائيًا.', 'Reads the sticker behind the bus by itself.') : t('يقرأ البطاقة وملصق المؤخرة تلقائيًا.', 'Reads the card and the sticker behind the bus by itself.')}/>
       {placing && <button type="button" className="kx-btn" onClick={() => setPlacing('')}><X size={18}/><span className="kx-btn-text">{t('إنهاء الإضافة', 'Stop adding')}</span></button>}
       {line && <p className="bus-result" data-tone={line.tone} role="status" aria-live="polite">{line.text}</p>}
     </Card>}
