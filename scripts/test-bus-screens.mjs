@@ -46,13 +46,19 @@ const act = async () => ({ok: true, status: 200, json: {}, error: '', problem: '
 const bus = {id: 'b1', name: 'الحافلة 1', plate: 'ABC 123', capacity: 22, active: true, make: 'toyota', type: 'coaster', crew: [], devices: [], routes: []};
 const auto = {id: 'r1', name: 'ذهاب الورود', direction: 'to_school', plannedStart: '06:30', active: true, planMode: 'auto', stops: [], riders: [{id: 'x1', studentId: 's1', name: 'سارة', grade: 'الخامس', classroom: '2', stopId: 'a', home: null}], trip: null};
 const manual = {id: 'r2', name: 'عودة', direction: 'from_school', plannedStart: '', active: true, planMode: 'manual', stops: [{id: 'st', name: 'الدوار', plannedTime: '', lat: null, lng: null, riders: 0}], riders: [], trip: null};
-const staff = [{accountId: 'o', name: 'صاحب النقل', kind: 'owner', active: true, loginId: ''}, {accountId: 'p', name: 'مدير العمليات', kind: 'operator', active: true, loginId: ''}, {accountId: 'd', name: 'سائق', kind: 'driver', active: true, loginId: '******1234'}];
+const staff = [{accountId: 'o', name: 'صاحب النقل', kind: 'owner', active: true, loginId: ''}, {accountId: 'p', name: 'مدير العمليات', kind: 'operator', active: true, loginId: ''}, {accountId: 'd', name: 'سائق', kind: 'driver', active: true, loginId: '******1234'}, {accountId: 'e', name: 'مرافق', kind: 'escort', active: true, loginId: '******5678'}, {accountId: 'k', name: 'سائق الشركة', kind: 'driver', active: true, loginId: '', linked: true}];
 const home = (over = {}) => ({
   me: {name: 'مدير', kind: 'operator', kindLabel: 'مدير العمليات', runsTrips: false, owns: false}, school: 'مدرسة', day: '2026-12-24', now: '2026-12-24T05:00:00Z',
   buses: [{...bus, routes: [auto, manual]}], staff, alerts: [], absences: {today: '2026-12-24', next: '2026-12-27', list: []},
   company: {monthlyFeeSar: 150, school: {lat: 24.7, lng: 46.7}}, papers: {expired: 1, soon: 2, missing: 3}, ...over,
 });
-const props = (language, over = {}) => ({home: home(over), language, act, busy: false, showPrint: () => {}});
+const none = {kind: '', id: '', section: ''};
+const doc = (kind, ar, en, status, over = {}) => ({id: status === 'missing' ? '' : `doc-${kind}`, kind, label: {ar, en}, expiresOn: status === 'missing' ? '' : '2026-12-01', status, daysLeft: status === 'expired' ? -23 : status === 'missing' ? null : 200, fileName: status === 'missing' ? '' : 'paper.pdf', fileSize: 2048, uploadedAt: '', uploadedByName: '', rescanRequestedAt: '', rescanRequestedByName: '', ...over});
+const papersOut = {today: '2026-12-24', totals: {expired: 1, soon: 0, missing: 1}, subjects: [
+  {subjectKind: 'bus', subjectId: 'b1', name: 'الحافلة 1', sub: 'ABC 123', active: true, docs: [doc('bus_license', 'استمارة السيارة (رخصة السير)', 'Vehicle registration (bus licence)', 'expired'), doc('inspection', 'الفحص الدوري', 'Periodic inspection', 'missing')]},
+  {subjectKind: 'driver', subjectId: 'd', name: 'سائق', sub: '', active: true, docs: [doc('driver_license', 'رخصة قيادة السائق', 'Driver licence', 'valid'), doc('iqama', 'هوية / إقامة السائق', 'Driver ID / residence', 'valid')]},
+]};
+const props = (language, over = {}, editing = none, papers = null) => ({home: home(over), language, act, busy: false, showPrint: () => {}, editing, setEditing: () => {}, open: () => {}, changed: () => {}, papers});
 
 for (const language of ['ar', 'en']) {
   const ar = language === 'ar';
@@ -69,9 +75,35 @@ for (const language of ['ar', 'en']) {
   assert.equal(fleet.fleetReady({make: '', type: '', seats: '31', plate: ''}), true, 'an old bus');
   assert.deepEqual(fleet.fleetBody({make: 'toyota', type: 'coaster', seats: '22', plate: 'ABC 123'}), {make: 'toyota', type: 'coaster', capacity: 22, plate: 'ABC 123'});
 
-  // The buses tab: the bus card shows «Toyota Coaster».
+  // The buses tab: one short line for each bus («Toyota Coaster», the plate, the seats, the crew) with its three-dot menu, and nothing else of the bus outside its own page.
   const buses = render('app/bus/operator-buses.tsx', props(language));
   assert.ok(buses.includes(ar ? 'تويوتا' : 'Toyota'), 'the buses tab shows the make');
+  assert.ok(buses.includes('ABC 123') && buses.includes(ar ? 'بلا طاقم' : 'no crew'), 'the line says what the bus is and who crews it');
+  assert.ok(buses.includes(`aria-label="${ar ? 'إجراءات' : 'Actions'}: ${bus.name}"`) && buses.includes('aria-haspopup'), 'the line has its three-dot menu');
+  for (const inside of ar ? ['حفظ الطاقم', 'عرض الملصق للطباعة', 'إضافة جهاز', 'اسم الجهاز'] : ['Save the crew', 'Show the sticker to print', 'Add a device', 'Device name']) assert.ok(!buses.includes(inside), `${inside} is inside the bus's page, not on the list`);
+  assert.ok(buses.includes(ar ? 'حافلة جديدة' : 'A new bus'), 'a new bus is made on top of the list');
+  // A bus whose paper ended or was never uploaded is flagged on its line; a driver whose papers are in order is not.
+  const flagged = render('app/bus/operator-buses.tsx', props(language, {}, none, papersOut));
+  assert.ok(flagged.includes(`${ar ? 'المستندات' : 'Papers'}: ${ar ? 'منتهٍ' : 'Expired'}`), 'the bus line says its papers need attention');
+  assert.ok(!render('app/bus/operator-team.tsx', props(language, {}, none, papersOut)).includes(`${ar ? 'المستندات' : 'Papers'}:`), 'the driver whose papers are valid has no badge');
+  // The page of one bus: its details, its papers, the crew, the sticker behind it and the fixed readers are all inside it.
+  const inBus = render('app/bus/operator-buses.tsx', props(language, {}, {kind: 'bus', id: 'b1', section: ''}));
+  for (const part of ar ? ['بيانات الحافلة', 'استمارة السيارة والفحص الدوري', 'الطاقم', 'ملصق مؤخرة الحافلة', 'أجهزة القراءة الثابتة', 'اسم الجهاز'] : ['Bus details', 'registration and periodic inspection', 'Crew', 'The sticker behind the bus', 'Readers fixed in the bus', 'Device name']) assert.ok(inBus.includes(part), `the bus's page has «${part}»`);
+  assert.ok(!inBus.includes(ar ? 'حافلة جديدة' : 'A new bus'), 'the page replaces the list');
+  assert.ok(inBus.includes(ar ? 'سائق (سائق)' : 'سائق (driver)') && inBus.includes(ar ? 'مرافق (مرافق)' : 'مرافق (escort)'), 'the crew can be picked from the team');
+  assert.ok(!inBus.includes('صاحب النقل (') && inBus.includes('سائق الشركة ('), 'the owner is not a crew member, a company\'s driver working here is');
+
+  // The team tab: a short line for each driver (name, role, the last digits of his number, his buses) with its menu; a company's person is only marked.
+  const team = render('app/bus/operator-team.tsx', props(language));
+  assert.ok(team.includes('******1234') && team.includes(`aria-label="${ar ? 'إجراءات' : 'Actions'}: سائق"`), 'the driver has his line and his menu');
+  assert.ok(!team.includes(`aria-label="${ar ? 'إجراءات' : 'Actions'}: سائق الشركة"`), 'the company\'s person has no menu here');
+  for (const inside of ar ? ['كلمة سر جديدة', 'تفعيل', 'إيقاف'] : ['New password']) assert.ok(!team.includes(`>${inside}<`) && !team.includes(`">${inside}</span>`), `«${inside}» is not a button of the line`);
+  const inDriver = render('app/bus/operator-team.tsx', props(language, {}, {kind: 'driver', id: 'd', section: ''}));
+  for (const part of ar ? ['بيانات الحساب', 'الدخول وكلمة السر', 'رقم جديد', 'مستندات السائق', 'الحافلات التي يعمل عليها', 'الحافلة 1'] : ['Account details', 'Sign-in and password', 'A new number', 'Driver papers', 'The buses he crews', 'الحافلة 1']) assert.ok(inDriver.includes(part), `the driver's page has «${part}»`);
+  const inEscort = render('app/bus/operator-team.tsx', props(language, {}, {kind: 'driver', id: 'e', section: ''}));
+  assert.ok(!inEscort.includes(ar ? 'مستندات السائق' : 'Driver papers') && inEscort.includes(ar ? 'الحافلات التي يعمل عليها' : 'The buses he crews'), 'an escort has no papers, but has his buses');
+  const linked = render('app/bus/operator-team.tsx', props(language, {}, {kind: 'driver', id: 'k', section: ''}));
+  assert.ok(!linked.includes(ar ? 'بيانات الحساب' : 'Account details'), 'a company\'s person has no page here');
 
   // The company tab: the owner edits the fee and sees the operations manager; the operations manager only reads the fee.
   const owner = render('app/bus/operator-company.tsx', props(language, {me: {...home().me, kind: 'owner', owns: true}}));
@@ -82,7 +114,22 @@ for (const language of ['ar', 'en']) {
   assert.ok(!operator.includes(ar ? 'مدير العمليات</h2>' : 'The operations manager</h2>'), 'and does not make operations managers');
 
   // The papers tab draws its first state (the list is fetched after it is on the screen).
-  assert.ok(render('app/bus/operator-papers.tsx', {language, changed: () => {}}).length > 0);
+  assert.ok(render('app/bus/operator-papers.tsx', {language, open: () => {}, papers: null, error: ''}).length > 0);
+  const overview = render('app/bus/operator-papers.tsx', {language, open: () => {}, papers: papersOut, error: ''});
+  assert.ok(overview.includes('الحافلة 1') && overview.includes(ar ? 'استمارة السيارة (رخصة السير): منتهٍ' : 'Vehicle registration (bus licence): Expired') && overview.includes(ar ? 'الفحص الدوري: غير مرفوع' : 'Periodic inspection: Not uploaded'), 'the papers tab has one line for the bus with the state of each paper');
+  assert.ok(overview.includes(`aria-label="${ar ? 'إجراءات' : 'Actions'}: الحافلة 1"`) && !overview.includes('type="file"'), 'with a menu, and no upload form outside the page of the bus');
+
+  // One paper inside a bus's page: a paper that is there is one line with its menu; one never uploaded opens its form at once (the day, the file).
+  const lines = load('app/bus/subject-papers.tsx');
+  const paperLine = (subject, document) => renderToStaticMarkup(React.createElement(lines.PaperLine, {subject, doc: document, language, busy: false, send: async () => true, remove: () => {}, expiry: async () => true, rescan: async () => true}));
+  const present = paperLine(papersOut.subjects[0], papersOut.subjects[0].docs[0]);
+  const absent = paperLine(papersOut.subjects[0], papersOut.subjects[0].docs[1]);
+  assert.ok(present.includes('paper.pdf') && present.includes('2026-12-01') && !present.includes('type="file"'), 'a paper that is there is one line, its form closed');
+  assert.ok(present.includes(`aria-label="${ar ? 'إجراءات' : 'Actions'}: ${ar ? 'استمارة السيارة (رخصة السير)' : 'Vehicle registration (bus licence)'}"`), 'with its menu');
+  assert.ok(absent.includes('type="file"') && absent.includes('type="date"'), 'a paper never uploaded opens its form');
+  assert.equal(lines.worstOf(papersOut.subjects[0].docs), 'expired');
+  assert.equal(lines.worstOf(papersOut.subjects[1].docs), 'valid');
+  assert.equal(lines.worstOf([doc('x', 'a', 'a', 'soon'), doc('y', 'b', 'b', 'missing')]), 'missing', 'a missing paper is worse than one ending soon');
 
   // The routes tab: an automatic route has no stops to add; a hand-made one still does.
   const routes = render('app/bus/operator-routes.tsx', props(language));

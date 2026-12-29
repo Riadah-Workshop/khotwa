@@ -5,7 +5,8 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
 import {Building2, Check, Link2, Plus, RefreshCw, Trash2, Unlink} from 'lucide-react';
-import {Badge, Card, ConfirmButton, Empty, Notice} from '../ui/kx';
+import {Badge, Card, Empty, Notice} from '../ui/kx';
+import {ActionMenu} from '../ui/action-menu';
 import {requestApi} from '../../lib/client-api';
 import type {Candidate, CompanyOverview, CompanySchool} from '../../lib/bus-companies';
 
@@ -87,7 +88,13 @@ function CompanyCard({company, data, busy, en, post}: {company: CompanyOverview;
   };
 
   return <Card tone="blue" icon={<Building2 size={18}/>} title={company.name}
-    actions={<><Badge tone="blue">{t(`${company.schools.length} مدارس`, `${company.schools.length} schools`)}</Badge><Badge tone="slate">{t(`${company.drivers} سائقون`, `${company.drivers} drivers`)}</Badge></>}>
+    actions={<><Badge tone="blue">{t(`${company.schools.length} مدارس`, `${company.schools.length} schools`)}</Badge><Badge tone="slate">{t(`${company.drivers} سائقون`, `${company.drivers} drivers`)}</Badge>
+      <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${company.name}`} actions={[
+        {label: t('إعادة الربط', 'Link again'), icon: <RefreshCw size={18}/>, disabled: busy, onSelect: () => { void post({op: 'sync', id: company.id}, t('رُبط الجميع بمدارسهم من جديد.', 'Everybody was linked again.')); }},
+        {label: t('حذف الشركة', 'Delete the company'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
+          confirm: {message: t('حذف الشركة؟ تُحذف الروابط وتبقى حسابات الجميع في مدارسهم كما كانت قبل الشركات.', 'Delete the company? The links go; everybody\'s own account stays in his school as before companies.'), yes: t('نعم، احذف', 'Yes, delete'), no: t('لا', 'No')},
+          onSelect: () => { void post({op: 'delete', id: company.id}, t('حُذفت الشركة.', 'The company was deleted.')); }},
+      ]}/></>}>
     <div className="kx-btn-row">
       <label className="kx-field">{t('اسم الشركة', 'Company name')}<input className="kx-input" maxLength={80} value={title} onChange={(event) => setTitle(event.target.value)}/></label>
       <button type="button" className="kx-btn" disabled={busy || title.trim().length < 2 || title.trim() === company.name} onClick={() => { void post({op: 'rename', id: company.id, name: title}, t('حُفظ الاسم.', 'The name was saved.')); }}><Check size={18}/><span className="kx-btn-text">{t('حفظ الاسم', 'Save the name')}</span></button>
@@ -102,11 +109,15 @@ function CompanyCard({company, data, busy, en, post}: {company: CompanyOverview;
     <p className="co-sub">{t('أفراد الشركة', 'The company\'s people')}</p>
     {company.people.length === 0 && <p className="bus-meta">{t('لم يُربط أحد بعد. أنشئ الحساب في إحدى مدارس الشركة (تبويب حسابات النقل أدناه) ثم اربطه هنا، أو أنشئ صاحب النقل/مدير العمليات داخل مدرسة تتبع الشركة فيرتبط تلقائيًا.', 'Nobody is joined yet. Make the account in one of the company\'s schools (the transport accounts below) and join it here, or make the owner/operations manager inside a school of the company and he joins by himself.')}</p>}
     <ul className="bus-list">
-      {company.people.map((person) => <li key={person.id} className="bus-row" data-status={person.active ? undefined : 'skipped'}>
+      {company.people.map((person) => <li key={person.id} className="bus-row has-menu" data-status={person.active ? undefined : 'skipped'}>
         <div><span className="bus-name">{person.name}</span><span className="bus-sub">{KIND[person.kind][en ? 1 : 0]} · {person.homeSchoolName} · {t('يعمل في', 'works in')} {person.schoolIds.length} {t('مدارس', 'schools')}</span></div>
         <div className="bus-actions">
           <Badge tone={person.active ? 'green' : 'slate'}>{person.active ? t('فعّال', 'Active') : t('موقوف', 'Off')}</Badge>
-          <ConfirmButton label={t('إخراج من الشركة', 'Take out')} icon={<Unlink size={16}/>} tone="amber" message={t('إخراجه من الشركة؟ تُحذف حساباته في المدارس الأخرى ويبقى حسابه في مدرسته.', 'Take him out? His accounts in the other schools go; his own account stays.')} confirmLabel={t('نعم', 'Yes')} cancelLabel={t('لا', 'No')} disabled={busy} onConfirm={() => { void post({op: 'detach', accountId: person.id}, t('أُخرج من الشركة.', 'He was taken out of the company.')); }}/>
+          <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${person.name}`} actions={[
+            {label: t('إخراج من الشركة', 'Take out of the company'), icon: <Unlink size={18}/>, tone: 'amber', disabled: busy,
+              confirm: {message: t('إخراجه من الشركة؟ تُحذف حساباته في المدارس الأخرى ويبقى حسابه في مدرسته.', 'Take him out? His accounts in the other schools go; his own account stays.'), yes: t('نعم', 'Yes'), no: t('لا', 'No')},
+              onSelect: () => { void post({op: 'detach', accountId: person.id}, t('أُخرج من الشركة.', 'He was taken out of the company.')); }},
+          ]}/>
         </div>
       </li>)}
     </ul>
@@ -121,9 +132,5 @@ function CompanyCard({company, data, busy, en, post}: {company: CompanyOverview;
       <button type="button" className="kx-btn is-solid" disabled={busy || !picked} onClick={() => { void post({op: 'attach', companyId: company.id, accountId: picked}, t('رُبط الحساب بالشركة.', 'The account was joined to the company.')).then((ok) => { if (ok) setPicked(''); }); }}><Link2 size={18}/><span className="kx-btn-text">{t('ربط', 'Join')}</span></button>
     </div>
 
-    <div className="kx-btn-row">
-      <button type="button" className="kx-btn" disabled={busy} onClick={() => { void post({op: 'sync', id: company.id}, t('رُبط الجميع بمدارسهم من جديد.', 'Everybody was linked again.')); }}><RefreshCw size={18}/><span className="kx-btn-text">{t('إعادة الربط', 'Link again')}</span></button>
-      <ConfirmButton label={t('حذف الشركة', 'Delete the company')} icon={<Trash2 size={16}/>} message={t('حذف الشركة؟ تُحذف الروابط وتبقى حسابات الجميع في مدارسهم كما كانت قبل الشركات.', 'Delete the company? The links go; everybody\'s own account stays in his school as before companies.')} confirmLabel={t('نعم، احذف', 'Yes, delete')} cancelLabel={t('لا', 'No')} disabled={busy} onConfirm={() => { void post({op: 'delete', id: company.id}, t('حُذفت الشركة.', 'The company was deleted.')); }}/>
-    </div>
   </Card>;
 }

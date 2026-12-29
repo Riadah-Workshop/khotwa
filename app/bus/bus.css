@@ -51,6 +51,14 @@
  .bus-scanner-box{grid-template-columns:minmax(0,1fr)}
 }
 
+/* A line with a three-dot menu keeps its name and its menu on one line, also on a phone; the name opens the page of the bus or the person. */
+.bus-row.has-menu{grid-template-columns:minmax(0,1fr) auto}
+.bus-row.has-menu .bus-actions{justify-content:flex-end;align-items:center}
+.bus-open{display:block;inline-size:100%;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:start;cursor:pointer;border-radius:8px}
+.bus-open:hover .bus-name{text-decoration:underline}
+.bus-open:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.bus-section{display:grid;gap:10px;margin-block-end:18px;scroll-margin-block-start:12px}
+
 /* Tracking and safe driving (app/bus/tracking-*.tsx) */
 .trk-chips{display:flex;flex-wrap:wrap;gap:6px;margin-block-start:6px}
 .trk-limit{display:flex;flex-wrap:wrap;gap:10px;align-items:end;max-inline-size:420px}
@@ -76,7 +84,9 @@
 .bus-switcher{margin-block-end:12px;max-inline-size:420px}.bus-switcher .kx-field span{display:flex;align-items:center;gap:6px}
 .co-person{display:grid;gap:10px;padding:12px;border:1px solid #d5e1db;border-radius:14px;background:#fff}
 .co-person+.co-person{margin-block-start:10px}
-.co-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.co-head{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.co-head .bus-open{inline-size:auto;flex:1 1 auto;min-inline-size:0}
+.co-head .bus-actions{flex:0 0 auto;flex-wrap:nowrap;align-items:center}
 .co-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px 14px}
 .co-checks .kx-check small{display:block;font-weight:400;color:var(--kx-muted);font-size:12.5px}
 .co-sub{font-weight:800;font-size:13.5px;margin:2px 0 0}

@@ -94,9 +94,11 @@ export function NewStaffForm({language, busy, kinds, title, onInvited, send}: {l
 }
 
 /** «كلمة سر جديدة» for a driver or an escort who signs in with a number: a button that opens a small form (a password or none) and then shows what to hand over. */
-export function NewPassword({language, busy, name, send}: {language: Language; busy: boolean; name: string; send: SendStaff}) {
+export function NewPassword({language, busy, name, send, controlled}: {language: Language; busy: boolean; name: string; send: SendStaff; /** The three-dot menu of the line opens and closes the form: no button of its own is drawn. */ controlled?: {open: boolean; setOpen: (open: boolean) => void}}) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = controlled ? controlled.open : innerOpen;
+  const setOpen = controlled ? controlled.setOpen : setInnerOpen;
   const [password, setPassword] = useState('');
   const [reveal, setReveal] = useState(false);
   const [working, setWorking] = useState(false);
@@ -114,7 +116,7 @@ export function NewPassword({language, busy, name, send}: {language: Language; b
   }
 
   return <>
-    <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { setOpen(!open); setGiven(null); }}><KeyRound size={16}/><span className="kx-btn-text">{t('كلمة سر جديدة', 'New password')}</span></button>
+    {!controlled && <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { setOpen(!open); setGiven(null); }}><KeyRound size={16}/><span className="kx-btn-text">{t('كلمة سر جديدة', 'New password')}</span></button>}
     {(open || given) && <div className="bus-pass-panel">
       {open && <form onSubmit={(event) => { void submit(event); }}>
         <label className="kx-field">{t('كلمة السر الجديدة (فارغة = تُنشأ تلقائيًا)', 'New password (empty = one is made)')}

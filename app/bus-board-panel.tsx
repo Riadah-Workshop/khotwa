@@ -2,10 +2,11 @@
 // «النقل المدرسي» for Student Affairs (docs/SCHOOL-BUS.md): the day's trips with their counts, the alerts nobody has settled, one child's record («was he on the bus?»),
 // and the bus staff accounts. The drivers and the escorts run the trips from their own page (/bus); this is where the school watches and answers a parent.
 import {useEffect, useMemo, useState} from 'react';
-import {AlarmClock, Bus, Check, Mail, Map, Plus, Power, RefreshCw, Search, UserRound, Users, X} from 'lucide-react';
+import {AlarmClock, Bus, Check, KeyRound, Mail, Map, Plus, Power, RefreshCw, Search, UserRound, Users, X} from 'lucide-react';
 import './ui/kx.css';
 import './bus/bus.css';
 import {Badge, Card, Empty, Notice, TabPanel, Tabs} from './ui/kx';
+import {ActionMenu} from './ui/action-menu';
 import AlertList from './bus/alert-list';
 import TrackingPanel from './bus/tracking-panel';
 import {schoolGet, schoolPost, staffGet, staffPost} from './bus/bus-api';
@@ -159,6 +160,7 @@ function ChildRecord({language, students}: {language: Language; students: Studen
 // ---- the accounts -----------------------------------------------------------------------------------------------------------------------
 
 function StaffAccounts({language, readOnly}: {language: Language; readOnly: boolean}) {
+  const [passwordFor, setPasswordFor] = useState('');
   const en = language === 'en';
   const t = (ar: string, english: string) => (en ? english : ar);
   const [staff, setStaff] = useState<StaffOut[] | null>(null);
@@ -198,17 +200,18 @@ function StaffAccounts({language, readOnly}: {language: Language; readOnly: bool
     <Card tone="slate" icon={<Users size={18}/>} title={t('حسابات النقل المدرسي', 'School bus accounts')}>
       {staff && staff.length === 0 && <Empty icon={<Users size={24}/>}>{t('لا حسابات بعد. ابدأ بإنشاء مشغّل النقل.', 'No accounts yet. Start by making the bus operator.')}</Empty>}
       <ul className="bus-list">
-        {staff?.map((member) => <li key={member.accountId} className="bus-row" data-status={member.active ? undefined : 'skipped'}>
+        {staff?.map((member) => <li key={member.accountId} className="bus-row has-menu" data-status={member.active ? undefined : 'skipped'}>
           <div><span className="bus-name">{member.name}</span><span className="bus-sub">{KIND_TEXT[member.kind as keyof typeof KIND_TEXT]?.[language] ?? member.kind}{member.loginId && <> · <bdi dir="ltr">{member.loginId}</bdi></>}</span></div>
           <div className="bus-actions">
             <Badge tone={member.active ? 'green' : 'slate'}>{member.active ? t('فعّال', 'Active') : t('موقوف', 'Off')}</Badge>
-            {!readOnly && <>
-              {member.loginId
-                ? <NewPassword language={language} busy={busy} name={member.name} send={(body) => post({op: 'set-password', id: member.accountId, ...body})}/>
-                : <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { act({op: 'resend', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة إرسال الدعوة', 'Resend the invitation')}</span></button>}
-              <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { act({op: 'set-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب وانتهت جلسته.', 'The account is off and its session has ended.') : t('أُعيد تفعيل الحساب.', 'The account is active again.')); }}><Power size={16}/><span className="kx-btn-text">{member.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>
-            </>}
+            {!readOnly && <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${member.name}`} actions={[
+              {label: t('كلمة سر جديدة', 'New password'), icon: <KeyRound size={18}/>, hidden: !member.loginId, disabled: busy, onSelect: () => setPasswordFor(member.accountId)},
+              {label: t('إعادة إرسال الدعوة', 'Resend the invitation'), icon: <Mail size={18}/>, hidden: !!member.loginId, disabled: busy || !member.active, onSelect: () => { act({op: 'resend', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }},
+              {label: member.active ? t('إيقاف الحساب', 'Switch off') : t('تفعيل الحساب', 'Switch on'), icon: <Power size={18}/>, tone: member.active ? 'amber' : 'green', separatorBefore: true, disabled: busy,
+                onSelect: () => { act({op: 'set-active', id: member.accountId, active: !member.active}, member.active ? t('أُوقف الحساب وانتهت جلسته.', 'The account is off and its session has ended.') : t('أُعيد تفعيل الحساب.', 'The account is active again.')); }},
+            ]}/>}
           </div>
+          {!readOnly && member.loginId && <div style={{gridColumn: '1 / -1'}}><NewPassword language={language} busy={busy} name={member.name} controlled={{open: passwordFor === member.accountId, setOpen: (open) => setPasswordFor(open ? member.accountId : '')}} send={(body) => post({op: 'set-password', id: member.accountId, ...body})}/></div>}
         </li>)}
       </ul>
     </Card>

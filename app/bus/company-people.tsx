@@ -2,8 +2,9 @@
 // «شركتي»: the owner's page for his transport company (docs/SCHOOL-BUS.md «The transport company»). The company's name and schools are the system administrator's; the owner chooses,
 // for each operations manager and driver, which of the company's schools he works in and which actions are switched off for him. Everything here is saved as it is changed.
 import {useCallback, useEffect, useState} from 'react';
-import {Building2, Mail, Power, School, ShieldCheck, Users} from 'lucide-react';
+import {Building2, KeyRound, Mail, Power, School, ShieldCheck, Users} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
+import {ActionMenu} from '../ui/action-menu';
 import {NewPassword} from './staff-login';
 import {companyGet, companyPost} from './bus-api';
 import type {CompanyPerson, CompanySchool} from '../../lib/bus-companies';
@@ -20,6 +21,7 @@ export default function CompanyPeople({language, busy}: {language: Language; bus
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState('');
   const [tick, setTick] = useState(0);
+  const [openId, setOpenId] = useState('');
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
@@ -72,15 +74,24 @@ export default function CompanyPeople({language, busy}: {language: Language; bus
       };
       return <div key={person.id} className="co-person" data-status={person.active ? undefined : 'skipped'}>
         <div className="co-head">
-          <div><span className="bus-name">{person.name}</span><span className="bus-sub">{person.kind === 'operator' ? t('مدير العمليات', 'Operations manager') : t('سائق', 'Driver')} · {t('حسابه الأصلي في', 'His own account is in')} {person.homeSchoolName}{person.loginHint && <> · <bdi dir="ltr">{person.loginHint}</bdi></>}</span></div>
+          <button type="button" className="bus-open" aria-expanded={openId === person.id} onClick={() => setOpenId(openId === person.id ? '' : person.id)}>
+            <span className="bus-name">{person.name}</span><span className="bus-sub">{person.kind === 'operator' ? t('مدير العمليات', 'Operations manager') : t('سائق', 'Driver')} · {t('حسابه الأصلي في', 'His own account is in')} {person.homeSchoolName}{person.loginHint && <> · <bdi dir="ltr">{person.loginHint}</bdi></>}</span>
+          </button>
           <div className="bus-actions">
             <Badge tone={person.active ? 'green' : 'slate'}>{person.active ? t('فعّال', 'Active') : t('موقوف', 'Off')}</Badge>
-            {person.kind === 'driver'
-              ? <NewPassword language={language} busy={working} name={person.name} send={(body) => companyPost<{generatedPassword?: string}>({op: 'set-password', accountId: person.id, ...body})}/>
-              : <button type="button" className="kx-btn is-small" disabled={working} onClick={() => { void change(person.id, {op: 'resend'}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }}><Mail size={16}/><span className="kx-btn-text">{t('إعادة الدعوة', 'Send the invitation again')}</span></button>}
-            <button type="button" className="kx-btn is-small" disabled={working} onClick={() => { void change(person.id, {op: 'set-active', active: !person.active}, person.active ? t('أُوقف الحساب في كل المدارس.', 'The account is off in every school.') : t('فُعّل الحساب.', 'The account is on.')); }}><Power size={16}/><span className="kx-btn-text">{person.active ? t('إيقاف', 'Switch off') : t('تفعيل', 'Switch on')}</span></button>
+            <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${person.name}`} actions={[
+              {label: openId === person.id ? t('إخفاء المدارس والإجراءات', 'Hide the schools and actions') : t('المدارس والإجراءات المسموحة', 'The schools and the actions allowed'), icon: <School size={18}/>, onSelect: () => setOpenId(openId === person.id ? '' : person.id)},
+              {label: person.kind === 'driver' ? t('كلمة سر جديدة', 'New password') : t('إعادة إرسال الدعوة', 'Send the invitation again'), icon: person.kind === 'driver' ? <KeyRound size={18}/> : <Mail size={18}/>, disabled: working,
+                onSelect: () => { if (person.kind === 'driver') setOpenId(person.id); else void change(person.id, {op: 'resend'}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }},
+              {label: person.active ? t('إيقاف الحساب في كل المدارس', 'Switch off in every school') : t('تفعيل الحساب', 'Switch on'), icon: <Power size={18}/>, tone: person.active ? 'amber' : 'green', separatorBefore: true, disabled: working,
+                onSelect: () => { void change(person.id, {op: 'set-active', active: !person.active}, person.active ? t('أُوقف الحساب في كل المدارس.', 'The account is off in every school.') : t('فُعّل الحساب.', 'The account is on.')); }},
+            ]}/>
           </div>
         </div>
+        {openId === person.id && <>
+        {person.kind === 'driver' && <div className="bus-actions" style={{justifyContent: 'flex-start'}}>
+          <NewPassword language={language} busy={working} name={person.name} send={(body) => companyPost<{generatedPassword?: string}>({op: 'set-password', accountId: person.id, ...body})}/>
+        </div>}
         <p className="co-sub"><School size={16}/> {t('المدارس التي يعمل فيها', 'The schools he works in')}</p>
         {person.kind === 'operator' && <label className="kx-check"><input type="checkbox" checked={all} disabled={working} onChange={(event) => { if (event.target.checked) void change(person.id, {op: 'set-scope-all'}, t('رُبط بكل مدارس الشركة، وبكل مدرسة تُضاف لاحقًا.', 'Linked to every school of the company, and to any added later.')); else saveSchools(current); }}/><span>{t('كل مدارس الشركة تلقائيًا (والمدارس التي تُضاف لاحقًا)', 'Every school of the company, automatically (also those added later)')}</span></label>}
         <div className="co-checks">
@@ -93,6 +104,7 @@ export default function CompanyPeople({language, busy}: {language: Language; bus
         <div className="co-checks">
           {labels.map((label) => <label key={label.key} className="kx-check"><input type="checkbox" checked={!person.denied.includes(label.key)} disabled={working} onChange={(event) => toggleAction(label.key, event.target.checked)}/><span>{language === 'en' ? label.en : label.ar}<small>{language === 'en' ? label.hintEn : label.hintAr}</small></span></label>)}
         </div>
+        </>}
         <p className="bus-meta">{t('يعمل حاليًا في: ', 'Works now in: ')}{person.schoolIds.map(schoolName).filter(Boolean).join(language === 'en' ? ', ' : '، ')}</p>
       </div>;
     })}

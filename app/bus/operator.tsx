@@ -18,8 +18,9 @@ import TeamTab from './operator-team';
 import PrintSheet from './print-sheet';
 import type {PrintItem} from './print-sheet';
 import TripPanel from './trip-panel';
+import {usePapers} from './subject-papers';
 import {busGet, busPost} from './bus-api';
-import type {Act, OperatorProps} from './operator-types';
+import type {Act, Editing, OpenTarget, OperatorProps} from './operator-types';
 import type {AlertOut, Home} from './bus-types';
 import {say, timeText} from '../../lib/bus-client';
 import type {Language} from '../../lib/bus-client';
@@ -35,6 +36,8 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
   const [notice, setNotice] = useState('');
   const [print, setPrint] = useState<{kind: 'cards' | 'stickers'; items: PrintItem[]} | null>(null);
   const [viewing, setViewing] = useState('');
+  // The bus or the driver whose own page is open in the «Buses» or the «Team» tab.
+  const [editing, setEditing] = useState<Editing>({kind: '', id: '', section: ''});
 
   const act: Act = useCallback(async <T,>(body: Record<string, unknown>, done?: string) => {
     setBusy(true); setError(''); setNotice('');
@@ -48,7 +51,11 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
   }, [reload, language]);
 
   const showPrint = useCallback((kind: 'cards' | 'stickers', items: PrintItem[]) => setPrint({kind, items}), []);
-  const props: OperatorProps = {home, language, act, busy, showPrint};
+  // Opens the page of a bus or a driver, in the tab it belongs to, from wherever the person is (the lists, the papers, the alerts).
+  const open: OpenTarget = useCallback((kind, id, section = '') => { setEditing({kind, id, section}); setTab(kind === 'bus' ? 'buses' : 'team'); }, []);
+  // The papers of every bus and driver are fetched once for the lists and the «Papers» tab, and again when the page's own counts change.
+  const papersAll = usePapers(language, `${home.papers?.expired ?? 0}-${home.papers?.soon ?? 0}-${home.papers?.missing ?? 0}`);
+  const props: OperatorProps = {home, language, act, busy, showPrint, editing, setEditing, open, changed: reload, papers: papersAll.data};
   const alertCount = home.alerts.length;
 
   // A page left open hears about a new alert (a child on the wrong bus, a bus that broke down) within half a minute: it asks only for the alerts, and reloads the whole page only when the
@@ -89,7 +96,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
       <div className="kx-btn-row no-print"><button type="button" className="kx-btn" onClick={() => setPrint(null)}><X size={18}/><span className="kx-btn-text">{t('إغلاق المعاينة', 'Close the preview')}</span></button></div>
     </>}
 
-    <Tabs idPrefix="bus" label={t('أقسام النقل المدرسي', 'School bus sections')} rtl={language === 'ar'} value={tab} onChange={(id) => setTab(id as Tab)} items={[
+    <Tabs idPrefix="bus" label={t('أقسام النقل المدرسي', 'School bus sections')} rtl={language === 'ar'} value={tab} onChange={(id) => { setEditing({kind: '', id: '', section: ''}); setTab(id as Tab); }} items={[
       {id: 'today', label: t('اليوم', 'Today'), icon: <Bus size={18}/>, tone: 'green', badge: alertCount},
       {id: 'live', label: t('التتبع والقيادة', 'Tracking and driving'), icon: <MapPin size={18}/>, tone: 'blue'},
       {id: 'buses', label: t('الحافلات', 'Buses'), icon: <Bus size={18}/>, tone: 'blue'},
@@ -126,7 +133,7 @@ export default function OperatorScreen({home, language, reload}: {home: Home; la
     <TabPanel idPrefix="bus" id="live" active={tab === 'live'}>{tab === 'live' && <TrackingPanel language={language} endpoint="/api/bus" canSetLimit idPrefix="trkop"/>}</TabPanel>
     <TabPanel idPrefix="bus" id="buses" active={tab === 'buses'}><BusesTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="routes" active={tab === 'routes'}><RoutesTab {...props}/></TabPanel>
-    <TabPanel idPrefix="bus" id="papers" active={tab === 'papers'}>{tab === 'papers' && <PapersTab language={language} changed={reload}/>}</TabPanel>
+    <TabPanel idPrefix="bus" id="papers" active={tab === 'papers'}>{tab === 'papers' && <PapersTab language={language} open={open} papers={papersAll.data} error={papersAll.error}/>}</TabPanel>
     <TabPanel idPrefix="bus" id="cards" active={tab === 'cards'}><CardsTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="team" active={tab === 'team'}><TeamTab {...props}/></TabPanel>
     <TabPanel idPrefix="bus" id="company" active={tab === 'company'}>{tab === 'company' && <CompanyTab {...props}/>}</TabPanel>

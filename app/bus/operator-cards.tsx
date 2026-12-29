@@ -4,7 +4,7 @@
 import {useState} from 'react';
 import {Printer, QrCode, RefreshCw, ScanLine, Search, UserRound} from 'lucide-react';
 import {Card, Empty, Notice} from '../ui/kx';
-import {useAsk} from '../ui/ask';
+import {ActionMenu} from '../ui/action-menu';
 import {say} from '../../lib/bus-client';
 import {DIRECTION_LABELS} from '../../lib/bus-rules';
 import {busPost} from './bus-api';
@@ -15,7 +15,6 @@ type CardOut = {studentId: string; name: string; grade: string; classroom: strin
 
 export default function CardsTab({home, language, act, busy, showPrint}: OperatorProps) {
   const t = (ar: string, en: string) => (language === 'en' ? en : ar);
-  const {ask, node} = useAsk();
   const routes = home.buses.flatMap((bus) => bus.routes.map((route) => ({id: route.id, label: `${bus.name} • ${route.name} (${say(DIRECTION_LABELS[route.direction], language)})`, riders: route.riders.length})));
   const [routeId, setRouteId] = useState('');
   const [query, setQuery] = useState('');
@@ -47,7 +46,6 @@ export default function CardsTab({home, language, act, busy, showPrint}: Operato
   }
 
   return <>
-    {node}
     <Card tone="amber" icon={<ScanLine size={18}/>} title={t('ما يقرأه الباص', 'What the buses read')} description={t('يقرأ الباص بطاقة النقل دائمًا. يمكنك أن تضيف باركود الطالب المدرسي (الـ16 رقمًا المطبوع في «بطاقات الباركود» والذي يُسجَّل به الحضور) فلا تحتاج المدرسة إلى بطاقة ثانية. القراءة بكاميرا جوال السائق أو بقارئ بلوتوث/USB أو بقارئ مثبّت في الباص.', 'The buses always read the bus card. You can add the child\'s school barcode (the 16 digits printed in «Barcode cards», the one attendance uses), so the school needs no second card. It is read by the driver\'s phone camera, a Bluetooth/USB reader or a reader fixed in the bus.')}>
       <div className="bus-seg" role="group" aria-label={t('ما يقرأه الباص', 'What the buses read')}>
         <button type="button" className="kx-btn" aria-pressed={!home.scanOptions?.schoolBarcode} disabled={busy} onClick={() => { if (home.scanOptions?.schoolBarcode) void act({op: 'set-scan-options', schoolBarcode: false}, t('الباص يقرأ بطاقة النقل فقط.', 'The buses read the bus card only.')); }}>{t('بطاقة النقل فقط', 'Bus card only')}</button>
@@ -68,11 +66,15 @@ export default function CardsTab({home, language, act, busy, showPrint}: Operato
       </form>
       {problem && <Notice tone="amber" role="status">{problem}</Notice>}
       {found && (found.length === 0 ? <p className="bus-meta">{t('لا نتائج.', 'No results.')}</p> : <ul className="bus-list">
-        {found.map((student) => <li key={student.id} className="bus-row">
+        {found.map((student) => <li key={student.id} className="bus-row has-menu">
           <div><span className="bus-name">{student.name}</span><span className="bus-sub">{student.grade} / {student.classroom}</span></div>
           <div className="bus-actions">
-            <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => { void printOne(student); }}><Printer size={16}/><span className="kx-btn-text">{t('طباعة', 'Print')}</span></button>
-            <button type="button" className="kx-btn is-small" disabled={busy} onClick={() => ask({message: t(`استبدال بطاقة ${student.name}؟ تتوقف البطاقة القديمة عن العمل فورًا.`, `Replace ${student.name}'s card? The old card stops working at once.`), yes: t('نعم، استبدل', 'Yes, replace'), no: t('لا', 'No'), danger: true, run: () => { void replace(student); }})}><RefreshCw size={16}/><span className="kx-btn-text">{t('استبدال', 'Replace')}</span></button>
+            <ActionMenu small label={`${t('إجراءات', 'Actions')}: ${student.name}`} actions={[
+              {label: t('طباعة البطاقة', 'Print the card'), icon: <Printer size={18}/>, disabled: busy, onSelect: () => { void printOne(student); }},
+              {label: t('استبدال البطاقة', 'Replace the card'), icon: <RefreshCw size={18}/>, tone: 'amber', separatorBefore: true, disabled: busy,
+                confirm: {message: t(`استبدال بطاقة ${student.name}؟ تتوقف البطاقة القديمة عن العمل فورًا.`, `Replace ${student.name}'s card? The old card stops working at once.`), yes: t('نعم، استبدل', 'Yes, replace'), no: t('لا', 'No')},
+                onSelect: () => { void replace(student); }},
+            ]}/>
           </div>
         </li>)}
       </ul>)}

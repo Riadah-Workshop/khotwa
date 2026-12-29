@@ -20,7 +20,8 @@ import {checkPassword, firstPasswordProblem} from './password-policy.ts';
 import type {InviteEnv} from './deputy-invites.ts';
 import {BUS_LIMITS, KIND_POSITION, busLoginEmail, busLoginIdentifier, cleanLabel, isBusKind, runsTrips} from './bus-rules.ts';
 import type {BusKind, BusProblem} from './bus-rules.ts';
-import {companyOfSchool, followPerson, primaryOf, syncCompany} from './bus-companies.ts';
+import {companyOfSchool, followPerson, linksToDrop, primaryOf, syncCompany} from './bus-companies.ts';
+import {paperKeys} from './bus-documents.ts';
 
 /** `detail` is a sentence for the person when the code alone is not enough (which rule a password broke). */
 type Fail = {ok: false; problem: BusProblem; detail?: string};
@@ -220,5 +221,63 @@ export async function renameBusStaff(db: D1Database, input: {schoolId: string; a
   if (staff.linked) return fail('linked');
   await db.prepare('UPDATE khotwa_accounts SET full_name = ? WHERE id = ? AND school_id = ?').bind(name, staff.id, input.schoolId).run();
   if (staff.companyId) await followPerson(db, staff.id);
+  return {ok: true};
+}
+
+/**
+ * A new sign-in number (national ID or residence number) for a driver or an escort who signs in with one: a mistake in the number he was made with is put right here. The account keeps its
+ * password; every session of it ends at once (the number is what the person is known by), the lock of the old and of the new number is lifted, and a number used by another account is refused.
+ */
+export async function setBusStaffLogin(db: D1Database, input: {schoolId: string; accountId: string; identifier: unknown; kinds: readonly BusKind[]}): Promise<{ok: true} | Fail> {
+  const staff = await staffOf(db, input.schoolId, input.accountId, input.kinds);
+  if (!staff) return fail('not_found');
+  if (staff.linked) return fail('linked');
+  // Only an account that signs in with a number has one to change (an owner or an operations manager signs in with his e-mail).
+  if (!staff.login || !runsTrips(staff.kind)) return fail('bad_input');
+  const login = busLoginIdentifier(input.identifier);
+  if (!login) return fail('bad_id');
+  if (login === staff.login) return {ok: true};
+  if (await db.prepare('SELECT 1 AS yes FROM khotwa_bus_accounts WHERE login_identifier = ? AND account_id <> ?').bind(login, staff.id).first()) return fail('id_taken');
+  try {
+    await db.batch([
+      db.prepare('UPDATE khotwa_bus_accounts SET login_identifier = ? WHERE account_id = ? AND school_id = ?').bind(login, staff.id, input.schoolId),
+      db.prepare('UPDATE khotwa_accounts SET email = ?, session_version = session_version + 1 WHERE id = ? AND school_id = ?').bind(busLoginEmail(login), staff.id, input.schoolId),
+    ]);
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE/i.test(error.message)) return fail('id_taken');
+    throw error;
+  }
+  await liftLoginLock(db, [loginLockKey(staff.login.slice('iqama:'.length)), loginLockKey(login.slice('iqama:'.length))]);
+  // A driver in a transport company keeps one account for several schools: his links follow his own account (their session ends with it).
+  if (staff.companyId) await followPerson(db, staff.id);
+  return {ok: true};
+}
+
+/**
+ * Delete a driver's or an escort's account: it leaves every bus's crew, its papers and their files go, and so do the accounts it has in a transport company's other schools. What he recorded
+ * (trips, boardings, the log) stays as it was, as when the system administrator deletes an account. The caller passes the file storage; without it, an account that has papers is not deleted.
+ */
+export async function deleteBusStaff(db: D1Database, input: {schoolId: string; accountId: string; kinds: readonly BusKind[]; store?: {delete(key: string): Promise<void>}}): Promise<{ok: true} | Fail> {
+  const staff = await staffOf(db, input.schoolId, input.accountId, input.kinds);
+  if (!staff) return fail('not_found');
+  if (staff.linked) return fail('linked');
+  // Owners and operations managers are the school's own to switch off; deleting is for the crew.
+  if (!runsTrips(staff.kind)) return fail('not_allowed');
+  const links = await linksToDrop(db, staff.id);
+  const keys = [...(await paperKeys(db, input.schoolId, staff.id)), ...links.keys];
+  if (keys.length && !input.store) return fail('files_off');
+  await db.batch([
+    ...links.statements,
+    db.prepare('DELETE FROM khotwa_bus_documents WHERE school_id = ? AND subject_id = ?').bind(input.schoolId, staff.id),
+    db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id = ?').bind(staff.id),
+    db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id = ?').bind(staff.id),
+    db.prepare('DELETE FROM khotwa_bus_crew WHERE account_id = ?').bind(staff.id),
+    db.prepare('DELETE FROM khotwa_bus_accounts WHERE account_id = ?').bind(staff.id),
+    db.prepare('DELETE FROM khotwa_accounts WHERE id = ? AND school_id = ?').bind(staff.id, input.schoolId),
+  ]);
+  for (const key of keys) {
+    try { await input.store?.delete(key); } catch (error) { console.warn('khotwa_bus_staff_file_kept', error instanceof Error ? error.name : 'unknown'); }
+  }
+  if (staff.login) await liftLoginLock(db, [loginLockKey(staff.login.slice('iqama:'.length))]);
   return {ok: true};
 }

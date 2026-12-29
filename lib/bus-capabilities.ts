@@ -13,7 +13,7 @@ export const CAPABILITIES = {
 export type Capability = (typeof CAPABILITIES)[keyof typeof CAPABILITIES][number];
 export const CAPABILITY_LABELS: Record<Capability, {ar: string; en: string; hintAr: string; hintEn: string}> = {
   fleet: {ar: 'إعداد الحافلات والمسارات', en: 'Buses and routes', hintAr: 'الحافلات، الطاقم، المسارات، الركاب، البطاقات، القارئات، سرعة الحد ومكان المدرسة', hintEn: 'Buses, crew, routes, riders, cards, readers, the speed limit and the school place'},
-  team: {ar: 'إدارة السائقين والمرافقين', en: 'Drivers and escorts', hintAr: 'إنشاء الحسابات وإيقافها وكلمات السر', hintEn: 'Making accounts, switching them off, passwords'},
+  team: {ar: 'إدارة السائقين والمرافقين', en: 'Drivers and escorts', hintAr: 'إنشاء الحسابات وتعديلها وإيقافها وحذفها وكلمات السر', hintEn: 'Making, editing, switching off and deleting accounts, passwords'},
   papers: {ar: 'المستندات', en: 'Papers', hintAr: 'رفع مستندات الحافلات والسائقين وتعديلها وطلب إعادة المسح', hintEn: 'Uploading, changing and asking for a new scan of papers'},
   alerts: {ar: 'معالجة التنبيهات', en: 'Settling alerts', hintAr: 'إغلاق التنبيهات بملاحظة', hintEn: 'Closing alerts with a note'},
   hand_entry: {ar: 'الإدخال اليدوي', en: 'Entry by hand', hintAr: 'إدخال طالب يدويًا، «لا يركب اليوم»، وإلغاء سجل خاطئ', hintEn: 'Entering a child by hand, «not riding today», taking a wrong row back'},
@@ -23,7 +23,7 @@ const OFFICE_OPS: Record<string, Capability> = {
   'save-bus': 'fleet', 'delete-bus': 'fleet', 'set-crew': 'fleet', 'tag': 'fleet', 'renew-rear': 'fleet', 'add-device': 'fleet', 'revoke-device': 'fleet', 'save-route': 'fleet', 'delete-route': 'fleet',
   'delete-stop': 'fleet', 'remove-rider': 'fleet', 'save-stop': 'fleet', 'order-stops': 'fleet', 'set-rider': 'fleet', 'cards': 'fleet', 'replace-card': 'fleet', 'set-scan-options': 'fleet',
   'set-speed-limit': 'fleet', 'set-school-place': 'fleet', 'find-student': 'fleet',
-  'create-staff': 'team', 'resend-staff': 'team', 'set-staff-password': 'team', 'set-staff-active': 'team',
+  'create-staff': 'team', 'resend-staff': 'team', 'set-staff-password': 'team', 'set-staff-active': 'team', 'rename-staff': 'team', 'set-staff-login': 'team', 'delete-staff': 'team',
   'resolve-alert': 'alerts', 'manual': 'hand_entry', 'skip': 'hand_entry', 'void': 'hand_entry',
 };
 const DRIVER_OPS: Record<string, Capability> = {'manual': 'hand_entry', 'skip': 'hand_entry', 'void': 'hand_entry', 'place': 'stops', 'save-stop': 'stops', 'order-stops': 'stops', 'set-rider': 'stops'};
