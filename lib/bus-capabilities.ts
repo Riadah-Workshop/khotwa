@@ -22,8 +22,8 @@ export const CAPABILITY_LABELS: Record<Capability, {ar: string; en: string; hint
 const OFFICE_OPS: Record<string, Capability> = {
   'save-bus': 'fleet', 'delete-bus': 'fleet', 'set-crew': 'fleet', 'tag': 'fleet', 'renew-rear': 'fleet', 'add-device': 'fleet', 'revoke-device': 'fleet', 'save-route': 'fleet', 'delete-route': 'fleet',
   'delete-stop': 'fleet', 'remove-rider': 'fleet', 'save-stop': 'fleet', 'order-stops': 'fleet', 'set-rider': 'fleet', 'cards': 'fleet', 'replace-card': 'fleet', 'set-scan-options': 'fleet',
-  'set-speed-limit': 'fleet', 'set-school-place': 'fleet', 'find-student': 'fleet',
-  'create-staff': 'team', 'resend-staff': 'team', 'set-staff-password': 'team', 'set-staff-active': 'team', 'rename-staff': 'team', 'set-staff-login': 'team', 'delete-staff': 'team',
+  'set-speed-limit': 'fleet', 'set-school-place': 'fleet', 'find-student': 'fleet', 'move-bus': 'fleet',
+  'create-staff': 'team', 'resend-staff': 'team', 'set-staff-password': 'team', 'set-staff-active': 'team', 'rename-staff': 'team', 'set-staff-login': 'team', 'delete-staff': 'team', 'move-driver': 'team',
   'resolve-alert': 'alerts', 'manual': 'hand_entry', 'skip': 'hand_entry', 'void': 'hand_entry',
 };
 const DRIVER_OPS: Record<string, Capability> = {'manual': 'hand_entry', 'skip': 'hand_entry', 'void': 'hand_entry', 'place': 'stops', 'save-stop': 'stops', 'order-stops': 'stops', 'set-rider': 'stops'};

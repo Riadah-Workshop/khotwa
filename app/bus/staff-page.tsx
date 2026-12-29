@@ -1,7 +1,7 @@
 'use client';
 // The page of ONE driver or escort, opened from his line in the «الفريق» list: his name, his sign-in number (a mistake in it is put right here), whether the account is on, a new
 // password, his papers (the driving licence and the residence permit: add, replace, change the day, ask him to scan again, delete) and the buses he crews. One «Save» keeps the name,
-// the account's state and the buses together. A person of a transport company who works here from his own school has no page here: he is managed from his own account (the «Company» tab).
+// the account's state and the buses together; a driver of a transport company can also be moved to another school of it (app/bus/move-school.tsx). A person of a transport company who works here from his own school has no page here: he is managed from his own account (the «Company» tab).
 import {useEffect, useState} from 'react';
 import {Bus, Check, FileText, KeyRound, Mail, Trash2, UserRound} from 'lucide-react';
 import {Badge, EditorView} from '../ui/kx';
@@ -9,6 +9,7 @@ import {ActionMenu} from '../ui/action-menu';
 import {useAsk} from '../ui/ask';
 import {NewPassword} from './staff-login';
 import {SubjectPapersPanel} from './subject-papers';
+import MoveSchool from './move-school';
 import type {OperatorProps} from './operator-types';
 import type {StaffOut} from './bus-types';
 
@@ -30,6 +31,8 @@ export default function StaffPage({member, home, language, act, busy, editing, s
   const busesDirty = [...buses].sort().join(',') !== [...crewed].sort().join(',');
   const dirty = nameDirty || activeDirty || busesDirty;
   const back = () => setEditing({kind: '', id: '', section: ''});
+  // Only a driver moves (an escort belongs to his school), and only where the company has another school this person reaches.
+  const moveTo = isDriver && !home.me.denied?.includes('team') ? home.moveTo ?? [] : [];
   const toggleBus = (id: string) => setBuses((list) => (list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]));
 
   const section = editing.kind === 'driver' && editing.id === member.accountId ? editing.section : '';
@@ -119,5 +122,7 @@ export default function StaffPage({member, home, language, act, busy, editing, s
         {home.buses.map((bus) => <label key={bus.id} className="kx-btn is-small"><input type="checkbox" checked={buses.includes(bus.id)} onChange={() => toggleBus(bus.id)}/> {bus.name}{bus.active ? '' : ` — ${t('موقوفة', 'off')}`}</label>)}
       </div>}
     </section>
+
+    {moveTo.length > 0 && <MoveSchool kind="driver" id={member.accountId} name={member.name} targets={moveTo} language={language} act={act} busy={busy} dirty={dirty} after={back}/>}
   </EditorView>;
 }

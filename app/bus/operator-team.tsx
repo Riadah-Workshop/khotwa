@@ -3,7 +3,7 @@
 // Opening a person opens his own page (app/bus/staff-page.tsx): his name, sign-in number, password, papers and buses. A driver or an escort has no e-mail: the operator makes the
 // account with the person's national ID or residence number and a password (typed, or made by the system and shown once). Switching a person off ends his session at once and takes
 // him off every bus. One operator for the school is made by Student Affairs, never from here.
-import {Bus, FileText, KeyRound, Mail, Pencil, Plus, Power, Trash2, Users} from 'lucide-react';
+import {Bus, FileText, KeyRound, Mail, Pencil, Plus, Power, School, Trash2, Users} from 'lucide-react';
 import {Badge, Card, Empty} from '../ui/kx';
 import {ActionMenu} from '../ui/action-menu';
 import {NewStaffForm} from './staff-login';
@@ -19,6 +19,8 @@ export default function TeamTab(props: OperatorProps) {
   const people = home.staff.filter((member) => member.kind !== 'operator' && member.kind !== 'owner');
   const sendNew: SendStaff = (body) => act<{generatedPassword?: string}>({op: 'create-staff', ...body});
   // The state of each driver's papers, for the badge on his line.
+  // «Move to another school» is for a driver of a school whose company has another school this person reaches (and when the team is not switched off for him).
+  const canMove = (home.moveTo ?? []).length > 0 && !home.me.denied?.includes('team');
   const worstById = new Map((papers?.subjects ?? []).filter((subject) => subject.subjectKind === 'driver').map((subject) => [subject.subjectId, worstOf(subject.docs)]));
 
   // A person's own page replaces the list; Back returns to it.
@@ -52,6 +54,7 @@ export default function TeamTab(props: OperatorProps) {
                 {label: t('المستندات: رخصة القيادة والإقامة', 'Papers: licence and residence permit'), icon: <FileText size={18}/>, hidden: member.kind !== 'driver', onSelect: () => open('driver', member.accountId, 'papers')},
                 {label: t('الحافلات التي يعمل عليها', 'The buses he crews'), icon: <Bus size={18}/>, onSelect: () => open('driver', member.accountId, 'buses')},
                 {label: t('كلمة سر جديدة', 'New password'), icon: <KeyRound size={18}/>, hidden: !member.loginId, onSelect: () => open('driver', member.accountId, 'password')},
+                {label: t('نقل إلى مدرسة أخرى', 'Move to another school'), icon: <School size={18}/>, hidden: !canMove || member.kind !== 'driver', onSelect: () => open('driver', member.accountId, 'move')},
                 {label: t('إعادة إرسال الدعوة', 'Resend the invitation'), icon: <Mail size={18}/>, hidden: !!member.loginId, disabled: busy || !member.active,
                   onSelect: () => { void act({op: 'resend-staff', id: member.accountId}, t('أُعيد إرسال الدعوة.', 'The invitation was sent again.')); }},
                 {label: member.active ? t('إيقاف الحساب', 'Switch off') : t('تفعيل الحساب', 'Switch on'), icon: <Power size={18}/>, tone: member.active ? 'amber' : 'green', separatorBefore: true, disabled: busy,

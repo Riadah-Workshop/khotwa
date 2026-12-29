@@ -45,6 +45,8 @@ import {companyOf, setMonthlyFee, setSchoolPlace} from '../../../lib/bus-company
 import {dayPlan} from '../../../lib/bus-plan';
 import {papersOf, paperKeys} from '../../../lib/bus-documents';
 import {capabilityOf, companyOfSchool, linkedIdsOf, mayDo, schoolChoices, switchTarget} from '../../../lib/bus-companies';
+import {moveBus, moveDriver, moveTargets} from '../../../lib/bus-move';
+import type {Reach} from '../../../lib/bus-move';
 import {busSwitchCookie, sessionRemembered} from '../../../lib/standalone-auth';
 import type {StaffEnv} from '../../../lib/bus-staff';
 import type {PushEnv} from '../../../lib/push';
@@ -71,6 +73,16 @@ async function reachTrip(who: Who, tripId: string): Promise<{ok: true; busId: st
 async function markLinks<T extends {accountId: string}>(staff: T[], schoolId: string): Promise<(T & {linked: boolean})[]> {
   const linked = await linkedIdsOf(E.DB, schoolId);
   return staff.map((member) => ({...member, linked: linked.has(member.accountId)}));
+}
+
+/** The schools this person may move buses and drivers between: the ones he works in (his company's), or every school of the company for the system administrator (null). */
+async function reachOf(who: Who): Promise<Reach> {
+  return who.admin ? null : new Set((await schoolChoices(E.DB, who.accountId)).map((choice) => choice.schoolId));
+}
+
+/** Files of papers that were deleted with a row: they go from the bucket (a stray one is never read: nothing points at it). */
+async function dropFiles(keys: readonly string[]): Promise<void> {
+  for (const key of keys) { try { await E.BUCKET?.delete(key); } catch (error) { console.warn('khotwa_bus_document_file_kept', error instanceof Error ? error.name : 'unknown'); } }
 }
 
 /** A company's person opens another school he works in: the session becomes that school's account, with the version of his own account. */
@@ -168,7 +180,7 @@ export async function GET(request: Request) {
     return json({
       // `schools` are the schools this person can switch to (a transport company's people work in several; empty for everybody else), `transportCompany` the name of the school's transport company ('' = none), `denied` the actions the owner switched off.
       me: {name: who.name, kind: who.kind, kindLabel: KIND_LABELS[who.kind].ar, runsTrips: runsTrips(who.kind), owns: ownsTransport(who), denied: who.denied, ...(who.admin ? {admin: true} : {})}, school, day, now: new Date(nowMs).toISOString(), buses,
-      schools: who.admin ? [] : await schoolChoices(E.DB, who.accountId), transportCompany: (await companyOfSchool(E.DB, who.schoolId))?.name ?? '',
+      schools: who.admin ? [] : await schoolChoices(E.DB, who.accountId), moveTo: operator ? await moveTargets(E.DB, who.schoolId, await reachOf(who)) : [], transportCompany: (await companyOfSchool(E.DB, who.schoolId))?.name ?? '',
       // The office also gets the school's transport settings (the monthly fee, the school's place) and how many of its buses' and drivers' papers are expired, ending soon or missing.
       scanOptions: operator ? await scanOptionsOf(E.DB, who.schoolId) : null,
       company: operator ? await companyOf(E.DB, who.schoolId) : null, papers: operator ? (await papersOf(E.DB, who.schoolId, day)).totals : null,
@@ -390,6 +402,13 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
       if (removed.ok) for (const key of keys) { try { await E.BUCKET?.delete(key); } catch (error) { console.warn('khotwa_bus_document_file_kept', error instanceof Error ? error.name : 'unknown'); } }
       return done(removed);
     }
+    case 'move-bus': {
+      // To another school of the company the person works in (the administrator: of the company). The bus, its readers and its papers go; its routes and their history stay (lib/bus-move.ts).
+      const moved = await moveBus(E.DB, {busId: idOf(body.busId), fromSchoolId: who.schoolId, toSchoolId: body.toSchoolId, withDrivers: body.withDrivers === true, reach: await reachOf(who), nowIso: new Date().toISOString()});
+      if (!moved.ok) return fail(moved.problem);
+      await dropFiles(moved.keys);
+      return json({ok: true, name: moved.name, routesOff: moved.routesOff, children: moved.children, drivers: moved.drivers.map((driver) => driver.name), blocked: moved.blocked, crewDropped: moved.crewDropped});
+    }
     case 'set-crew': return done(await setCrew(E.DB, who.schoolId, idOf(body.busId), Array.isArray(body.accountIds) ? body.accountIds.slice(0, BUS_LIMITS.crewPerBus + 1) : []));
     case 'tag': case 'renew-rear': {
       if (!secret) return fail('busy');
@@ -465,6 +484,13 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
     }
     case 'rename-staff': return done(await renameBusStaff(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), fullName: body.fullName, kinds: MAY_MANAGE[makerOf(who)]}));
     case 'set-staff-login': return done(await setBusStaffLogin(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), identifier: body.identifier, kinds: MAY_MANAGE[makerOf(who)]}));
+    case 'move-driver': {
+      // A company's driver goes to another school of the company: he is shown under the new school only (lib/bus-move.ts).
+      const moved = await moveDriver(E.DB, {accountId: idOf(body.id), fromSchoolId: who.schoolId, toSchoolId: body.toSchoolId, reach: await reachOf(who), nowIso: new Date().toISOString()});
+      if (!moved.ok) return fail(moved.problem);
+      await dropFiles(moved.keys);
+      return json({ok: true, name: moved.name});
+    }
     case 'delete-staff': return done(await deleteBusStaff(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), kinds: MAY_MANAGE[makerOf(who)], store: E.BUCKET}));
     case 'set-staff-active': return done(await setBusStaffActive(E.DB, {schoolId: who.schoolId, accountId: idOf(body.id), active: body.active === true, kinds: MAY_MANAGE[makerOf(who)]}));
     case 'set-fee': {

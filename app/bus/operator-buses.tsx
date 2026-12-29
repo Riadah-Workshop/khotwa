@@ -2,7 +2,7 @@
 // The operator's buses: one short line for each bus (its name, what it is, who crews it) with a three-dot menu. Opening a bus opens its own page (app/bus/bus-page.tsx), where its
 // details, its papers (the vehicle registration and the periodic inspection), its crew, the sticker behind it and the readers fixed in it all are. Making a new bus stays on top of the list.
 import {useEffect, useRef, useState} from 'react';
-import {Bus, Check, FileText, KeyRound, Pencil, Plus, QrCode, Trash2, Users} from 'lucide-react';
+import {Bus, Check, FileText, KeyRound, Pencil, Plus, QrCode, School, Trash2, Users} from 'lucide-react';
 import {Badge, Card, Empty, Notice} from '../ui/kx';
 import {ActionMenu} from '../ui/action-menu';
 import FleetFields, {fleetBody, fleetReady} from './fleet-fields';
@@ -22,6 +22,8 @@ export default function BusesTab(props: OperatorProps) {
   const [copied, setCopied] = useState(false);
   const keyBox = useRef<HTMLDivElement | null>(null);
   // The state of each bus's papers, for the badge on its line.
+  // «Move to another school» is offered only to a school of a transport company that has another school this person reaches (and when the fleet is not switched off for him).
+  const canMove = (home.moveTo ?? []).length > 0 && !home.me.denied?.includes('fleet');
   const worstById = new Map((papers?.subjects ?? []).filter((subject) => subject.subjectKind === 'bus').map((subject) => [subject.subjectId, worstOf(subject.docs)]));
   useEffect(() => { if (key) keyBox.current?.scrollIntoView({block: 'start'}); }, [key]);
 
@@ -74,6 +76,7 @@ export default function BusesTab(props: OperatorProps) {
                 {label: t('الطاقم', 'Crew'), icon: <Users size={18}/>, onSelect: () => open('bus', bus.id, 'crew')},
                 {label: t('ملصق مؤخرة الحافلة', 'The sticker behind the bus'), icon: <QrCode size={18}/>, onSelect: () => open('bus', bus.id, 'sticker')},
                 {label: t('أجهزة القراءة الثابتة', 'Readers fixed in the bus'), icon: <KeyRound size={18}/>, onSelect: () => open('bus', bus.id, 'readers')},
+                {label: t('نقل إلى مدرسة أخرى', 'Move to another school'), icon: <School size={18}/>, hidden: !canMove, onSelect: () => open('bus', bus.id, 'move')},
                 {label: t('حذف الحافلة', 'Delete the bus'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
                   confirm: {message: t(`حذف «${bus.name}»؟ لا يمكن الحذف إن كان لها مسارات أو رحلات سابقة؛ أوقفها بدلًا من ذلك.`, `Delete "${bus.name}"? It cannot be deleted if it has routes or past trips; switch it off instead.`), yes: t('نعم، احذف', 'Yes, delete'), no: t('لا', 'No')},
                   onSelect: () => { void act({op: 'delete-bus', id: bus.id}, t('حُذفت الحافلة.', 'The bus was deleted.')); }},
