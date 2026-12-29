@@ -107,7 +107,7 @@ reports the mismatch.
 | Financial Info > Payment Info | No | card details are typed on the payment provider's page and never reach Khotwa |
 | Financial Info > Other Financial Info | Yes | the cafeteria wallet balance and limits, the picture of a bank transfer receipt |
 | Purchases > Purchase History | Yes | the child's cafeteria purchases and top-ups |
-| Location | No | the iPhone app asks for no location (the cafeteria presence check is on the website only) |
+| Location > Precise Location | Yes | the school bus driver's phone records the bus's place second by second during an open trip only, even when the app is closed (the «Always» permission), and a parent may mark a child's pick-up place; linked to the account, never used for tracking. Update the App Store Connect label to match |
 | Sensitive Info | Yes | parents' notes may describe a disability or a mental or learning need; the school's care file holds family and health notes |
 | Contacts | No | emergency contacts are typed in by the parent; the app never reads the phone's address book |
 | User Content > Photos or Videos | Yes | transfer receipt pictures, evidence pictures uploaded by staff (absence-notice attachments are added on the website only) |

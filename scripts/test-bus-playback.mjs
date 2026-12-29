@@ -131,4 +131,24 @@ await check('the web sender uses the numbers of the server (a batch of at most 4
   for (const word of ['type="date"', '(driver ? {driver}', '(direction ? {direction}', 'chooseRange']) assert.ok(history.includes(word), word);
 });
 
+await check('the iPhone recorder uses the numbers of the server and sends the track step, and the privacy manifest declares the location', () => {
+  const queue = fs.readFileSync(new URL('../ios/Khotwa/Core/BusTrackQueue.swift', import.meta.url), 'utf8');
+  const swift = (name) => Number(new RegExp(`static let ${name}(?:: Int64)? = ([\\d_.]+)`).exec(queue)?.[1].replaceAll('_', ''));
+  assert.equal(swift('maxBatch'), TRACK.maxBatch);
+  assert.ok(swift('minGapMs') >= TRACK.minGapMs, 'a point the phone keeps is never one the server would drop for being too close');
+  assert.equal(swift('maxAccuracyM'), TRACK.maxAccuracyM);
+  assert.equal(swift('maxHeld'), 7200);
+  assert.ok(swift('maxAgeMs') <= TRACK.graceAfterCloseMs + 3_600_000);
+  const tracker = fs.readFileSync(new URL('../ios/Khotwa/Features/Bus/BusTracker.swift', import.meta.url), 'utf8');
+  assert.match(tracker, /op: "track"/);
+  assert.doesNotMatch(tracker, /op: "position"/, 'the phone no longer sends one position every ten seconds');
+  assert.match(tracker, /startMonitoringSignificantLocationChanges/);
+  assert.match(tracker, /allowsBackgroundLocationUpdates = true/);
+  assert.match(tracker, /pausesLocationUpdatesAutomatically = false/);
+  const plist = fs.readFileSync(new URL('../ios/project.yml', import.meta.url), 'utf8');
+  for (const key of ['NSLocationWhenInUseUsageDescription', 'NSLocationAlwaysAndWhenInUseUsageDescription', 'UIBackgroundModes: [location]']) assert.ok(plist.includes(key), key);
+  assert.match(fs.readFileSync(new URL('../ios/Khotwa/PrivacyInfo.xcprivacy', import.meta.url), 'utf8'), /NSPrivacyCollectedDataTypePreciseLocation/);
+  assert.match(fs.readFileSync(new URL('../ios/Khotwa/Core/BusModels.swift', import.meta.url), 'utf8'), /struct BusTracked: Decodable/);
+});
+
 console.log(`bus playback: ${checks} checks passed`);

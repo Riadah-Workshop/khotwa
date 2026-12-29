@@ -53,9 +53,12 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: "تستخدم خطوة الكاميرا لمسح باركود بطاقة الطالب لتسجيل حضوره في شؤون الطلاب، ولمسح بطاقة الطالب وباركود المنتجات في المقصف، ولتسجيل صعود الطالب ونزوله في حافلة المدرسة. لا تُلتقط صور ولا تُحفظ. Khotwa uses the camera to scan the barcode on a student's card to record attendance in Student Affairs, and to scan the student's card and product barcodes at the cafeteria, and to record a child getting on and off the school bus. No pictures are taken or saved."
-        # Where the school bus is: the driver's phone sends it while a trip is open (docs/SCHOOL-BUS.md). «While using the app» is enough: the `location` background
-        # mode lets the phone keep sending when the screen locks, and iOS shows the blue bar that says so. A parent's «use my position» for a pick-up place uses it too.
+        # Where the school bus is: the driver's phone records it second by second while a trip is open (docs/SCHOOL-BUS.md). «While using the app» keeps it going with the
+        # screen locked (the `location` background mode; iOS shows the blue bar that says so); «Always» (below) also lets the system wake the app again. A parent's «use my
+        # position» for a pick-up place uses «while using» too.
         NSLocationWhenInUseUsageDescription: "تستخدم خطوة موقع هاتفك لإرسال مكان حافلة المدرسة إلى المدرسة وأولياء الأمور أثناء الرحلة فقط، ولتحديد مكان صعود ابنك على الخريطة عند طلبك ذلك. لا يُرسل الموقع بعد انتهاء الرحلة. Khotwa uses your phone's location to send the school bus's position to the school and the parents during a trip only, and to mark your child's pick-up place on the map when you ask. Nothing is sent after the trip ends."
+        # «Always» lets the phone go on recording a trip's path when the system has ended the app (a significant location change wakes it again), and only while a trip is open.
+        NSLocationAlwaysAndWhenInUseUsageDescription: "تسجّل خطوة مكان حافلة المدرسة كل ثانية أثناء الرحلة فقط (الفترة الصباحية والمسائية)، حتى لو أُغلق التطبيق أو قُفلت الشاشة، ليعرف المسؤول بدقة أين سارت الحافلة ويصل التنبيه إلى أولياء الأمور في وقته. لا يُسجَّل الموقع خارج الرحلة، ويتوقف عند إنهائها. Khotwa records the school bus's position every second during a trip only (morning and afternoon), even when the app is closed or the screen is locked, so the school knows exactly where the bus went and parents are told on time. Nothing is recorded outside a trip, and it stops when the trip ends."
         UIBackgroundModes: [location]
         NSFaceIDUsageDescription: "تستخدم خطوة بصمة الوجه لفتح حسابك المحفوظ بسرعة وأمان. Khotwa uses Face ID to open your saved account quickly and safely."
         KhotwaHost: $(KHOTWA_HOST)
