@@ -1,18 +1,19 @@
 // The public presentation and simulations (lib/showcase.ts, scripts/build-showcase.mjs, showcase/, docs/SHOWCASE.md):
 //
 //   - the generated file is exactly what the sources produce (so a change to a source without a rebuild fails)
-//   - six addresses open without signing in, before any credential is configured, in Arabic (default) and English (?lang=en); nothing else under
-//     /simulation or /presentation is public
+//   - eight addresses open without signing in, before any credential is configured, in Arabic (default) and English (?lang=en); nothing else under
+//     /simulation, /presentation or /bus-solution is public
 //   - every page says its language and direction, loads nothing from another site, and carries a Content-Security-Policy that names the hash of
 //     its own inline style and script and nothing more
 //   - the simulations: every word has an English and an Arabic text, every key a module uses exists
-//   - the presentation: both languages have the same slides in the same order, the narration badges are gone and the lab link is the simulation page
+//   - the presentations (the main one and the school-transport one at /bus-solution/presentation): both languages have the same slides in the same
+//     order, the narration badges are gone and the link to the simulation points at that deck's own simulation
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {assertions} from './support/checks.mjs';
-import {SIM_PAGES, SITE_I, buildShowcase, policyFor} from './build-showcase.mjs';
+import {DECK_PAGES, SIM_FILES, SIM_PAGES, SITE_I, buildShowcase, policyFor} from './build-showcase.mjs';
 import {SHOWCASE_HEADERS, SHOWCASE_PATHS, showcasePath, showcaseResponse} from '../lib/showcase.ts';
 import {SHOWCASE_PAGES} from '../lib/showcase-pages.generated.ts';
 import {handleKhotwaAuthentication as gateway} from '../lib/standalone-auth.ts';
@@ -27,11 +28,13 @@ const ARABIC = /[؀-ۿ]/;
 // ---- the generated file -------------------------------------------------------------------------------------------------------------
 eq(read('lib', 'showcase-pages.generated.ts'), buildShowcase(), 'lib/showcase-pages.generated.ts is what the sources produce (run scripts/build-showcase.mjs)');
 deep(Object.keys(SHOWCASE_PAGES).sort(), [...SHOWCASE_PATHS].sort(), 'a generated page for each address, and no other');
-deep([...SHOWCASE_PATHS].sort(), ['/presentation', ...SIM_PAGES.map((p) => p.path)].sort(), 'the addresses are the presentation and the simulation pages');
+deep([...SHOWCASE_PATHS].sort(), [...DECK_PAGES.map((d) => d.path), ...SIM_PAGES.map((p) => p.path)].sort(), 'the addresses are the presentations and the simulation pages');
 
 // ---- the addresses ------------------------------------------------------------------------------------------------------------------
 eq(showcasePath('/simulation/'), '/simulation', 'one trailing slash is accepted');
-for (const wrong of ['/simulation//', '/simulation/unknown', '/simulations', '/presentation/x', '/Presentation', '/simulation/bus.html', '/sim', '/']) eq(showcasePath(wrong), null, `${wrong} is not a showcase page`);
+eq(showcasePath('/bus-solution/'), '/bus-solution', 'one trailing slash is accepted on the school-transport simulation');
+eq(showcasePath('/bus-solution/presentation/'), '/bus-solution/presentation', 'one trailing slash is accepted on the school-transport presentation');
+for (const wrong of ['/simulation//', '/simulation/unknown', '/simulations', '/presentation/x', '/Presentation', '/simulation/bus.html', '/sim', '/', '/bus-solution//', '/bus-solution/x', '/bus-solution/presentation/x', '/bus-solution.html', '/Bus-Solution', '/bus-solution/presentation//']) eq(showcasePath(wrong), null, `${wrong} is not a showcase page`);
 
 // ---- through the gateway, signed out, with nothing configured -----------------------------------------------------------------------
 for (const p of SHOWCASE_PATHS) {
@@ -48,7 +51,7 @@ for (const p of SHOWCASE_PATHS) {
     eq(response.headers.get('content-security-policy'), policyFor(html), `${label}: the policy is the one its own style and script need`);
   }
 }
-for (const p of ['/simulation/unknown', '/simulation/bus/extra', '/presentation/x', '/simulations']) {
+for (const p of ['/simulation/unknown', '/simulation/bus/extra', '/presentation/x', '/simulations', '/bus-solution/unknown', '/bus-solution/presentation/x']) {
   const {response} = await gateway(get(p), {});
   ok(!response || response.status !== 200, `${p}: not a public page`);
 }
@@ -94,7 +97,6 @@ for (const [p, variants] of Object.entries(SHOWCASE_PAGES)) {
 const sandbox = {location: {search: ''}, document: {querySelector: () => null, querySelectorAll: () => [], documentElement: {}}};
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-const SIM_FILES = ['core.js', 'm-fushati.js', 'm-fadmin.js', 'm-agent.js', 'm-bus.js', 'm-track.js', 'm-guide.js'];
 for (const f of SIM_FILES) vm.runInContext(read('showcase', 'sim', f), sandbox, {filename: f});
 const I = sandbox.Sim.I;
 const allWords = {...I, ...SITE_I};
@@ -120,23 +122,54 @@ for (const def of SIM_PAGES) {
 }
 ok(SHOWCASE_PAGES['/simulation/bus'].en.html.includes('href="/simulation/agent?lang=en"') && SHOWCASE_PAGES['/simulation/bus'].ar.html.includes('href="/simulation/agent"'), 'the simulations link to each other in the page\'s language');
 ok(SHOWCASE_PAGES['/simulation'].en.html.includes('href="/presentation?lang=en"'), 'the simulations link to the presentation');
-
-// ---- the presentation ----------------------------------------------------------------------------------------------------------------
-const decks = {ar: JSON.parse(read('showcase', 'presentation', 'ar', 'deck.json')), en: JSON.parse(read('showcase', 'presentation', 'en', 'deck.json'))};
-deep(decks.ar.order, decks.en.order, 'the Arabic and English decks have the same slides in the same order');
-ok(decks.ar.order.length >= 51 && decks.ar.order.includes('r-bus') && decks.ar.order.includes('scr-bus') && decks.ar.order.includes('demo-new'), 'the deck holds the school bus and the new-features slides');
-ok(decks.ar.order.includes('bus-track') && decks.ar.order.includes('bus-safe') && decks.ar.order.indexOf('bus-track') === decks.ar.order.indexOf('bus-live') + 1, 'the deck holds the tracking and safe-driving slides after the live position');
-for (const lang of ['ar', 'en']) {
-  const html = SHOWCASE_PAGES['/presentation'][lang].html;
-  const ids = [...html.matchAll(/<div class="pvsl" data-id="([^"]+)"/g)].map((m) => m[1]);
-  deep(ids, decks[lang].order, `presentation (${lang}): every slide, in the deck's order`);
-  eq((html.match(/<section /g) || []).length, ids.length, `presentation (${lang}): one section for each slide`);
-  ok(!html.includes('data-video'), `presentation (${lang}): the narration badges are gone`);
-  ok(!html.includes('claude.ai/artifact') && html.includes(lang === 'en' ? 'href="/simulation?lang=en"' : 'href="/simulation"'), `presentation (${lang}): the link to the lab is the simulation page`);
-  ok(html.includes('id="pv-jump"') && html.includes('id="pv-notesb"') && html.includes('<aside>'), `presentation (${lang}): jump list, notes button and the notes`);
-  const options = [...html.matchAll(/<option value="([^"]+)">/g)].map((m) => m[1]);
-  deep(options, decks[lang].order, `presentation (${lang}): the jump list names every slide`);
+// the school-transport solution: one simulation of the whole trip and a deck beside it, each linking to the other in the page's language
+ok(SHOWCASE_PAGES['/bus-solution'].en.html.includes('href="/bus-solution/presentation?lang=en"') && SHOWCASE_PAGES['/bus-solution'].ar.html.includes('href="/bus-solution/presentation"'), '/bus-solution links to its presentation in the page\'s language');
+ok(SHOWCASE_PAGES['/bus-solution'].en.html.includes('data-mod="busall"') && !SHOWCASE_PAGES['/bus-solution'].en.html.includes('data-mod="bus"'), '/bus-solution holds the one simulation of the whole trip');
+{
+  const busall = read('showcase', 'sim', 'm-busall.js');
+  // the five roles and what each shows exist in the module; a feature that is not built must not be offered as an action
+  for (const role of ['school', 'owner', 'ops', 'driver', 'parent']) ok(busall.includes(`"${role}"`), `the trip simulation has the ${role} role`);
+  for (const refusal of ['cap_off', 'phone_scan_off', 'reader_scan_off', 'phone_mode', 'doc_locked', 'expiry_old', 'trip_open', 'left_on_bus', 'unaccounted', 'no_rear_check']) ok(busall.includes(refusal) || allWords[`rf_${refusal}`], `the trip simulation shows the refusal ${refusal}`);
+  ok(allWords.ba_foot[0].includes('Not built') && allWords.ba_foot[0].includes('Android'), 'the trip simulation says what is not built');
 }
-ok(SHOWCASE_PAGES['/presentation'].ar.html.includes('dir="rtl"') && SHOWCASE_PAGES['/presentation'].en.html.includes('dir="ltr"'), 'the presentation follows the language direction');
+
+// ---- the presentations ---------------------------------------------------------------------------------------------------------------
+for (const def of DECK_PAGES) {
+  const decks = {ar: JSON.parse(read(...def.dir, 'ar', 'deck.json')), en: JSON.parse(read(...def.dir, 'en', 'deck.json'))};
+  deep(decks.ar.order, decks.en.order, `${def.path}: the Arabic and English decks have the same slides in the same order`);
+  for (const lang of ['ar', 'en']) {
+    const files = fs.readdirSync(path.join(...def.dir, lang)).filter((f) => f.endsWith('.html')).map((f) => f.replace(/\.html$/, '')).sort();
+    deep(files, [...decks[lang].order].sort(), `${def.path} (${lang}): a slide file for each slide in the order, and no other`);
+    for (const [key, section] of Object.entries(decks[lang].sections)) ok(decks[lang].order.includes(section.start), `${def.path} (${lang}): section ${key} starts at a slide of the deck`);
+  }
+  if (def.path === '/presentation') {
+    ok(decks.ar.order.length >= 51 && decks.ar.order.includes('r-bus') && decks.ar.order.includes('scr-bus') && decks.ar.order.includes('demo-new'), 'the deck holds the school bus and the new-features slides');
+    ok(decks.ar.order.includes('bus-track') && decks.ar.order.includes('bus-safe') && decks.ar.order.indexOf('bus-track') === decks.ar.order.indexOf('bus-live') + 1, 'the deck holds the tracking and safe-driving slides after the live position');
+  } else {
+    const need = ['cover', 'roles', 'company', 'move', 'fleet', 'papers', 'driver', 'reading', 'trip', 'safety', 'notices', 'push', 'tracking', 'score', 'school', 'privacy', 'status', 'thanks'];
+    deep(need.filter((id) => !decks.ar.order.includes(id)), [], `${def.path}: the deck holds a slide for each part of the school-transport work`);
+    eq(decks.ar.order[0], 'cover', `${def.path}: opens with the cover`);
+    eq(decks.ar.order.at(-1), 'thanks', `${def.path}: ends with the closing slide`);
+    ok(decks.ar.order.indexOf('status') === decks.ar.order.length - 2, `${def.path}: says what is built, what waits and what is not built just before the close`);
+  }
+  for (const lang of ['ar', 'en']) {
+    const html = SHOWCASE_PAGES[def.path][lang].html;
+    const ids = [...html.matchAll(/<div class="pvsl" data-id="([^"]+)"/g)].map((m) => m[1]);
+    deep(ids, decks[lang].order, `${def.path} (${lang}): every slide, in the deck's order`);
+    eq((html.match(/<section /g) || []).length, ids.length, `${def.path} (${lang}): one section for each slide`);
+    ok(!html.includes('data-video'), `${def.path} (${lang}): the narration badges are gone`);
+    ok(!html.includes('claude.ai/artifact') && html.includes(lang === 'en' ? `href="${def.sim}?lang=en"` : `href="${def.sim}"`), `${def.path} (${lang}): the link to the lab is ${def.sim}`);
+    ok(html.includes('id="pv-jump"') && html.includes('id="pv-notesb"') && html.includes('<aside>'), `${def.path} (${lang}): jump list, notes button and the notes`);
+    const options = [...html.matchAll(/<option value="([^"]+)">/g)].map((m) => m[1]);
+    deep(options, decks[lang].order, `${def.path} (${lang}): the jump list names every slide`);
+    if (def.path !== '/presentation') {
+      const slides = [...html.matchAll(/<section id="([^"]+)"[\s\S]*?<\/section>/g)];
+      ok(slides.every((m) => m[0].includes('<aside>')), `${def.path} (${lang}): every slide has presenter notes`);
+      if (lang === 'en') ok(!ARABIC.test(html.replace(/<style>[\s\S]*?<\/style>|<script>[\s\S]*?<\/script>|<svg[\s\S]*?<\/svg>|<p[^>]*>[^<]*<\/p>(?=<\/div>)/g, '').replace(/<option[^>]*>[^<]*<\/option>/g, '').replace(/خطوة|فسحتي|العربية/g, '')), `${def.path} (en): the English deck has no Arabic text besides the brand names`);
+    }
+  }
+  ok(SHOWCASE_PAGES[def.path].ar.html.includes('dir="rtl"') && SHOWCASE_PAGES[def.path].en.html.includes('dir="ltr"'), `${def.path}: the presentation follows the language direction`);
+}
+ok(SHOWCASE_PAGES['/bus-solution/presentation'].en.html.includes('href="/bus-solution/presentation?lang=ar"') || SHOWCASE_PAGES['/bus-solution/presentation'].en.html.includes('href="/bus-solution/presentation"'), '/bus-solution/presentation links to its other language');
 
 console.log(`showcase: ${checks} checks passed`);

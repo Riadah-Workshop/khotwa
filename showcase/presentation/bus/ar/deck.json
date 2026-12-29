@@ -1,0 +1,72 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-29T00:00:00Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "النقل المدرسي من الألف إلى الياء",
+ "cover": "cover",
+ "order": [
+  "cover",
+  "why",
+  "roles",
+  "company",
+  "move",
+  "fleet",
+  "route",
+  "papers",
+  "driver",
+  "reading",
+  "trip",
+  "safety",
+  "notices",
+  "push",
+  "live",
+  "tracking",
+  "score",
+  "school",
+  "privacy",
+  "status",
+  "thanks"
+ ],
+ "sections": {
+  "s1": {
+   "description": "المدخل والأدوار",
+   "start": "cover"
+  },
+  "s2": {
+   "description": "الشركة والأسطول",
+   "start": "company"
+  },
+  "s3": {
+   "description": "الرحلة والسلامة",
+   "start": "driver"
+  },
+  "s4": {
+   "description": "ولي الأمر",
+   "start": "notices"
+  },
+  "s5": {
+   "description": "المكتب والمدرسة والخصوصية",
+   "start": "tracking"
+  },
+  "s6": {
+   "description": "الوضع والتجربة",
+   "start": "status"
+  }
+ },
+ "faces": {
+  "dm-sans": {
+   "family": "DM Sans",
+   "href": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&display=swap"
+  }
+ },
+ "designSystems": []
+}
