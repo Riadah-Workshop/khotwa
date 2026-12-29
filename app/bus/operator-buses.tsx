@@ -8,6 +8,7 @@ import {ActionMenu} from '../ui/action-menu';
 import FleetFields, {fleetBody, fleetReady} from './fleet-fields';
 import type {Fleet} from './fleet-fields';
 import {fleetTitle} from '../../lib/bus-fleet';
+import {READ_BY_LABELS} from '../../lib/bus-rules';
 import BusPage from './bus-page';
 import {worstOf} from './subject-papers';
 import {STATUS_TEXT, STATUS_TONE} from './paper-status';
@@ -63,7 +64,7 @@ export default function BusesTab(props: OperatorProps) {
           return <li key={bus.id} className="bus-row has-menu" data-status={bus.active ? undefined : 'skipped'}>
             <button type="button" className="bus-open" onClick={() => open('bus', bus.id)} aria-label={`${t('فتح', 'Open')} ${bus.name}`}>
               <span className="bus-name"><Bus size={14}/> {bus.name}</span>
-              <span className="bus-sub">{[fleetTitle(bus.make, bus.type, language), bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`, bus.crew.map((member) => member.name).join('، ') || t('بلا طاقم', 'no crew')].filter(Boolean).join(' • ')}</span>
+              <span className="bus-sub">{[fleetTitle(bus.make, bus.type, language), bus.plate, `${bus.capacity} ${t('مقعدًا', 'seats')}`, bus.crew.map((member) => member.name).join('، ') || t('بلا طاقم', 'no crew'), `${t('القراءة', 'Reads with')}: ${READ_BY_LABELS[bus.readBy][language]}`].filter(Boolean).join(' • ')}</span>
             </button>
             <div className="bus-actions">
               {!bus.active && <Badge tone="slate">{t('موقوفة', 'Off')}</Badge>}
@@ -73,7 +74,7 @@ export default function BusesTab(props: OperatorProps) {
                 {label: t('المستندات: استمارة السيارة والفحص الدوري', 'Papers: registration and inspection'), icon: <FileText size={18}/>, onSelect: () => open('bus', bus.id, 'papers')},
                 {label: t('الطاقم', 'Crew'), icon: <Users size={18}/>, onSelect: () => open('bus', bus.id, 'crew')},
                 {label: t('ملصق مؤخرة الحافلة', 'The sticker behind the bus'), icon: <QrCode size={18}/>, onSelect: () => open('bus', bus.id, 'sticker')},
-                {label: t('أجهزة القراءة الثابتة', 'Readers fixed in the bus'), icon: <KeyRound size={18}/>, onSelect: () => open('bus', bus.id, 'readers')},
+                {label: t('قراءة الطلاب: جوال السائق أو أجهزة ثابتة', 'How the children are read: phone or fixed readers'), icon: <KeyRound size={18}/>, onSelect: () => open('bus', bus.id, 'readers')},
                 {label: t('حذف الحافلة', 'Delete the bus'), icon: <Trash2 size={18}/>, tone: 'red', separatorBefore: true, disabled: busy,
                   confirm: {message: t(`حذف «${bus.name}»؟ لا يمكن الحذف إن كان لها مسارات أو رحلات سابقة؛ أوقفها بدلًا من ذلك.`, `Delete "${bus.name}"? It cannot be deleted if it has routes or past trips; switch it off instead.`), yes: t('نعم، احذف', 'Yes, delete'), no: t('لا', 'No')},
                   onSelect: () => { void act({op: 'delete-bus', id: bus.id}, t('حُذفت الحافلة.', 'The bus was deleted.')); }},

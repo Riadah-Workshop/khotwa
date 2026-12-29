@@ -27,7 +27,7 @@ import type {BusProblem} from '../../../lib/bus-rules';
 import {cardCode, readCode, tagCode} from '../../../lib/bus-card';
 import {idOf, numberOf, readBody, refusalBody, requestIdOf, resolveCard, statusOf, textOf} from '../../../lib/bus-http';
 import {
-  addDevice, busesOfCrew, cardNonces, deleteBus, deleteRoute, deleteStop, loadSetup, orderStops, removeRider, renewRearTag, replaceCard, revokeDevice, saveBus, saveRoute, saveStop, setCrew, setRider,
+  addDevice, busesOfCrew, cardNonces, deleteBus, deleteRoute, deleteStop, loadSetup, orderStops, readByOf, removeRider, renewRearTag, replaceCard, revokeDevice, saveBus, saveRoute, saveStop, setCrew, setRider,
   setStopPlace,
 } from '../../../lib/bus-setup';
 import {arriveAtStop, closeTrip, openTripsOf, recordBreakdown, recordRearCheck, recordScan, recordSkip, startTrip, tripView, upcomingAbsences, voidEvent} from '../../../lib/bus-trips';
@@ -237,6 +237,8 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
     if (!requestId) return fail('bad_input');
     const wish = body.wish === undefined ? 'toggle' : body.wish;
     if (!isScanWish(wish)) return fail('bad_input');
+    // A bus that reads with fixed readers takes no child scanned with the phone (the hand entry is the way when a reader breaks).
+    if ((await readByOf(E.DB, who.schoolId, reach.busId)) === 'readers') return fail('phone_scan_off');
     const card = await resolveCard(E.DB, getTenantDb(), {secret: E.KHOTWA_SESSION_SECRET, schoolId: who.schoolId, text: body.code});
     if (!card.ok) return fail(card.problem);
     return answerWritten(who, tripId, await recordScan(E.DB, {...common, tripId, requestId, student: card.student, wish, method: 'qr', deviceAt: body.deviceAt, stopId: idOf(body.stopId) || undefined}), nowMs);
@@ -370,7 +372,7 @@ async function setupStep(who: Who, body: Body): Promise<Response | null> {
   // -- the operator's alone
   switch (op) {
     case 'save-bus': {
-      const saved = await saveBus(E.DB, {schoolId: who.schoolId, actor: who.accountId, id: idOf(body.id) || undefined, name: body.name, plate: body.plate, capacity: body.capacity, active: body.active, make: body.make, type: body.type});
+      const saved = await saveBus(E.DB, {schoolId: who.schoolId, actor: who.accountId, id: idOf(body.id) || undefined, name: body.name, plate: body.plate, capacity: body.capacity, active: body.active, make: body.make, type: body.type, readBy: body.readBy});
       return saved.ok ? json({ok: true, id: saved.id}) : fail(saved.problem);
     }
     case 'set-scan-options': {

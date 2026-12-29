@@ -42,9 +42,9 @@ Every list in the school-transport screens is **one short line for each item** (
 changes an item is in the menu, never a row of buttons. The name opens the item's own page (`EditorView`, with Back and a «you have not saved» guard). The one place several things are decided at once keeps its form.
 
 * **Buses** («الحافلات»): the line says the make and type, the plate, the seats and who crews it, with a papers badge when a paper is expired, ending soon or missing. The menu: open and edit, the papers, the crew,
-  the sticker behind the bus, the readers fixed in the bus, delete (asks first). **Inside the bus's page** (`app/bus/bus-page.tsx`) are its details, its **papers** (the vehicle registration «استمارة السيارة (رخصة السير)»
-  and the periodic inspection: upload or replace the file, change the day, delete), the **crew**, the **sticker** (show to print, renew) and the **readers** (list, revoke, add; the key is shown once). One «Save»
-  keeps the details and the crew together. Nothing of the bus is outside its page; only «a new bus» stays on top of the list.
+  the sticker behind the bus, how the children are read (the driver's phone or fixed readers), delete (asks first). **Inside the bus's page** (`app/bus/bus-page.tsx`) are its details, its **papers** (the vehicle registration «استمارة السيارة (رخصة السير)»
+  and the periodic inspection: upload or replace the file, change the day, delete), the **crew**, the **sticker** (show to print, renew) and **how the children are read** («قراءة الطلاب»: the driver's phone or
+  fixed readers, and, for fixed readers, the readers: list, revoke, add; the key is shown once). One «Save» keeps the details, the way of reading and the crew together; the line says how the bus reads («القراءة: …»). Nothing of the bus is outside its page; only «a new bus» stays on top of the list.
 * **Team** («الفريق»): the line says the role, the last four digits of the sign-in number and the buses he crews. The menu: open and edit, papers, his buses, a new password, switch off or on, delete (asks first).
   **Inside the driver's page** (`app/bus/staff-page.tsx`): his **name**, his **sign-in number** (a wrong one is changed here; every session ends and the password stays), whether the account is on, a **new password**, his
   **papers** (driving licence and residence permit: upload, replace, change the day, ask him to scan again, delete; a driver only), and the **buses he crews**. A person of a transport company who works here from
@@ -250,10 +250,12 @@ Whatever the way, the answer is the same: the server decides who the child is an
 
 **How it is read**
 
+Each bus uses **one** of two sources, chosen for it by the operations manager (**Who reads the children**, below): the driver's phone (the camera, an external reader joined to the phone, or typing) or the readers fixed in the bus.
+
 * **The driver's phone camera** (default). One camera reads both the QR and the linear barcode (`BrowserMultiFormatReader`).
 * **An external reader (Bluetooth or USB)** that types the code and presses Enter: the driver picks *External reader* on the scan card; the phone stops the camera,
   keeps the cursor in the box between readings and does not raise the on-screen keyboard. The choice is remembered on that phone (`khotwa:bus-reader`).
-* **A reader fixed in the bus** (below), which sends to `/api/bus-device`; it reads the same codes, with the same option.
+* **A reader fixed in the bus** (below), which sends to `/api/bus-device`; it reads the same codes, with the same option. Only a bus set to «fixed readers» takes what a reader sends.
 * **Typing the code** in the box, which is also how a keyboard-wedge reader works.
 
 **In, then out, in turn**
@@ -266,6 +268,24 @@ A reading made with no signal waits on the phone and is sent when the signal ret
 **Not in this version:** placing a child on a route (`set-rider`) still takes the bus card only; the native iOS app's scanner was not changed here and may still read
 only the QR (it has not been tried on a device).
 
+## Who reads the children
+
+Every bus reads its children with **one** of two things, and the operations manager chooses which, bus by bus, inside the bus's page («قراءة الطلاب», two buttons: **جوال السائق** / **أجهزة قراءة ثابتة**; saved with the page's
+«Save»). It is `khotwa_buses.read_by` (`'phone'` or `'readers'`, migration 0068; `lib/bus-rules.ts` `READ_BY`), sent to the office in `buses[].readBy` and to the crew in the trip (`trip.readBy`).
+
+* **The driver's phone** (a new bus starts here). The driver or the escort reads each card with the phone's camera or an external reader joined to it, as in «Ways to read a child». No device is needed in the bus.
+  A fixed reader still hanging in the bus is **refused** (`reader_scan_off`, 403) and writes nothing; its readers are kept, stopped, and work again if the choice comes back to fixed readers.
+* **Fixed readers.** The readers of the bus (below) read the children. A child scanned with the phone is **refused** (`phone_scan_off`, 403, and so is a scan the phone kept offline and sends later) and nothing is
+  written. What stays on the phone: **the hand entry** (when a reader breaks), the **sticker behind the bus**, putting a child on a stop (`set-rider`) and the other steps of the trip. The driver's screen follows the
+  setting at once, even in a trip that is running: the camera card becomes «the sticker behind the bus» and the kind-of-scan buttons go (the iPhone app does the same with `readBy`).
+* **Adding a fixed reader** needs the bus to be set to fixed readers first (`phone_mode`, 409); the page shows the readers and the form only then (after the «Save» that sets it).
+* **The buses that existed before.** The migration gives a bus that already had a live reader `readers`, so nothing stops working the day it arrives; every other bus reads with the phone, as it did. A bus with no
+  reader set to `readers` records nobody by phone, which is why the page tells the operator to add a reader (and the hand entry is there meanwhile).
+* Only the operator saves it (`save-bus` with `readBy`; `fleet` switch); a value that is neither is `bad_input`; a save that does not mention it leaves it as it was; another school's operator reaches nothing.
+
+Tests: `scripts/test-bus-read-source.mjs` (the default, who may change it, both refusals writing nothing, the hand entry and the sticker on fixed readers, the trip following the setting, the migration, another
+school), and `scripts/test-bus-screens.mjs` for the page.
+
 ## Readers fixed in the bus
 
 A reader or camera needs no account. It sends over the internet:
@@ -276,7 +296,7 @@ Authorization: Bearer KD1.<device id>.<secret>
 {"code": "<what it read>", "requestId": "<unique per reading, 8–64 chars>", "deviceAt": "<ISO time it was read, optional>"}
 ```
 
-* The key names the device, the device names its bus and school; the reader sends to the **open trip of its own bus**. It cannot read anything.
+* The key names the device, the device names its bus and school; the reader sends to the **open trip of its own bus**, and only while the bus is set to «fixed readers» (otherwise `reader_scan_off`). It cannot read anything.
 * Mode (`entry`, `exit`, `toggle`) is set by the operator when adding it: an entry reader only boards, an exit reader only leaves, one in the middle toggles.
   Up to three readers to a bus (a front door, a back door, a middle one).
 * The answer holds only `ok`, `kind` (`board`/`alight`), `name` (the child's **first name**, to show on the reader's screen), `at`, `duplicate`.

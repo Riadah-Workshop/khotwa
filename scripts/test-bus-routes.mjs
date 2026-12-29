@@ -405,9 +405,12 @@ try {
 
   // ---- 4. The reader fixed in the bus ----------------------------------------------------------------------------------------------------
 
+  // Which way a bus reads its children (a bus reads with the driver's phone until the operator chooses fixed readers for it): the bus is saved again with the same details.
+  const readWith = async (busId, readBy) => { const own = (await call(op(), '/api/bus')).json.buses.find((b) => b.id === busId); return bus(op(), {op: 'save-bus', id: busId, name: own.name, plate: own.plate, capacity: own.capacity, active: own.active, readBy}); };
   const device = (key, body, headers = {}) => call('', '/api/bus-device', {method: 'POST', body, headers: {authorization: `Bearer ${key}`, ...headers}});
 
   await check('a reader is added once, its key is shown once, and it sends cards for its own bus\'s open trip', async () => {
+    assert.equal((await readWith(ids.bus, 'readers')).status, 200, 'the bus is set to read with fixed readers first');
     assert.equal((await bus(op(), {op: 'add-device', busId: ids.bus, name: 'x', mode: 'sideways'})).status, 400);
     assert.equal((await bus(op(), {op: 'add-device', busId: ids.bus, name: 'x', mode: 'entry'})).status, 400, 'a name needs two letters');
     const entry = await bus(op(), {op: 'add-device', busId: ids.bus, name: 'قارئ الباب الأمامي', mode: 'entry'});
@@ -489,6 +492,7 @@ try {
     assert.equal((await device(ids.entryKey, {code: ids[`card_${seededId}`]})).status, 400, 'a request id is needed');
     // A reader on a bus whose trip is closed has nowhere to write.
     assert.equal((await bus(escort(), {op: 'close', tripId: ids.backTrip})).status, 409);
+    assert.equal((await readWith(ids.bus2, 'readers')).status, 200);
     const spare = await bus(op(), {op: 'add-device', busId: ids.bus2, name: 'قارئ الباص الثاني', mode: 'entry'});
     assert.equal((await device(spare.json.key, body())).json.problem, 'no_open_trip');
     // The reader's key opens nothing else.

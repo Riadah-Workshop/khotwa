@@ -43,7 +43,7 @@ function load(file) {
 const render = (file, props) => renderToStaticMarkup(React.createElement(load(file).default, props));
 
 const act = async () => ({ok: true, status: 200, json: {}, error: '', problem: '', network: false});
-const bus = {id: 'b1', name: 'الحافلة 1', plate: 'ABC 123', capacity: 22, active: true, make: 'toyota', type: 'coaster', crew: [], devices: [], routes: []};
+const bus = {id: 'b1', name: 'الحافلة 1', plate: 'ABC 123', capacity: 22, active: true, make: 'toyota', type: 'coaster', readBy: 'phone', crew: [], devices: [], routes: []};
 const auto = {id: 'r1', name: 'ذهاب الورود', direction: 'to_school', plannedStart: '06:30', active: true, planMode: 'auto', stops: [], riders: [{id: 'x1', studentId: 's1', name: 'سارة', grade: 'الخامس', classroom: '2', stopId: 'a', home: null}], trip: null};
 const manual = {id: 'r2', name: 'عودة', direction: 'from_school', plannedStart: '', active: true, planMode: 'manual', stops: [{id: 'st', name: 'الدوار', plannedTime: '', lat: null, lng: null, riders: 0}], riders: [], trip: null};
 const staff = [{accountId: 'o', name: 'صاحب النقل', kind: 'owner', active: true, loginId: ''}, {accountId: 'p', name: 'مدير العمليات', kind: 'operator', active: true, loginId: ''}, {accountId: 'd', name: 'سائق', kind: 'driver', active: true, loginId: '******1234'}, {accountId: 'e', name: 'مرافق', kind: 'escort', active: true, loginId: '******5678'}, {accountId: 'k', name: 'سائق الشركة', kind: 'driver', active: true, loginId: '', linked: true}];
@@ -88,8 +88,16 @@ for (const language of ['ar', 'en']) {
   assert.ok(!render('app/bus/operator-team.tsx', props(language, {}, none, papersOut)).includes(`${ar ? 'المستندات' : 'Papers'}:`), 'the driver whose papers are valid has no badge');
   // The page of one bus: its details, its papers, the crew, the sticker behind it and the fixed readers are all inside it.
   const inBus = render('app/bus/operator-buses.tsx', props(language, {}, {kind: 'bus', id: 'b1', section: ''}));
-  for (const part of ar ? ['بيانات الحافلة', 'استمارة السيارة والفحص الدوري', 'الطاقم', 'ملصق مؤخرة الحافلة', 'أجهزة القراءة الثابتة', 'اسم الجهاز'] : ['Bus details', 'registration and periodic inspection', 'Crew', 'The sticker behind the bus', 'Readers fixed in the bus', 'Device name']) assert.ok(inBus.includes(part), `the bus's page has «${part}»`);
+  for (const part of ar ? ['بيانات الحافلة', 'استمارة السيارة والفحص الدوري', 'الطاقم', 'ملصق مؤخرة الحافلة', 'قراءة الطلاب', 'جوال السائق', 'أجهزة قراءة ثابتة'] : ['Bus details', 'registration and periodic inspection', 'Crew', 'The sticker behind the bus', 'How the children are read', 'The driver&#x27;s phone', 'Fixed readers']) assert.ok(inBus.includes(part), `the bus's page has «${part}»`);
   assert.ok(!inBus.includes(ar ? 'حافلة جديدة' : 'A new bus'), 'the page replaces the list');
+  // How the children are read: one of two, chosen inside the bus. On the driver's phone there is no reader to add; on fixed readers the readers and the form to add one are there.
+  assert.ok(/aria-pressed="true"[^>]*>(جوال السائق|The driver&#x27;s phone)</.test(inBus) && !inBus.includes(ar ? 'اسم الجهاز' : 'Device name'), 'a bus on the phone has the phone chosen and no reader form');
+  assert.ok(render('app/bus/operator-buses.tsx', props(language)).includes(`${ar ? 'القراءة' : 'Reads with'}: ${ar ? 'جوال السائق' : 'The driver&#x27;s phone'}`), 'the bus line says how it reads');
+  const withReaders = {...bus, readBy: 'readers', devices: [{id: 'v1', name: 'قارئ الباب', mode: 'entry', lastSeenAt: '', revoked: false}], routes: []};
+  const inReaders = render('app/bus/operator-buses.tsx', props(language, {buses: [withReaders]}, {kind: 'bus', id: 'b1', section: 'readers'}));
+  assert.ok(/aria-pressed="true"[^>]*>(أجهزة قراءة ثابتة|Fixed readers)</.test(inReaders), 'a bus on fixed readers has them chosen');
+  for (const part of ar ? ['اسم الجهاز', 'قارئ الباب', 'إضافة جهاز'] : ['Device name', 'قارئ الباب', 'Add a device']) assert.ok(inReaders.includes(part), `the readers are listed with «${part}»`);
+  assert.ok(!inReaders.includes(ar ? 'اضغط «حفظ» لتعتمد الأجهزة الثابتة' : 'Press «Save» to switch'), 'nothing waits for a save when the readers are already chosen');
   assert.ok(inBus.includes(ar ? 'سائق (سائق)' : 'سائق (driver)') && inBus.includes(ar ? 'مرافق (مرافق)' : 'مرافق (escort)'), 'the crew can be picked from the team');
   assert.ok(!inBus.includes('صاحب النقل (') && inBus.includes('سائق الشركة ('), 'the owner is not a crew member, a company\'s driver working here is');
 

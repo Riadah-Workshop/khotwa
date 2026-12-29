@@ -37,13 +37,13 @@ export const refusalBody = (refusal: {problem: BusProblem; detail?: string}): {e
 export function statusOf(problem: BusProblem): number {
   switch (problem) {
     case 'not_found': case 'no_open_trip': case 'no_student': return 404;
-    case 'not_allowed': case 'not_crew': case 'other_school': case 'cap_off': return 403;
+    case 'not_allowed': case 'not_crew': case 'other_school': case 'cap_off': case 'phone_scan_off': case 'reader_scan_off': return 403;
     case 'too_fast': return 429;
     case 'file_big': return 413;
     case 'files_off': return 503;
     case 'auto_route': return 409;
     case 'busy': return 503;
-    case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'id_taken': case 'inactive': case 'limit': case 'doc_locked': case 'company_taken': case 'school_taken': case 'school_busy': case 'home_school': case 'has_company': case 'linked': return 409;
+    case 'trip_closed': case 'trip_done': case 'bus_busy': case 'already_on_bus': case 'already_off': case 'duplicate': case 'has_history': case 'has_riders': case 'cannot_close': case 'cannot_void': case 'wrong_bus': case 'card_revoked': case 'id_taken': case 'inactive': case 'limit': case 'doc_locked': case 'company_taken': case 'school_taken': case 'school_busy': case 'phone_mode': case 'home_school': case 'has_company': case 'linked': return 409;
     default: return 400;
   }
 }

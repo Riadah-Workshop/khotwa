@@ -123,6 +123,8 @@ try {
   const driver = () => sessions.bus.driver.a;
   const escort = () => sessions.bus.escort.a;
   const bus = (cookie, body) => call(cookie, '/api/bus', {method: 'POST', body});
+  // Which way a bus reads its children (the driver's phone until the operator chooses fixed readers for it): the bus is saved again with the same details.
+  const readWith = async (busId, readBy) => { const own = (await call(op(), '/api/bus')).json.buses.find((b) => b.id === busId); return bus(op(), {op: 'save-bus', id: busId, name: own.name, plate: own.plate, capacity: own.capacity, active: own.active, readBy}); };
   let counter = 0;
   const rid = () => `req-${String(++counter).padStart(6, '0')}-wrong`;
   const seededId = seeded[A.id].students.id;
@@ -151,7 +153,9 @@ try {
     const cards = (await bus(op(), {op: 'cards', studentIds: [seededId, 'wl-omar', 'wl-lina', 'wl-stray', 'wl-late', 'wl-ali']})).json.cards;
     ids.code = Object.fromEntries(cards.map((card) => [card.studentId, card.code]));
     assert.equal(Object.keys(ids.code).length, 6);
+    assert.equal((await readWith(ids.bus1, 'readers')).status, 200);
     ids.entryKey = (await bus(op(), {op: 'add-device', busId: ids.bus1, name: 'قارئ الباب', mode: 'entry'})).json.key;
+    assert.equal((await readWith(ids.bus1, 'phone')).status, 200, 'the driver\'s phone reads the children (the reader is switched to in the check about it)');
   });
 
   // ---- 2. The wrong bus ------------------------------------------------------------------------------------------------------------------------
@@ -213,12 +217,14 @@ try {
   await check('the fixed reader says only that something is wrong, and the child is listed for the driver whichever way he was read', async () => {
     assert.equal((await bus(driver(), {op: 'void', tripId: ids.trip1, eventId: ids.wrongEvent, reason: 'wrong_child', requestId: rid()})).status, 200);
     clockAt('06:31');
+    assert.equal((await readWith(ids.bus1, 'readers')).status, 200);
     const read = await call('', '/api/bus-device', {method: 'POST', body: {code: ids.code['wl-lina'], requestId: rid()}, headers: {authorization: `Bearer ${ids.entryKey}`}});
     assert.equal(read.status, 200, read.text);
     assert.deepEqual([read.json.kind, read.json.wrong, read.json.name], ['board', true, 'لينا']);
     assert.ok(!read.text.includes('الباص الثاني'), 'the reader on the wall learns no route');
     const view = await call(driver(), `/api/bus?trip=${ids.trip1}`);
     assert.deepEqual(view.json.trip.wrong.map((item) => item.studentId).sort(), ['wl-lina', 'wl-stray'], 'the driver\'s screen shows him from the trip itself');
+    assert.equal((await readWith(ids.bus1, 'phone')).status, 200, 'back to the driver\'s phone for the rest');
   });
 
   await check('taking him off sends the parent a follow-up, and a row taken back for another reason sends the ordinary correction', async () => {

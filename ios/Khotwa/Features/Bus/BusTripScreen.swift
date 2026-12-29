@@ -203,15 +203,22 @@ struct BusTripScreen: View {
 
     private func actions(_ trip: BusTrip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker(lang.t("نوع المسح", "What a scan means"), selection: $wish) {
-                Text(lang.t("تلقائي", "Automatic")).tag("toggle")
-                Text(lang.t("صعود", "Boarding")).tag("board")
-                Text(lang.t("نزول", "Leaving")).tag("alight")
+            if trip.readsWithReaders {
+                // The bus reads its children with readers fixed in it: this phone keeps its camera for the sticker behind the bus, and the hand entry is there if a reader breaks.
+                Text(lang.t("هذه الحافلة تقرأ الطلاب بأجهزة قراءة ثابتة، فلا يُسجَّل المسح بجوالك. إن تعطل الجهاز فأضف الطالب يدويًا من قائمته.", "This bus reads the children with fixed readers, so a scan on your phone is not recorded. If a reader breaks, add the child by hand from his row."))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                Picker(lang.t("نوع المسح", "What a scan means"), selection: $wish) {
+                    Text(lang.t("تلقائي", "Automatic")).tag("toggle")
+                    Text(lang.t("صعود", "Boarding")).tag("board")
+                    Text(lang.t("نزول", "Leaving")).tag("alight")
+                }
+                .pickerStyle(.segmented)
+                Button { scanning = true } label: { Label(lang.t("مسح بطاقات الطلاب", "Scan the children's cards"), systemImage: "qrcode.viewfinder") }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(store.working)
             }
-            .pickerStyle(.segmented)
-            Button { scanning = true } label: { Label(lang.t("مسح بطاقات الطلاب", "Scan the children's cards"), systemImage: "qrcode.viewfinder") }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(store.working)
             HStack(spacing: 10) {
                 Button { finding = true } label: { Label(lang.t("إضافة طالب بالاسم", "Add by name"), systemImage: "person.badge.plus") }
                     .buttonStyle(SoftButtonStyle(tone: .teal))

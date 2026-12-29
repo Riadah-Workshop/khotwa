@@ -6,7 +6,7 @@
 import {
   EVENTS_PER_MINUTE, alightsAt, boardsAt, closeProblems, dueChecks, effectiveEvents, eventTime, joinFlags, reasonParts, recentScan, scanDecision, splitFlags, statusesOf, tripState,
 } from './bus-rules.ts';
-import type {BusProblem, CloseProblem, Direction, EventKind, EventMethod, RiderStatus, ScanWish, TripCounts, TripEvent, TripRider, TripStop} from './bus-rules.ts';
+import type {BusProblem, CloseProblem, Direction, EventKind, EventMethod, ReadBy, RiderStatus, ScanWish, TripCounts, TripEvent, TripRider, TripStop} from './bus-rules.ts';
 import {excusedOn} from './bus-absence.ts';
 import {dayPlan, tripSeed} from './bus-plan.ts';
 import {plannedAt} from './bus-late.ts';
@@ -59,6 +59,8 @@ export type TripOut = {
   startedAt: string; startedByName: string; rearCheckAt: string; closedAt: string; closedByName: string;
   /** When the crew pressed the breakdown button (empty: the bus has not broken down) and who pressed it. */
   breakdownAt: string; breakdownByName: string;
+  /** Who reads the children on this bus: the driver's phone, or the readers fixed in it. On a bus with fixed readers the driver's screen keeps the camera shut for children (the sticker and the hand entry stay). Filled by `tripView`. */
+  readBy: ReadBy;
   /** Children who showed their card on this bus, are still on it, and are not on its list: the driver's screen asks him to take each off. Filled by `tripView` (it asks the database where each belongs). */
   wrong: WrongBus[];
   stops: {id: string; seq: number; name: string; arrivedAt: string; riders: number; lat: number | null; lng: number | null}[];
@@ -92,7 +94,7 @@ export function tripOut(loaded: LoadedTrip, nowMs: number): TripOut {
   return {
     id: trip.id, busId: trip.bus_id, busName: trip.bus_name, routeId: trip.route_id, routeName: trip.route_name, direction: trip.direction, date: trip.service_date, status: trip.status,
     startedAt: trip.started_at, startedByName: trip.started_by_name, rearCheckAt: trip.rear_check_at, closedAt: trip.closed_at, closedByName: trip.closed_by_name,
-    breakdownAt: trip.breakdown_at, breakdownByName: trip.breakdown_by_name, wrong: [],
+    breakdownAt: trip.breakdown_at, breakdownByName: trip.breakdown_by_name, readBy: 'phone', wrong: [],
     stops: loaded.stops.map((row) => ({id: row.stop_id, seq: row.seq, name: row.name, arrivedAt: row.arrived_at, riders: loaded.riders.filter((rider) => rider.stop_id === row.stop_id).length, lat: row.lat, lng: row.lng})),
     riders: rows.map((row) => ({studentId: row.studentId, name: row.studentName, grade: row.grade, classroom: row.classroom, stopId: row.stopId, status: row.status, lastAt: row.lastAt, method: row.method, flags: splitFlags(row.flags), onList: row.onList})),
     counts,
@@ -105,7 +107,9 @@ export function tripOut(loaded: LoadedTrip, nowMs: number): TripOut {
 
 export async function tripView(db: D1Database, schoolId: string, tripId: string, nowMs: number): Promise<TripOut | null> {
   const loaded = await loadTrip(db, schoolId, tripId);
-  return loaded ? {...tripOut(loaded, nowMs), wrong: await outstandingWrong(db, loaded)} : null;
+  if (!loaded) return null;
+  const bus = await db.prepare('SELECT read_by FROM khotwa_buses WHERE id = ? AND school_id = ?').bind(loaded.trip.bus_id, schoolId).first<{read_by: string}>();
+  return {...tripOut(loaded, nowMs), readBy: bus?.read_by === 'readers' ? 'readers' : 'phone', wrong: await outstandingWrong(db, loaded)};
 }
 
 /** The children on a bus that is not theirs who are still on it (the newest few): a boarding flagged `not_on_route` that nobody took back and that was not followed by his leaving. */
