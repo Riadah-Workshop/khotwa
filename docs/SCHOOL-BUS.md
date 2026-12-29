@@ -347,7 +347,7 @@ for it and keeps the screen awake while it does; the iPhone app sends it too. Th
 point at most every 10 seconds (`khotwa_bus_pings`). Rules: the trip must be open and the school's; a point sooner than 4 seconds after the last, vaguer than 300 m
 or older than 5 minutes is dropped without an error; a position more than 2 minutes old is shown as «لا يتحدّث» (not updating), and a trip with no point yet says so,
 so the office learns the same minute that a phone is not sending. Closing the trip deletes the live row; trail points older than 30 days are deleted whenever a trip
-closes. A bus phone with the screen locked stops sending on the website (a browser limit); the iPhone app keeps sending (`BusTracker`: «While using the app» permission and the `location` background mode, with iOS's blue bar), and it stops when the server says the trip is closed.
+closes. A bus phone with the screen locked stops sending on the website (a browser limit); the iPhone app keeps sending (`BusTracker`: the `location` background mode with iOS's blue bar, and the «Always» permission so the system can wake the app again after ending it), and it stops when the server says the trip is closed. Since the second-by-second path (see «The path, second by second» below) both the website and the iPhone send a point a second in batches (`op: 'track'`), not one `position` every 10 seconds; `position` is still accepted.
 
 * Who sees it: the operator (all buses) and the crew (their own) on `GET /api/bus?live=1`, Student Affairs / main admin on `GET /api/bus-school?live=1`, and the parent
   only while **his own child is waiting for or on that open trip** (`ParentBusOut.live`): not after the child got off, not for a child who is not riding, and
@@ -369,7 +369,7 @@ excuse stops covering the day the system row is voided, and a skip the driver wr
 the green «every child is accounted for» line with one short vibration, the trip map (`BusMapView`, Apple Maps: stops, the places of children still to be picked up, «you are here») and a
 «directions to his pick-up place» action; the operator has a «الخريطة» tab (`BusLiveSection`) and the day's absences; Student Affairs has the live list and absences on its bus screen; a parent
 has the live bus card while his child waits or rides, and «مكان صعود ابني» (`BusHomeSheet`: a pin in the middle of the map, «use my position», the same consent words as the website, removal). The
-permission text is in `ios/project.yml` (`NSLocationWhenInUseUsageDescription`, `UIBackgroundModes: [location]`).
+permission texts are in `ios/project.yml` (`NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription`, `UIBackgroundModes: [location]`).
 
 **«تم حصر جميع الطلاب».** `TripOut.allAccounted` is true when the trip is open, has riders and no child is still waiting; the driver's screen shows a banner.
 
@@ -379,7 +379,7 @@ permission text is in `ios/project.yml` (`NSLocationWhenInUseUsageDescription`, 
 
 *(Migration `0057`; code in `lib/bus-safety.ts` (pure), `lib/bus-tracking.ts`, screens in `app/bus/tracking-*.tsx`, `app/admin/bus-fleet-panel.tsx`.)*
 
-Everything is made from what the crew's phone already sends (the position every 10 seconds with the phone's speed, «Live position» above). Nothing new is asked of the driver.
+Everything is made from what the crew's phone already sends (the position with the phone's speed: every 10 seconds before the second-by-second path, now the newest point of each batch; the score still reads the thinned trail, «Live position» above). Nothing new is asked of the driver beyond the «Always» location permission.
 
 **What the system looks at in a trip.** `analyseTrip` reads the points of one trip and finds, in time order:
 
@@ -429,6 +429,8 @@ each driver's mean score, counts and distance, and the buses. The «how is the s
 them in batches of up to 400 about every five seconds (`op: "track"`); it keeps sending with the screen locked, in the background, and is woken again after the system stopped it (significant-location-change) for as long as the trip is open. It never records outside an open trip, and stops when the trip closes
 (points not yet sent are still accepted for **2 hours** after the close). Honest limits: a phone that is **switched off**, a **force-quit** app (iOS does not relaunch it until the driver opens it) or **no signal** cannot send; the points of a stretch without signal arrive when the phone is back, and the replay says where the signal was lost.
 The web page of the crew (Android, a browser) does the same while the page is open and the screen on (`app/bus/bus-tracker.ts`: a point a second, a batch every five seconds, up to two hours of points held when offline); a browser cannot record with the screen off.
+
+**What the iPhone keeps.** Points that could not be sent (no signal) are kept **on the phone only** — a file in the app's private storage (`BusTrackQueue`, `BusTrackStore`; not backed up) with at most **two hours** of points — and sent when there is a signal, even after the trip was closed (the server takes them for two hours). The file is deleted when everything was sent, when the person signs out, and when the server refuses the trip. The phone shows the driver a line when the permission is not «Always» (the path would stop if the system ended the app) and when there is no signal. The App Store privacy label and `PrivacyInfo.xcprivacy` declare **precise location**, linked to the account, used for the app's function only.
 
 **What the server keeps** (`lib/bus-track.ts`, table `khotwa_bus_track`, migration 0069). A point is `[time in ms, latitude, longitude, speed, heading, accuracy]`. A batch is accepted only from the crew of that trip, for an open trip of the school (or for 2 hours after it closed), and is cleaned: a point less sure than **150 m**, in the future by more than 60 s, before the trip began by more than 2 minutes,
 or closer than 0.8 s to another is left out; the batch's points merge with those already kept in time order (a late batch, a second phone and a repeated batch add nothing twice). Points are stored **packed** (about 9 bytes each, about 40 KB for an hour) in chunks of 300, not a row each. Every query names the school of the signed-in session. The path is kept **90 days**

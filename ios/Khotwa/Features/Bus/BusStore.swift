@@ -31,7 +31,7 @@ final class BusStore: RemoteStore {
     /// Where a trip is read from: the staff's own route, or (for Student Affairs, who only reads) the school's.
     var basePath = "/api/bus"
     /// Sends the bus's position while the trip the crew runs is open (BusTracker.swift). Made when first needed, on the main actor.
-    lazy var tracker = BusTracker()
+    lazy var tracker = BusTracker.shared
     /// True once the tracker was made and asked to follow a trip, so a copy of this store that never sends does not start location services.
     private var tracking = false
 

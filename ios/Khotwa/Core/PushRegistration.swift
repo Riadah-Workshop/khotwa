@@ -113,8 +113,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             UNUserNotificationCenter.current().delegate = self
+            // The system may start the app in the background (a significant location change) while a driver's trip is open: the trip carries on from here.
+            Task { @MainActor in BusTracker.shared.resumeAfterLaunch() }
         }
         return true
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            Task { @MainActor in BusTracker.shared.sendPending() }
+        }
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

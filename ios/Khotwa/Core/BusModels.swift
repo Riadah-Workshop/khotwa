@@ -525,12 +525,21 @@ struct BusCall: Encodable {
     var heading: Double? = nil
     var accuracy: Double? = nil
     var at: String? = nil
+    // The path, second by second (op: "track"): up to 400 rows of `[milliseconds since 1970, latitude, longitude, speed, heading, accuracy]`, the last three -1 when unknown.
+    var points: [[Double]]? = nil
 }
 
 /// What the position step answers.
 struct BusPosted: Decodable, Equatable {
     let ok: Bool
     let kept: Bool?
+}
+
+/// What the track step answers: how many points were new, and whether the trip is still open (false once the server sees it closed: the phone stops recording).
+struct BusTracked: Decodable, Equatable {
+    let ok: Bool
+    let kept: Int?
+    let live: Bool?
 }
 
 /// A parent puts a child's pick-up place on the map, or takes it away (POST /api/parent/bus). The consent is sent in so many words: the server refuses a save without it.

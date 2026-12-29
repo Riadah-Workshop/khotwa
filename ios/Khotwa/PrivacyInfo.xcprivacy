@@ -50,6 +50,19 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
+		<!-- the school bus's place: the driver's phone records it second by second while a trip is open, and a parent may mark a pick-up place (BusTracker, ParentHomeCall) -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePreciseLocation</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
 		<!-- parents' health, allergy and diet notes, absence reasons such as illness, first-aid cases (NoteAdd, AbsenceCreate, CaseKinds) -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>

@@ -1593,16 +1593,17 @@ else {
   const parentStore = read('ios/Khotwa/Features/Parent/ChildBusSection.swift');
   const homeSheet = read('ios/Khotwa/Features/Parent/BusHomeSheet.swift');
   const project = read('ios/project.yml');
-  // The position the phone sends is what the route reads, and it is sent as often as the website's tracker (the server drops anything sooner than 4 seconds).
-  ok(/op: "position"/.test(tracker) && route.includes("op === 'position'"), 'the phone sends the bus\'s position the way the route reads it');
-  for (const field of ['lat', 'lng', 'speed', 'heading', 'accuracy', 'at']) ok(route.includes('body.' + field) && new RegExp('\\b' + field + ': ').test(tracker), 'the position step carries ' + field + ' on both sides');
-  const everySeconds = Number(/LIVE = \{[\s\S]*?sendEverySec: (\d+)/.exec(places)?.[1]);
-  ok(everySeconds === 10 && new RegExp('everySeconds: TimeInterval = ' + everySeconds + '\\b').test(tracker), 'the phone sends every ' + everySeconds + ' seconds, as the website does');
-  ok(Number(/minGapMs: (\d+)/.exec(places)?.[1]) <= everySeconds * 1000, 'the server accepts a point at least as often as the phone sends one');
+  // The path the phone sends is what the route reads: a batch of points a second (docs/SCHOOL-BUS.md, «The path, second by second»), every few seconds, in the server's own limits.
+  ok(/op: "track"/.test(tracker) && route.includes("op === 'track'") && route.includes('body.points'), 'the phone sends the bus\'s path the way the route reads it');
+  ok(/points: batch\.map \{ \$0\.row \}/.test(tracker) && /var row: \[Double\] \{ \[Double\(at\), lat, lng, speed, heading, accuracy\] \}/.test(read('ios/Khotwa/Core/BusTrackQueue.swift')), 'a point is [time, lat, lng, speed, heading, accuracy], as lib/bus-track.ts reads it');
+  const trackLib = read('lib/bus-track.ts');
+  ok(/flushEverySeconds: TimeInterval = 5\b/.test(tracker) && Number(/maxBatch: (\d+)/.exec(trackLib)?.[1]) === 400, 'a batch goes every 5 seconds and is far below the server\'s limit of points');
+  ok(Number(/minGapMs: (\d+)/.exec(trackLib)?.[1]) <= 900, 'the server keeps a point at least as often as the phone records one');
   for (const code of ['trip_closed', 'not_found', 'not_crew', 'not_allowed']) ok(tracker.includes('"' + code + '"') && rules.includes(code + ':'), 'the tracker stops when the server says ' + code);
   ok(/UIBackgroundModes: \[location\]/.test(project) && /NSLocationWhenInUseUsageDescription:/.test(project) && tracker.includes('"UIBackgroundModes"') && tracker.includes('modes.contains("location")'), 'the background mode is declared, and used only when it is');
-  ok(!/NSLocationAlways/.test(project) && !tracker.includes('requestAlwaysAuthorization'), 'the app asks for «while using the app» only');
-  ok(/لإرسال مكان حافلة المدرسة/.test(project) && /school bus's position/.test(project), 'the location permission text names the school bus in both languages');
+  ok(/NSLocationAlwaysAndWhenInUseUsageDescription:/.test(project) && tracker.includes('requestAlwaysAuthorization') && tracker.includes('startMonitoringSignificantLocationChanges'), 'the app asks for «while using the app» first, then «always», so a trip that the system ended carries on');
+  ok(/stopMonitoringSignificantLocationChanges/.test(tracker) && tracker.includes('UserDefaults.standard.removeObject(forKey: BusTrackStore.tripKey)'), 'nothing is followed once the trip is closed');
+  ok(/لإرسال مكان حافلة المدرسة/.test(project) && /school bus's position/.test(project) && /تسجّل خطوة مكان حافلة المدرسة كل ثانية/.test(project) && /every second during a trip only/.test(project), 'the location permission texts name the school bus in both languages, and the «always» one says a trip only');
   // The crew's phone sends a position only for a trip it runs, never from Student Affairs' or the operator's copy of the store.
   ok(store.includes('basePath == "/api/bus", home?.me.runsTrips == true') && store.includes('tracker.follow(tripId: "")'), 'only the crew follows a trip');
   // What is read: the open trips, the absences and the places.

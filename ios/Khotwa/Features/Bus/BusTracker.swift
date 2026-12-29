@@ -1,15 +1,22 @@
 import CoreLocation
 import SwiftUI
 
-/// Tells the school where the bus is, while a trip is open (docs/SCHOOL-BUS.md, «Live position, pick-up places and absences»). The phone's position is sent
-/// about every ten seconds to /api/bus (`op: "position"`); the server keeps the newest point of each open trip and a trail for 30 days, and drops a point that
-/// is too soon, too vague or too old. It follows ONE trip at a time and stops when the server says the trip is closed, when the person leaves the app signed
-/// out, or when the trip is no longer open on the crew's screen.
+/// Records where the bus went, second by second, while a trip is open, and sends it to the school (docs/SCHOOL-BUS.md, «The path, second by second»).
 ///
-/// The screen may lock: with «While using the app» permission and the `location` background mode the phone keeps sending, and iOS shows the blue bar that
-/// says so. Nothing is sent after the trip closes, and nothing is kept on the phone.
+/// * **Only while a trip is open.** The phone records from the moment the crew's trip is open until it is closed (morning and afternoon alike); nothing outside a trip.
+/// * **A point a second**, kept in a queue (BusTrackQueue.swift) and sent as batches of up to 400 every five seconds to /api/bus (`op: "track"`). The server keeps the path
+///   and feeds the live position from the newest point of each batch.
+/// * **With the app closed.** With the `location` background mode and «Always» permission the phone keeps recording with the screen locked (iOS shows the blue bar), and if the
+///   system ends the app, a «significant location change» wakes it again and it carries on with the same trip. A swipe-away (force quit) is the person's decision: iOS does
+///   not wake the app again until it is opened. A phone that is switched off or without a signal cannot send; the points wait on the phone and are sent when it can, up to
+///   two hours of them.
+/// * **Stops** when the trip closes (by the crew, or elsewhere: the server says so), when the person signs out, or when the server refuses the trip (not this bus). The points
+///   not sent yet are still sent; the server takes them for two hours after the trip closed. On sign-out they are deleted.
 @MainActor
 final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
+    /// One tracker for the whole app: the system may wake the app in the background and the location callbacks must reach the same object as the screens.
+    static let shared = BusTracker()
+
     enum State: Equatable {
         case idle
         /// Following a trip, no point sent yet (waiting for the phone's position or for the permission answer).
@@ -17,7 +24,7 @@ final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         case sending
         /// The person refused the permission (or it is switched off in Settings): the school cannot see the bus.
         case denied
-        /// A point could not be sent for want of a signal; the next one will be.
+        /// A batch could not be sent for want of a signal; the points are kept and sent when there is one.
         case offline
     }
 
@@ -26,50 +33,101 @@ final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Where the phone is (the last point it gave), for the «you are here» marker on the trip's map.
     @Published private(set) var latitude: Double?
     @Published private(set) var longitude: Double?
+    /// True when the permission is «Always»: only then can the system wake the app again after it ended it.
+    @Published private(set) var alwaysAllowed = false
     private(set) var tripId = ""
 
     private let manager = CLLocationManager()
     private let api = APIClient.shared
-    private var lastSent = Date.distantPast
+    private var queue = BusTrackQueue(tripId: "")
     private var inFlight = false
-    /// A trip the server refused a point for (closed, not this bus): not followed again until another trip is.
+    private var lastFlush = Date.distantPast
+    private var lastSaved = Date.distantPast
+    private var askedAlways = false
+    /// A trip the server refused points for (closed, not this bus): not followed again until another trip is.
     private var refusedTrip = ""
-    /// The server drops a point sooner than 4 seconds after the last, and the trail keeps one every 10 seconds.
-    private let everySeconds: TimeInterval = 10
+    private let flushEverySeconds: TimeInterval = 5
+    private let saveEverySeconds: TimeInterval = 30
 
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 10
+        manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        manager.distanceFilter = kCLDistanceFilterNone
         manager.activityType = .automotiveNavigation
         manager.pausesLocationUpdatesAutomatically = false
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.persist(force: true) }
+        }
     }
+
+    // MARK: Following a trip
 
     /// Follows this trip (or stops, with an empty id). Asking again for the trip already followed changes nothing.
     func follow(tripId id: String) {
         guard id != tripId else { return }
         if id.isEmpty {
-            stop()
+            finish()
             return
         }
         if id == refusedTrip { return }
+        if !queue.isEmpty && queue.tripId != id {
+            // Points of an earlier trip that were not sent: one more try, then they are forgotten.
+            let old = queue
+            queue = BusTrackQueue(tripId: id)
+            Task { await self.sendOld(old) }
+        }
+        if queue.tripId != id { queue = BusTrackQueue(tripId: id) }
         tripId = id
-        lastSent = Date.distantPast
+        UserDefaults.standard.set(id, forKey: BusTrackStore.tripKey)
+        lastFlush = Date.distantPast
         begin()
     }
 
-    private func stop() {
+    /// Called once the app has started, whatever woke it: the person, or the system after it ended the app (a significant location change). It takes up the trip that was
+    /// being recorded, with the points that were not sent, and sends what is left of a trip that is already over.
+    func resumeAfterLaunch() {
+        if let saved = BusTrackStore.load() {
+            queue = saved
+            queue.dropStale(now: BusTracker.nowMs())
+        }
+        if let id = UserDefaults.standard.string(forKey: BusTrackStore.tripKey), !id.isEmpty {
+            follow(tripId: id)
+        } else if !queue.isEmpty {
+            Task { await self.drain() }
+        }
+    }
+
+    /// The app became active: points kept for want of a signal are sent now if no trip is being recorded.
+    func sendPending() {
+        guard tripId.isEmpty, !queue.isEmpty else { return }
+        Task { await self.drain() }
+    }
+
+    /// Stops recording. What was not sent is still sent (the server takes it for two hours after the trip closed).
+    private func finish() {
         manager.stopUpdatingLocation()
+        manager.stopMonitoringSignificantLocationChanges()
         if manager.allowsBackgroundLocationUpdates { manager.allowsBackgroundLocationUpdates = false }
         manager.showsBackgroundLocationIndicator = false
+        UserDefaults.standard.removeObject(forKey: BusTrackStore.tripKey)
         tripId = ""
         latitude = nil
         longitude = nil
         state = .idle
+        persist(force: true)
+        if !queue.isEmpty { Task { await self.drain() } }
+    }
+
+    /// Signed out or the account ended: stop, and delete what was kept for sending.
+    private func forgetEverything() {
+        queue = BusTrackQueue(tripId: "")
+        BusTrackStore.save(nil)
+        finish()
     }
 
     private func begin() {
+        alwaysAllowed = manager.authorizationStatus == .authorizedAlways
         switch manager.authorizationStatus {
         case .denied, .restricted:
             state = .denied
@@ -82,7 +140,7 @@ final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func start() {
-        state = .waiting
+        if state != .sending && state != .offline { state = .waiting }
         // Setting this without the `location` background mode in Info.plist would crash the app, so it is only set when the mode is declared.
         let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
         if modes.contains("location") {
@@ -90,6 +148,19 @@ final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
             manager.showsBackgroundLocationIndicator = true
         }
         manager.startUpdatingLocation()
+        switch manager.authorizationStatus {
+        case .authorizedAlways:
+            // The system wakes the app again after it ended it, and this trip carries on.
+            manager.startMonitoringSignificantLocationChanges()
+        case .authorizedWhenInUse:
+            // Asked once; iOS shows its own question («keep only while using» or «always»).
+            if !askedAlways {
+                askedAlways = true
+                manager.requestAlwaysAuthorization()
+            }
+        default:
+            break
+        }
     }
 
     // MARK: Delegate (called by the system, on the thread the manager was made on)
@@ -100,32 +171,27 @@ final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last else { return }
-        let sample = Sample(
-            lat: location.coordinate.latitude,
-            lng: location.coordinate.longitude,
-            speed: location.speed,
-            heading: location.course,
-            accuracy: location.horizontalAccuracy,
-            at: location.timestamp
-        )
-        Task { @MainActor in await self.received(sample) }
+        // Several points may arrive together after the app was suspended: all of them are kept, in order.
+        let points = locations.map { location in
+            BusTrackPoint(
+                at: Int64((location.timestamp.timeIntervalSince1970 * 1000).rounded()),
+                lat: location.coordinate.latitude,
+                lng: location.coordinate.longitude,
+                speed: location.speed >= 0 ? location.speed : -1,
+                heading: location.course >= 0 ? location.course.rounded() : -1,
+                accuracy: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy.rounded() : -1
+            )
+        }
+        guard !points.isEmpty else { return }
+        Task { @MainActor in await self.received(points) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         // A passing failure (no fix yet) is not a refusal: the next update comes by itself.
     }
 
-    private struct Sample {
-        let lat: Double
-        let lng: Double
-        let speed: Double
-        let heading: Double
-        let accuracy: Double
-        let at: Date
-    }
-
     private func authorizationChanged(_ status: CLAuthorizationStatus) {
+        alwaysAllowed = status == .authorizedAlways
         guard !tripId.isEmpty else { return }
         switch status {
         case .denied, .restricted: state = .denied
@@ -134,42 +200,126 @@ final class BusTracker: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
-    private func received(_ sample: Sample) async {
+    // MARK: Recording and sending
+
+    private static func nowMs() -> Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }
+
+    private func received(_ points: [BusTrackPoint]) async {
         guard !tripId.isEmpty else { return }
-        latitude = sample.lat
-        longitude = sample.lng
-        guard !inFlight else { return }
+        if queue.tripId != tripId { queue = BusTrackQueue(tripId: tripId) }
+        for point in points { queue.add(point) }
+        if let last = points.last {
+            latitude = last.lat
+            longitude = last.lng
+        }
+        persist(force: false)
+        guard Date().timeIntervalSince(lastFlush) >= flushEverySeconds else { return }
+        await flush()
+    }
+
+    private func persist(force: Bool) {
         let now = Date()
-        guard now.timeIntervalSince(lastSent) >= everySeconds else { return }
-        // A negative speed, heading or accuracy means the phone does not know: those are left out, not sent as numbers.
-        let body = BusCall(
-            op: "position", tripId: tripId, lat: sample.lat, lng: sample.lng,
-            speed: sample.speed >= 0 ? sample.speed : nil,
-            heading: sample.heading >= 0 ? sample.heading : nil,
-            accuracy: sample.accuracy >= 0 ? sample.accuracy : nil,
-            at: DateText.iso(sample.at)
-        )
-        let sending = tripId
-        inFlight = true
-        lastSent = now
-        defer { inFlight = false }
+        guard force || now.timeIntervalSince(lastSaved) >= saveEverySeconds else { return }
+        lastSaved = now
+        BusTrackStore.save(queue.isEmpty ? nil : queue)
+    }
+
+    /// What one request came to.
+    private enum Outcome {
+        case sent(live: Bool?)
+        case offline
+        case signedOut
+        /// The server will not take points for this trip (closed long ago, not this bus, not this person).
+        case refused
+        /// The server found this batch unusable: it is dropped so it is not sent again for ever.
+        case dropBatch
+        /// A busy server or an unreadable answer: the same points go again at the next turn.
+        case retry
+    }
+
+    private func send(tripId: String, batch: [BusTrackPoint]) async -> Outcome {
+        let body = BusCall(op: "track", tripId: tripId, points: batch.map { $0.row })
         do {
-            _ = try await api.post(BusPosted.self, "/api/bus", body: body)
-            guard sending == tripId else { return }
-            state = .sending
-            lastSentAt = now
+            let answer = try await api.post(BusTracked.self, "/api/bus", body: body)
+            return .sent(live: answer.live)
         } catch APIError.offline {
-            if sending == tripId { state = .offline }
+            return .offline
         } catch APIError.unauthorized {
-            stop()
+            return .signedOut
+        } catch APIError.refused(_) {
+            return .refused
         } catch APIError.rejected(_, let problem) {
-            // Closed, or not this bus: the server will not take another point for it.
-            if sending == tripId, problem == "trip_closed" || problem == "not_found" || problem == "not_crew" || problem == "not_allowed" {
-                refusedTrip = sending
-                stop()
-            }
+            if let problem = problem, ["trip_closed", "not_found", "not_crew", "not_allowed"].contains(problem) { return .refused }
+            return .dropBatch
         } catch {
-            // A busy server or an unreadable answer: the next point is sent in ten seconds.
+            return .retry
+        }
+    }
+
+    /// Sends the oldest batch of the queue. While a backlog is left after a good answer (or the trip is over) it goes on with the next batch.
+    private func flush() async {
+        guard !inFlight, !queue.isEmpty else { return }
+        let sendingTrip = queue.tripId
+        let batch = queue.batch()
+        guard let newest = batch.last?.at else { return }
+        inFlight = true
+        lastFlush = Date()
+        let outcome = await send(tripId: sendingTrip, batch: batch)
+        inFlight = false
+        // The queue may have been replaced while the request was away (another trip, a sign-out).
+        guard queue.tripId == sendingTrip else { return }
+        let following = sendingTrip == tripId
+        switch outcome {
+        case .sent(let live):
+            queue.removeSent(upTo: newest)
+            if following {
+                state = .sending
+                lastSentAt = Date()
+            }
+            if live == false && following {
+                // The server sees the trip closed (by someone else): stop recording; what is left below is still sent.
+                refusedTrip = sendingTrip
+                finish()
+            }
+            persist(force: queue.isEmpty)
+            if !queue.isEmpty && (queue.count >= BusTrackQueue.maxBatch || tripId.isEmpty) { await flush() }
+        case .offline:
+            if following { state = .offline }
+            persist(force: false)
+        case .signedOut:
+            forgetEverything()
+        case .refused:
+            queue.removeAll()
+            persist(force: true)
+            if following {
+                refusedTrip = sendingTrip
+                finish()
+            }
+        case .dropBatch:
+            queue.removeSent(upTo: newest)
+            persist(force: false)
+        case .retry:
+            break
+        }
+    }
+
+    /// Sends what is left of a trip that is over, with the system's extra minutes if the app is in the background.
+    private func drain() async {
+        let task = UIApplication.shared.beginBackgroundTask(withName: "khotwa.bus.track")
+        await flush()
+        if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+    }
+
+    /// A last try for the points of another trip; whatever cannot be sent is forgotten.
+    private func sendOld(_ old: BusTrackQueue) async {
+        var rest = old
+        rest.dropStale(now: BusTracker.nowMs())
+        while !rest.isEmpty {
+            let batch = rest.batch()
+            guard let newest = batch.last?.at else { return }
+            let outcome = await send(tripId: rest.tripId, batch: batch)
+            guard case .sent = outcome else { return }
+            rest.removeSent(upTo: newest)
         }
     }
 }
@@ -181,6 +331,20 @@ struct BusTrackerNotice: View {
     @ObservedObject var tracker: BusTracker
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            status
+            if tracker.state != .idle && tracker.state != .denied && !tracker.alwaysAllowed {
+                AlertStrip(
+                    text: lang.t("لكي يستمر تسجيل المسار إن أُغلق التطبيق، اختر «دائمًا» للموقع في الإعدادات. اضغط لفتحها.", "So the path keeps recording if the app is closed, choose «Always» for Location in Settings. Tap to open it."),
+                    icon: "location.fill.viewfinder",
+                    tone: .amber
+                ) { openSettings() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var status: some View {
         switch tracker.state {
         case .denied:
             AlertStrip(
@@ -190,12 +354,12 @@ struct BusTrackerNotice: View {
             ) { openSettings() }
         case .offline:
             AlertStrip(
-                text: lang.t("تعذر إرسال موقع الحافلة لانقطاع الإشارة. يستأنف تلقائيًا.", "The bus's position could not be sent: no signal. It resumes by itself."),
+                text: lang.t("تعذر إرسال موقع الحافلة لانقطاع الإشارة. النقاط محفوظة على الهاتف وتُرسل تلقائيًا عند عودتها.", "The bus's position could not be sent: no signal. The points are kept on the phone and sent by themselves when it is back."),
                 icon: "wifi.slash",
                 tone: .amber
             )
         case .sending:
-            Label(lang.t("موقع الحافلة يصل إلى المدرسة الآن", "The bus's position is reaching the school"), systemImage: "location.fill")
+            Label(lang.t("مسار الحافلة يُسجَّل ويصل إلى المدرسة الآن (نقطة كل ثانية)", "The bus's path is being recorded and reaches the school (a point a second)"), systemImage: "location.fill")
                 .font(.footnote)
                 .foregroundColor(.secondary)
         case .waiting:
