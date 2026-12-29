@@ -24,7 +24,7 @@ import {handleAccountData} from './account-data.ts';
 import {activationAccount,activateDeputy,safeHtml} from './deputy-invites.ts';
 import {PORTAL_MARKER_COOKIE} from './portal-switch.ts';
 import {isAbsenceOfficer} from './absence-officer-account.ts';
-import {isBusStaff} from './bus-account.ts';
+import {isBusStaff,linkState} from './bus-account.ts';
 import type {SchoolRole} from './school-tenancy';
 import {escapeHtml} from './html-escape.ts';
 import {isLegalPath,legalLinks,legalResponse} from './legal-pages.ts';
@@ -139,6 +139,21 @@ function redirect(url:string,cookie?:string|string[]):Response{const headers=new
 export async function adminSwitchCookie(secret:string,email:string,schoolId:string,version=1):Promise<string>{
  if(schoolId!=='default'&&!/^[a-f0-9]{12}$/.test(schoolId))throw new Error('Invalid school identifier');
  return sessionCookie(await signToken(secret,{e:email.toLowerCase(),uid:'khotwa-admin',role:'main_admin',sid:schoolId,ver:version}));
+}
+/**
+ * The session of a transport company's person after he switched school (docs/SCHOOL-BUS.md «The transport company»): the account of that school, with the version of his OWN account
+ * (a link has none), for as long as the session he switched from had (thirty days when it was a remembered one). The caller has already checked that the person may open that school.
+ */
+export async function busSwitchCookie(secret:string,claim:{e:string;uid:string;sid:string;ver:number},remember:boolean):Promise<string>{
+ if(!/^[a-f0-9]{12}$/.test(claim.sid))throw new Error('Invalid school identifier');
+ const body:Omit<SessionClaims,'exp'>={e:claim.e,uid:claim.uid,role:'bus_staff',sid:claim.sid,ver:claim.ver,...(remember?{rm:1 as const}:{})};
+ return sessionCookie(await signToken(secret,body),sessionSeconds(body));
+}
+/** Was this request's session a remembered one («تذكرني»)? Read from the cookie the gateway has just verified, never trusted on its own. */
+export function sessionRemembered(request:Request):boolean{
+ const token=cookieValue(request,COOKIE_NAME);const part=token.split('.')[0];
+ if(!part)return false;
+ try{const bytes=decoded(part);return !!bytes&&(JSON.parse(new TextDecoder().decode(bytes)) as {rm?:number}).rm===1;}catch{return false;}
 }
 // Persistent per-login identifier throttling (minimizes online guessing).
 async function isBlocked(db:D1Database|undefined,id:string):Promise<boolean>{
@@ -287,7 +302,10 @@ async function verifyClaim(env:AuthEnv,claim:PortalClaim,admin:{email:string;ver
   }
   if(claim.role==='deputy'||claim.role==='manager'||claim.role==='absence_officer'||claim.role==='bus_staff'){
    const r=await env.DB?.prepare('SELECT a.email,a.full_name,a.school_id,a.active,a.session_version,a.activated_at,s.active AS school_active,s.name AS school_name,EXISTS(SELECT 1 FROM khotwa_manager_accounts m WHERE m.account_id=a.id) AS is_manager FROM khotwa_accounts a JOIN khotwa_schools s ON s.id=a.school_id WHERE a.id=?').bind(claim.uid).first<SessionAccountRow>();
-   if(!r||!r.active||!r.activated_at||!r.school_active||r.email!==claim.e||r.school_id!==claim.sid||r.session_version!==claim.ver||Boolean(r.is_manager)!==(claim.role==='manager'))return bad;
+   // A transport company's person has, in each other school he works in, a link without a password or version of its own (lib/bus-companies.ts): such a session is good only while the person's own account is on,
+   // and carries the version of that account, so a new password or «sign out everywhere» ends it in every school at once. Any other account is checked against its own version, as always.
+   const link=claim.role==='bus_staff'&&r?await linkState(env.DB!,claim.uid):null;
+   if(!r||!r.active||!r.activated_at||!r.school_active||r.email!==claim.e||r.school_id!==claim.sid||(link?!link.ok||link.version!==claim.ver:r.session_version!==claim.ver)||Boolean(r.is_manager)!==(claim.role==='manager'))return bad;
    // The three kinds of school account share one table; which one this is must still be what the signed claim says.
    if(!r.is_manager&&(await isAbsenceOfficer(env.DB!,claim.uid))!==(claim.role==='absence_officer'))return bad;
    if(!r.is_manager&&(await isBusStaff(env.DB!,claim.uid))!==(claim.role==='bus_staff'))return bad;

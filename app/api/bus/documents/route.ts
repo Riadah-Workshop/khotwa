@@ -13,6 +13,7 @@
 // The file is in the private bucket under a key nobody can guess and leaves it only through this route, to the office of the same school.
 import {env} from 'cloudflare:workers';
 import {inOffice, whoIsAsking} from '../../../bus-who';
+import {mayDo} from '../../../../lib/bus-companies';
 import {originRefusal} from '../../../../lib/request-origin';
 import {evidenceMime} from '../../../../lib/evidence-files';
 import {privateFileResponse} from '../../../../lib/private-file';
@@ -56,6 +57,8 @@ export async function POST(request: Request) {
   const who = await whoIsAsking(E.DB);
   if (!who) return json({error: 'يرجى تسجيل الدخول'}, 401);
   if (!inOffice(who)) return fail('not_allowed');
+  // The owner can switch the papers off for an operations manager (lib/bus-companies.ts).
+  if (!mayDo(who, 'papers')) return fail('cap_off');
   const refusal = originRefusal(request, E.KHOTWA_PUBLIC_ORIGINS, true);
   if (refusal) return json({error: 'طلب غير مسموح', problem: refusal}, 403);
   const today = saudiNow(new Date()).day;

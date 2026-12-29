@@ -6,6 +6,9 @@ import '../ui/kx.css';
 import './bus.css';
 import {Empty, Notice} from '../ui/kx';
 import CrewHome from './crew-home';
+import SchoolSwitcher from './school-switcher';
+import {CAPABILITY_LABELS} from '../../lib/bus-capabilities';
+import type {Capability} from '../../lib/bus-capabilities';
 import OperatorScreen from './operator';
 import {busGet} from './bus-api';
 import type {Home} from './bus-types';
@@ -56,6 +59,10 @@ export default function BusApp() {
     <main className="kx-page">
       {loadError && <Notice tone="red" icon={<X size={18}/>} role="alert">{loadError}</Notice>}
       {!home && !loadError && <Empty icon={<RefreshCw size={24}/>}>{t('جارٍ التحميل…', 'Loading…')}</Empty>}
+      {home && <SchoolSwitcher schools={home.schools ?? []} company={home.transportCompany ?? ''} language={language}/>}
+      {home && !!home.me.denied?.length && <Notice tone="amber" title={t('أوقف صاحب النقل بعض الإجراءات لحسابك', 'The owner switched some actions off for your account')}>
+        {home.me.denied.filter((key): key is Capability => key in CAPABILITY_LABELS).map((key) => en ? CAPABILITY_LABELS[key].en : CAPABILITY_LABELS[key].ar).join(en ? ', ' : '، ')}
+      </Notice>}
       {home && (home.me.kind === 'operator' || home.me.kind === 'owner'
         ? <OperatorScreen home={home} language={language} reload={reload}/>
         : <CrewHome home={home} language={language} reload={reload}/>)}

@@ -83,6 +83,12 @@ export function busLoginIdentifier(value: unknown): string | null {
 export const busLoginEmail = (identifier: string): string => 'bus:' + identifier.slice('iqama:'.length);
 /** Is this account e-mail the stand-in of an account that signs in with a number? */
 export const isBusLoginEmail = (email: unknown): email is string => typeof email === 'string' && /^bus:[12]\d{9}$/.test(email);
+/**
+ * What is kept in the e-mail column of a LINK (the account a company's person has in each other school he works in, lib/bus-companies.ts): not an address (no «@»), so nothing is ever
+ * sent to it, and different for every person and school, as the column must be.
+ */
+export const busLinkEmail = (personId: string, schoolId: string): string => `bus-link:${personId}:${schoolId}`;
+export const isBusLinkEmail = (email: unknown): email is string => typeof email === 'string' && email.startsWith('bus-link:');
 /** The number as a person may see it in a list: the last four digits only. */
 export const maskBusLogin = (identifier: string): string => (/^iqama:[12]\d{9}$/.test(identifier) ? '\u2022\u2022\u2022\u2022\u2022\u2022' + identifier.slice(-4) : '');
 /** The same for the stand-in e-mail (the change log and the like keep an e-mail; they must not keep the whole number). */
@@ -439,6 +445,15 @@ export const BUS_PROBLEMS = {
   file_type: 'الملف يجب أن يكون PDF أو JPG',
   files_off: 'تخزين الملفات غير مفعّل الآن',
   expiry_old: 'تاريخ الانتهاء الجديد يجب أن يكون بعد التاريخ المسجّل في المستند المنتهي',
+  bad_company: 'اسم الشركة من 2 إلى 80 حرفًا',
+  company_taken: 'يوجد شركة نقل بهذا الاسم',
+  school_taken: 'هذه المدرسة تتبع شركة نقل أخرى',
+  school_busy: 'في هذه المدرسة صاحب نقل أو مدير عمليات فعّال من خارج الشركة: أوقف حسابه أولًا',
+  home_school: 'لا تُزال مدرسة الحساب الأصلية: حسابه فيها هو حسابه الأصلي',
+  not_company: 'الحساب أو المدرسة ليست ضمن هذه الشركة',
+  has_company: 'الحساب مرتبط بشركة نقل بالفعل',
+  linked: 'هذا حساب تابع لشركة النقل: يُدار من حساب صاحبه الأصلي',
+  cap_off: 'أوقف صاحب النقل هذا الإجراء لحسابك',
   doc_locked: 'هذا المستند محفوظ ومقفل: يمكنك مسحه من جديد بعد انتهائه أو إذا طلبت منك الإدارة ذلك',
 } as const;
 export type BusProblem = keyof typeof BUS_PROBLEMS;

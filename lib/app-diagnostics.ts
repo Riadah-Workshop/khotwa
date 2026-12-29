@@ -221,6 +221,13 @@ export const REQUIRED_SCHEMA: ReadonlyArray<readonly [string, string?]> = [
   // The school bus (migration 0053).
   ['khotwa_bus_accounts'],
   ['khotwa_bus_accounts', 'login_identifier'],
+  // The transport companies (drizzle/0067_bus_companies.sql).
+  ['khotwa_bus_companies'],
+  ['khotwa_bus_company_schools'],
+  ['khotwa_bus_accounts', 'company_id'],
+  ['khotwa_bus_accounts', 'linked_to'],
+  ['khotwa_bus_accounts', 'scope'],
+  ['khotwa_bus_accounts', 'denied'],
   ['khotwa_buses'],
   ['khotwa_bus_crew'],
   ['khotwa_bus_routes'],

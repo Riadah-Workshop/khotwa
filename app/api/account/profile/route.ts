@@ -8,7 +8,8 @@ import {trustedBrowserOrigin} from '../../../../lib/request-origin';
 import {checkPassword,firstPasswordProblem} from '../../../../lib/password-policy';
 import {passwordChangedMail,sendAccountMail,spendAllowance} from '../../../../lib/password-reset';
 import {jsonPrivate as json} from '../../../../lib/api-response';
-import {isBusLoginEmail,maskBusLoginEmail} from '../../../../lib/bus-rules';
+import {isBusLinkEmail,isBusLoginEmail,maskBusLoginEmail} from '../../../../lib/bus-rules';
+import {linkedPrimaryId} from '../../../../lib/bus-account';
 export const dynamic='force-dynamic';
 /**
  * «حسابي» for the school's staff: the Student Affairs agent, the school manager and the absence officer and the school's bus staff. Each one edits only the
@@ -33,7 +34,7 @@ export async function GET(){
  let pendingEmail='';
  try{const p=await db.prepare('SELECT new_email FROM khotwa_account_email_changes WHERE account_id=? AND expires_at>?').bind(user.userId,Date.now()).first<{new_email:string}>();pendingEmail=p?maskEmail(p.new_email):'';}catch{pendingEmail='';}
  // A driver or an escort has no e-mail (the stand-in is not an address): the page shows the sign-in number, hidden but for its last four digits.
- return json({email:isBusLoginEmail(row.email)?'':row.email,loginId:isBusLoginEmail(row.email)?maskBusLoginEmail(row.email).slice(4):'',fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:STAFF[user.role],role:user.role,passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
+ return json({email:isBusLoginEmail(row.email)||isBusLinkEmail(row.email)?'':row.email,loginId:isBusLoginEmail(row.email)?maskBusLoginEmail(row.email).slice(4):'',fullName:row.full_name,firstLoginAt:row.first_login_at,schoolName:row.school_name,roleLabel:STAFF[user.role],role:user.role,passwordSetAt:row.password_set_at,recentSignIns:recent,pendingEmail});
 }
 export async function POST(req:Request){
  const user=await agent();if(!user)return json({error:'حسابات منسوبي المدرسة فقط'},403);
@@ -50,7 +51,9 @@ export async function POST(req:Request){
   if(!row)return json({error:'الحساب غير متاح'},403);
   // Ending every session needs no password: it can only make the account safer. This session ends too, so the person signs in again.
   if(body.op==='signout-all'){
-   await db.prepare('UPDATE khotwa_accounts SET session_version=session_version+1 WHERE id=?').bind(user.userId).run();
+   // A transport company's person in another school (a link) has no password or session version of his own: «sign out everywhere» ends the sessions of his own account, which every school's session follows.
+   const primary=await linkedPrimaryId(db,user.userId);
+   await db.prepare('UPDATE khotwa_accounts SET session_version=session_version+1 WHERE id=?').bind(primary||user.userId).run();
    return json({ok:true,relogin:true});
   }
   if(!row.first_login_at)return json({error:'يمكن تعديل الحساب بعد أول تسجيل دخول فقط'},403);
@@ -68,6 +71,8 @@ export async function POST(req:Request){
    return json({ok:true,fullName:body.fullName});
   }
   // A driver or an escort signs in with a number and has no e-mail to change: the school sets a new password for them.
+  // The account a company's person has in another school has no password or address of his own: his own account in his school is the one to change.
+  if(isBusLinkEmail(row.email)&&(body.op==='password'||body.op==='email'))return json({error:'هذا حسابك في مدرسة أخرى تابعة لشركتك. غيّر كلمة السر من حسابك الأصلي في مدرستك الأساسية.'},400);
   if(body.op==='email'&&isBusLoginEmail(row.email))return json({error:'حسابك يدخل برقم الهوية أو الإقامة ولا يرتبط ببريد إلكتروني'},400);
   if(!await spendAllowance(db,'acct:'+user.userId,ATTEMPTS,Date.now(),ATTEMPT_WINDOW_MS))return json({error:'محاولات كثيرة. انتظر ربع ساعة ثم حاول مرة أخرى.'},429);
   if(!await verifyPassword(body.currentPassword,row.password_hash))return json({error:'كلمة المرور الحالية غير صحيحة'},403);

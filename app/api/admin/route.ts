@@ -16,6 +16,7 @@ import {absenceOfficerIds,isAbsenceOfficer} from '../../../lib/absence-officer-a
 import {busKindOf,busStaffIds} from '../../../lib/bus-account';
 import {eraseSchoolBus} from '../../../lib/bus-setup';
 import {paperKeys} from '../../../lib/bus-documents';
+import {accountFlags,isLink,linksToDrop,schoolLeaving} from '../../../lib/bus-companies';
 import {createBusAccount,setBusStaffActive,setBusStaffPassword} from '../../../lib/bus-staff';
 import type {StaffEnv} from '../../../lib/bus-staff';
 import {BUS_KINDS,BUS_PROBLEMS,isBusLoginEmail} from '../../../lib/bus-rules';
@@ -57,6 +58,9 @@ export async function GET(){
   // What each bus account is (the transport manager «operator», a driver, an escort), for the console's school bus tab.
   const busKinds=new Map((await db.prepare('SELECT account_id,kind FROM khotwa_bus_accounts').all<{account_id:string;kind:string}>()).results.map(r=>[r.account_id,r.kind]));
   for(const account of accounts.results)if(busKinds.has(account.id))account.busKind=busKinds.get(account.id);
+  // And which of them are a transport company's people (lib/bus-companies.ts): a LINK is the second account such a person has in each other school he works in; it is managed from his own account.
+  const companyFlags=await accountFlags(db);
+  for(const account of accounts.results){const flag=companyFlags.get(account.id);if(flag){account.busLinked=flag.linked;account.busCompanyId=flag.companyId;}}
   // Which accounts are locked out of signing in just now (five wrong passwords in a quarter of an hour); the console offers to lift it.
   const locked=new Set((await db.prepare('SELECT id FROM khotwa_login_limits WHERE blocked_until>?').bind(Date.now()).all<{id:string}>()).results.map(r=>r.id));
   for(const account of accounts.results)account.signInLocked=staffLockKeys(account.email).some(key=>locked.has(key));
@@ -190,17 +194,21 @@ export async function POST(req:Request){
    const v=z.object({id:z.string().uuid(),confirmEmail:z.union([email,z.string().trim().regex(/^[12]\d{9}$/)])}).parse(data);
    const row=await db.prepare('SELECT email,full_name,school_id FROM khotwa_accounts WHERE id=?').bind(v.id).first<{email:string;full_name:string;school_id:string}>();
    if(!row)return json({error:'الحساب غير موجود'},404);
+   // The account a company's person has in another school is deleted with his own account, never alone.
+   if(await isLink(db,v.id))return json({error:'هذا حساب مرتبط بشركة النقل. احذف حساب الشخص الأصلي في مدرسته فيُحذف معه.',problem:'linked'},409);
    if(row.email!==v.confirmEmail&&!(isBusLoginEmail(row.email)&&row.email.slice(4)===v.confirmEmail))return json({error:'يجب تأكيد البريد الإلكتروني أو رقم الدخول المطابق للحساب'},400);
    const role=await db.prepare('SELECT 1 AS is_manager FROM khotwa_manager_accounts WHERE account_id=?').bind(v.id).first();
    const busStaffAccount=await busKindOf(db,v.id)!==null;
    const officer=await isAbsenceOfficer(db,v.id)||busStaffAccount;
-   // A driver's papers (his licence, his ID) go with his account, from the database and from the private bucket.
-   const driverPapers=busStaffAccount?await paperKeys(db,row.school_id,v.id):[];
+   // A driver's papers (his licence, his ID) go with his account, from the database and from the private bucket; so do his links in the company's other schools.
+   const links=busStaffAccount?await linksToDrop(db,v.id):{statements:[],keys:[]};
+   const driverPapers=busStaffAccount?[...await paperKeys(db,row.school_id,v.id),...links.keys]:[];
    const papersBucket=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;
    if(driverPapers.length&&!papersBucket)return json({error:'تعذر حذف الحساب: مستندات السائق في R2 غير متاحة.'},503);
    const completeAudit=await deletionAudit(db,'delete-account','global',v.id);
    for(const key of driverPapers)await papersBucket!.delete(key);
    await db.batch([
+    ...links.statements,
     ...(busStaffAccount?[db.prepare('DELETE FROM khotwa_bus_documents WHERE school_id=? AND subject_id=?').bind(row.school_id,v.id)]:[]),
     db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(v.id),
     db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(v.id),
@@ -268,6 +276,9 @@ export async function POST(req:Request){
    for(const key of await parentFileKeys(db,v.schoolId))keys.push({file_key:key});
    // So do the papers of its buses and drivers (licences, inspections, IDs; docs/SCHOOL-BUS.md).
    for(const key of await paperKeys(db,v.schoolId))keys.push({file_key:key});
+   // And the links its transport people have in the company's other schools, with their papers (lib/bus-companies.ts).
+   const leaving=await schoolLeaving(db,v.schoolId);
+   for(const key of leaving.keys)keys.push({file_key:key});
    const bucket=(env as unknown as {BUCKET?:R2Bucket}).BUCKET;
    if(keys.length&&!bucket)return json({error:'تعذر حذف المدرسة: مرفقات R2 غير متاحة. المدرسة موقوفة حفاظاً على البيانات.'},503);
    // Remove attachments first to prevent leaving orphaned private data.
@@ -289,7 +300,7 @@ export async function POST(req:Request){
    // Who added each student and the 30-day copies of deleted students go with the school (docs/STUDENT-DELETE.md).
    await db.batch([db.prepare('DELETE FROM khotwa_student_origins WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_student_trash WHERE school_id=?').bind(v.schoolId)]);
    // The school's buses, trips and boardings go with it: they are records about its children (docs/SCHOOL-BUS.md).
-   await db.batch([...eraseSchoolBus(db,v.schoolId),db.prepare('DELETE FROM khotwa_bus_accounts WHERE school_id=?').bind(v.schoolId)]);
+   await db.batch([...leaving.statements,...eraseSchoolBus(db,v.schoolId),db.prepare('DELETE FROM khotwa_bus_accounts WHERE school_id=?').bind(v.schoolId)]);
    const accounts=(await db.prepare('SELECT id FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId).all<{id:string}>()).results;
    for(const account of accounts){await db.prepare('DELETE FROM khotwa_deputy_invites WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_account_email_changes WHERE account_id=?').bind(account.id).run();await db.prepare('DELETE FROM khotwa_manager_accounts WHERE account_id=?').bind(account.id).run();if(await isAbsenceOfficer(db,account.id))await db.prepare('DELETE FROM khotwa_absence_officer_accounts WHERE account_id=?').bind(account.id).run();}
    await db.batch([db.prepare("DELETE FROM khotwa_notifications WHERE kind='student' AND school_id=?").bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_memberships WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_accounts WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_parent_users WHERE school_id=?').bind(v.schoolId),db.prepare('DELETE FROM khotwa_schools WHERE id=?').bind(v.schoolId)]);
