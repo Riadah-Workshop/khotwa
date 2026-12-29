@@ -60,8 +60,8 @@ export default function TrackingLive({language, endpoint, canSetLimit, onLimit}:
   const newest = fine.samples.length > 1 ? fine.samples[fine.samples.length - 1] : null;
   const trail = useMemo(() => (fine.samples.length > 1 ? drawn(fine.samples) : shown?.points ?? []), [fine.samples, shown]);
   const buses = useMemo(() => (live ?? []).filter((entry) => entry.position).map((entry) => {
-    // The newest point of the followed trip is newer than the position of the list, which is asked for every ten seconds.
-    const here = entry.tripId === selected && newest && Date.now() - newest.at < 120_000 ? newest : null;
+    // The newest point of the followed trip replaces the position of the list when it is newer (the list is asked for every ten seconds).
+    const here = entry.tripId === selected && newest && newest.at >= Date.parse(entry.position!.at) ? newest : null;
     return {id: entry.tripId, label: `${entry.busName} • ${entry.routeName}`, lat: here ? here.lat : entry.position!.lat, lng: here ? here.lng : entry.position!.lng, stale: here ? false : entry.position!.stale};
   }), [live, selected, newest]);
   const events = useMemo(() => (shown?.events ?? []).filter((event) => event.kind !== 'gap').map((event, index) => ({

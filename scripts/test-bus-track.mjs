@@ -132,6 +132,7 @@ try {
     assert.equal((await bus(driver(), {op: 'track', tripId: ids.trip, points: run(T0 + 55_000, 20, {first: 45})})).json.kept, 20);
     const again = await bus(driver(), {op: 'track', tripId: ids.trip, points: run(T0 + 55_000, 20, {first: 45})});
     assert.deepEqual([again.status, again.json.kept], [200, 0], 'the same points are one path');
+    assert.equal(again.json.live, true, 'the trip is open, so the phone goes on recording, whether or not this batch added a point or moved the live row');
     const second = await bus(escort(), {op: 'track', tripId: ids.trip, points: run(T0 + 55_300, 20, {first: 45})});
     assert.deepEqual([second.status, second.json.kept], [200, 0], 'a second phone 300 ms apart is the same second');
     // The seconds 40 s to 54 s were not sent (no signal): they arrive after.

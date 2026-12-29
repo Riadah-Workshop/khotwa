@@ -317,7 +317,8 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
     // a position feeds (late, near), exactly as a `position` does. A batch for a trip that closed a little while ago is kept too (the phone had no signal).
     const stored = await recordTrack(E.DB, {schoolId: who.schoolId, tripId, raw: body.points, nowMs});
     if (!stored.ok) return fail(stored.problem);
-    let live = false;
+    // `live` says whether the trip is still open: the phone stops recording when it is not (a trip closed by someone else), whatever became of this batch's newest point.
+    const live = stored.open;
     if (stored.open && stored.newest) {
       const newest = stored.newest;
       const kept = await recordPing(E.DB, {
@@ -325,7 +326,6 @@ async function tripStep(who: Who, body: Body, nowMs: number): Promise<Response> 
         raw: {lat: newest.lat, lng: newest.lng, speed: newest.kmh === null ? undefined : newest.kmh / 3.6, heading: newest.heading ?? undefined, accuracy: newest.acc ?? undefined, at: new Date(newest.at).toISOString()},
       });
       if (kept.ok && kept.kept) {
-        live = true;
         await checkLate(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
         await checkNear(E.DB, E, getTenantDb(), {schoolId: who.schoolId, tripId, nowMs});
       }

@@ -25,8 +25,6 @@ export default function TripReplay({language, endpoint, tripId, onBack}: {langua
   const t = (ar: string, english: string) => (en ? english : ar);
   const [replay, setReplay] = useState<Replay | null>(null);
   const [error, setError] = useState('');
-  const [now, setNow] = useState(0);
-  const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(8);
   const [selected, setSelected] = useState('');
 
@@ -50,13 +48,21 @@ export default function TripReplay({language, endpoint, tripId, onBack}: {langua
   const start = path.length ? path[0].at : 0;
   const end = path.length ? path[path.length - 1].at : 0;
 
-  // The clock starts at the beginning of whichever path is shown, and again when the finer one arrives.
-  useEffect(() => { setNow(start); setPlaying(false); }, [tripId, detailed, start]);
+  // The clock belongs to the path it was set for (the thinned one, then the finer one when it arrives): a new path starts at its beginning, stopped.
+  const pathKey = `${tripId}|${detailed ? 'fine' : 'thin'}`;
+  const [clock, setClock] = useState<{key: string; at: number; playing: boolean} | null>(null);
+  const current = clock && clock.key === pathKey ? clock : null;
+  const now = current ? current.at : start;
+  const playing = current ? current.playing : false;
   useEffect(() => {
     if (!playing) return;
-    const timer = setInterval(() => setNow((value) => { const step = advance(value, speed, end); if (step.done) setPlaying(false); return step.at; }), PLAYBACK.tickMs);
+    const timer = setInterval(() => setClock((value) => {
+      const base = value && value.key === pathKey ? value : {key: pathKey, at: start, playing: true};
+      const step = advance(base.at, speed, end);
+      return {key: pathKey, at: step.at, playing: !step.done};
+    }), PLAYBACK.tickMs);
     return () => clearInterval(timer);
-  }, [playing, speed, end]);
+  }, [playing, speed, end, start, pathKey]);
 
   const limit = replay?.report.limitKmh ?? 80;
   const events = useMemo(() => (replay?.events ?? []).map((event, position) => ({event, id: `event-${position}`})), [replay]);
@@ -64,11 +70,11 @@ export default function TripReplay({language, endpoint, tripId, onBack}: {langua
   const stops = useMemo(() => (replay?.stops ?? []).filter((stop) => stop.lat !== null && stop.lng !== null).map((stop) => ({id: `${stop.seq}`, label: stop.name, lat: stop.lat as number, lng: stop.lng as number})), [replay]);
   const line = useMemo(() => drawn(path), [path]);
   const gaps = useMemo(() => gapsOf(path), [path]);
-  const here = positionAt(path, now || start);
+  const here = positionAt(path, now);
   const bus = here ? [{id: 'replay-bus', label: `${replay?.trip.busName ?? ''}`, lat: here.lat, lng: here.lng}] : [];
 
   /** Jump to a time of the trip (a click on the slider, an event, a step of ten seconds). */
-  function seek(atMs: number) { setPlaying(false); setNow(Math.min(Math.max(atMs, start), end)); }
+  function seek(atMs: number) { setClock({key: pathKey, at: Math.min(Math.max(atMs, start), end), playing: false}); }
   /** Jump to the time of an event, and select its marker. */
   function show(position: number) {
     const event = events[position]?.event;
@@ -101,16 +107,16 @@ export default function TripReplay({language, endpoint, tripId, onBack}: {langua
             : t('هذه الرحلة سُجّلت بنقطة كل ١٠ ثوانٍ تقريبًا (قبل التسجيل بالثانية).', 'This trip was recorded with a point about every 10 seconds (before second-by-second recording).')}</p>
       {path.length > 1 && <div className="trk-slider">
         <div className="kx-btn-row">
-          <button type="button" className="kx-btn" onClick={() => { if (now >= end) setNow(start); setPlaying((value) => !value); }} aria-pressed={playing}>{playing ? <Pause size={18}/> : <Play size={18}/>}<span className="kx-btn-text">{playing ? t('إيقاف مؤقت', 'Pause') : t('تشغيل', 'Play')}</span></button>
+          <button type="button" className="kx-btn" onClick={() => setClock({key: pathKey, at: now >= end ? start : now, playing: !playing})} aria-pressed={playing}>{playing ? <Pause size={18}/> : <Play size={18}/>}<span className="kx-btn-text">{playing ? t('إيقاف مؤقت', 'Pause') : t('تشغيل', 'Play')}</span></button>
           <button type="button" className="kx-btn" onClick={() => seek(start)}><RotateCcw size={18}/><span className="kx-btn-text">{t('من البداية', 'From the start')}</span></button>
-          <button type="button" className="kx-btn is-small" onClick={() => seek((now || start) - 10_000)}>{t('−١٠ ثوانٍ', '−10 s')}</button>
-          <button type="button" className="kx-btn is-small" onClick={() => seek((now || start) + 10_000)}>{t('+١٠ ثوانٍ', '+10 s')}</button>
+          <button type="button" className="kx-btn is-small" onClick={() => seek(now - 10_000)}>{t('−١٠ ثوانٍ', '−10 s')}</button>
+          <button type="button" className="kx-btn is-small" onClick={() => seek(now + 10_000)}>{t('+١٠ ثوانٍ', '+10 s')}</button>
           <label className="kx-field trk-speed">{t('السرعة', 'Speed')}
             <select className="kx-select" value={speed} onChange={(event) => setSpeed(Number(event.target.value) as PlaybackSpeed)}>{PLAYBACK_SPEEDS.map((item) => <option key={item} value={item}>{item}×</option>)}</select>
           </label>
         </div>
-        <p className="bus-meta" aria-live="off">{here ? `${secondsText(here.at)} • ${clockText((now || start) - start)} / ${clockText(end - start)} • ${here.kmh !== null ? `${here.kmh} ${t('كم/س', 'km/h')}` : t('السرعة غير معروفة', 'speed unknown')}${here.kmh !== null && here.kmh > limit ? ` • ${t('فوق الحد', 'over the limit')}` : ''}${here.heading !== null ? ` • ${t('الاتجاه', 'heading')} ${here.heading}°` : ''}${here.held && (now || start) < end ? ` • ${t('لا إشارة في هذه اللحظة', 'no signal at this moment')}` : ''}` : ''}</p>
-        <input type="range" min={start} max={end} step={1000} value={Math.min(Math.max(now || start, start), end)} aria-label={t('موضع الحافلة في الرحلة', 'Where the bus is in the trip')} aria-valuetext={secondsText(now || start)} onChange={(event) => seek(Number(event.target.value))}/>
+        <p className="bus-meta" aria-live="off">{here ? `${secondsText(here.at)} • ${clockText(now - start)} / ${clockText(end - start)} • ${here.kmh !== null ? `${here.kmh} ${t('كم/س', 'km/h')}` : t('السرعة غير معروفة', 'speed unknown')}${here.kmh !== null && here.kmh > limit ? ` • ${t('فوق الحد', 'over the limit')}` : ''}${here.heading !== null ? ` • ${t('الاتجاه', 'heading')} ${here.heading}°` : ''}${here.held && now < end ? ` • ${t('لا إشارة في هذه اللحظة', 'no signal at this moment')}` : ''}` : ''}</p>
+        <input type="range" min={start} max={end} step={1000} value={Math.min(Math.max(now, start), end)} aria-label={t('موضع الحافلة في الرحلة', 'Where the bus is in the trip')} aria-valuetext={secondsText(now)} onChange={(event) => seek(Number(event.target.value))}/>
         {gaps.length > 0 && <p className="bus-meta">{t(`انقطعت الإشارة ${gaps.length} مرة`, `The signal was lost ${gaps.length} time(s)`)}: {gaps.slice(0, 5).map((gap) => `${secondsText(gap.from)}–${secondsText(gap.to)}`).join('، ')}{gaps.length > 5 ? '…' : ''}</p>}
       </div>}
     </>}
